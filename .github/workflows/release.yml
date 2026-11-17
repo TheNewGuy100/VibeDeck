@@ -73,7 +73,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # The runner already has the Android SDK in $ANDROID_HOME. Only the components the project
+      # compiles against are added here (the older setup-android action failed on sdkmanager).
+      - name: Android SDK components
+        run: |
+          SDKMANAGER="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | head -n1)/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
       - uses: nttld/setup-ndk@v1
         with:
           ndk-version: r27c
