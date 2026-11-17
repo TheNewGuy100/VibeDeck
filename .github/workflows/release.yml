@@ -2,16 +2,21 @@ name: Release
 
 # A tag like v0.2.0 or v0.2.0-beta.1 builds the desktop installers and the Android APK, and puts
 # them in a DRAFT release. Nothing is published until someone reviews the draft on GitHub.
+#
+# Run manually (Actions > Release > Run workflow) to test the builds without a tag: the installers
+# and the APK come out as workflow artifacts, and no release is created.
 
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   check-version:
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -35,7 +40,6 @@ jobs:
           if [[ "$TAG" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
 
   desktop:
-    needs: check-version
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +61,6 @@ jobs:
           if-no-files-found: error
 
   android:
-    needs: check-version
     runs-on: ubuntu-latest
     env:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -104,6 +107,8 @@ jobs:
           if-no-files-found: error
 
   publish-draft:
+    # Only a tag publishes; a manual run stops after the artifacts.
+    if: startsWith(github.ref, 'refs/tags/')
     needs: [check-version, desktop, android]
     runs-on: ubuntu-latest
     env:
