@@ -1,24 +1,16 @@
-#[cfg(windows)]
 use std::collections::{HashMap, HashSet};
-#[cfg(windows)]
 use std::io::{Read, Write};
 #[cfg(windows)]
 use std::net::TcpListener;
 #[cfg(windows)]
 use std::ptr;
-#[cfg(windows)]
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-#[cfg(windows)]
 use std::sync::{Mutex, OnceLock};
-#[cfg(windows)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[cfg(windows)]
 use serde::{Deserialize, Serialize};
-#[cfg(windows)]
 use youtube_session::{unix_now, YouTubeSession};
 
-#[cfg(windows)]
 use tauri::{Emitter, Manager};
 
 #[cfg(windows)]
@@ -33,27 +25,39 @@ use windows_sys::Win32::Security::Cryptography::{
 use windows_core::Interface;
 
 mod audio;
+#[cfg(not(windows))]
+mod android_stubs;
+#[cfg(target_os = "android")]
+mod android_login;
+#[cfg(target_os = "android")]
+mod android_audio_context;
+#[cfg(target_os = "android")]
+mod android_media;
+#[cfg(target_os = "android")]
+mod android_download;
+mod connectivity;
+mod queue_controller;
 mod favorites;
+mod track_cache;
 mod local_library;
+mod youtube_page;
+mod youtube_rows;
 mod playlist_catalog;
-#[cfg(windows)]
 mod sabr;
-#[cfg(all(windows, feature = "native-range-playback"))]
+#[cfg(feature = "native-range-playback")]
 mod native_range;
-#[cfg(all(windows, feature = "native-range-playback"))]
+#[cfg(feature = "native-range-playback")]
 mod native_range_session;
 #[cfg(windows)]
 mod youtube_cookie_bridge;
-#[cfg(windows)]
 mod youtube_http;
-#[cfg(windows)]
 mod youtube_browse;
-#[cfg(windows)]
 mod youtube_session;
+#[cfg(windows)]
+mod youtube_session_refresh;
 #[cfg(all(windows, debug_assertions))]
 mod youtube_session_debug;
 
-#[cfg(windows)]
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct VisualizerControlsPreference {
@@ -61,10 +65,8 @@ struct VisualizerControlsPreference {
     revision: u64,
 }
 
-#[cfg(windows)]
 static VISUALIZER_CONTROLS_PREFERENCE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
-#[cfg(windows)]
 fn visualizer_controls_preferences_path(
     app: &tauri::AppHandle,
 ) -> Result<std::path::PathBuf, String> {
@@ -76,7 +78,6 @@ fn visualizer_controls_preferences_path(
         .join("visualizer-controls.json"))
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn get_visualizer_controls_preference(
     app: tauri::AppHandle,
@@ -94,7 +95,6 @@ fn get_visualizer_controls_preference(
     }
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn set_visualizer_controls_preference(
     app: tauri::AppHandle,
@@ -132,7 +132,6 @@ fn set_visualizer_controls_preference(
     Ok(preference)
 }
 
-#[cfg(windows)]
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SerpentsSnakePreference {
@@ -144,7 +143,6 @@ struct SerpentsSnakePreference {
     phase: f64,
 }
 
-#[cfg(windows)]
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SerpentsLightPreference {
@@ -154,7 +152,6 @@ struct SerpentsLightPreference {
     z: f64,
 }
 
-#[cfg(windows)]
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SerpentsPreference {
@@ -164,10 +161,8 @@ struct SerpentsPreference {
     lights: Vec<SerpentsLightPreference>,
 }
 
-#[cfg(windows)]
 static SERPENTS_PREFERENCE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
-#[cfg(windows)]
 fn serpents_preferences_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(app
         .path()
@@ -177,7 +172,6 @@ fn serpents_preferences_path(app: &tauri::AppHandle) -> Result<std::path::PathBu
         .join("serpents-preferences.json"))
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn get_serpents_preference(app: tauri::AppHandle) -> Result<SerpentsPreference, String> {
     match std::fs::read(serpents_preferences_path(&app)?) {
@@ -192,7 +186,6 @@ fn get_serpents_preference(app: tauri::AppHandle) -> Result<SerpentsPreference, 
     }
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn set_serpents_preference(
     app: tauri::AppHandle,
@@ -292,6 +285,18 @@ fn protect_data(secret: Vec<u8>, unprotect: bool) -> Result<Vec<u8>, String> {
     Ok(protected)
 }
 
+/// Android encrypts the session file with a Keystore key (see `android_login::keystore`).
+#[cfg(target_os = "android")]
+fn protect_data(secret: Vec<u8>, unprotect: bool) -> Result<Vec<u8>, String> {
+    android_login::keystore(secret, unprotect)
+}
+
+/// Other platforms without a credential store rely on the app's private storage.
+#[cfg(not(any(windows, target_os = "android")))]
+fn protect_data(secret: Vec<u8>, _unprotect: bool) -> Result<Vec<u8>, String> {
+    Ok(secret)
+}
+
 #[cfg(windows)]
 #[tauri::command]
 fn protect_secret(secret: Vec<u8>) -> Result<Vec<u8>, String> {
@@ -307,7 +312,6 @@ fn unprotect_secret(secret: Vec<u8>) -> Result<Vec<u8>, String> {
 #[cfg(windows)]
 static OAUTH_CALLBACK: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
-#[cfg(windows)]
 static YOUTUBE_LIBRARY_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
 
 #[cfg(windows)]
@@ -322,23 +326,17 @@ static UMP_RELAY_PAGE_ENDED: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
 static UMP_RELAY_PAGE_ERROR: AtomicBool = AtomicBool::new(false);
 
-#[cfg(windows)]
 static APP_LOGS: OnceLock<Mutex<Vec<AppLogEntry>>> = OnceLock::new();
 
-#[cfg(windows)]
 static APP_LOG_ID: AtomicU64 = AtomicU64::new(1);
 
-#[cfg(windows)]
 static YOUTUBE_PLAYLIST_DEBUG: OnceLock<Mutex<PlaylistBridgeDebugState>> = OnceLock::new();
 
-#[cfg(windows)]
 static YOUTUBE_PLAYLIST_CONTINUATIONS: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 
-#[cfg(windows)]
 static YOUTUBE_PLAYLIST_SEEN_CONTINUATIONS: OnceLock<Mutex<HashMap<String, HashSet<String>>>> =
     OnceLock::new();
 
-#[cfg(windows)]
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppLogEntry {
@@ -354,7 +352,6 @@ struct AppLogEntry {
     details: Option<serde_json::Value>,
 }
 
-#[cfg(windows)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AppLogRequest {
@@ -366,7 +363,6 @@ struct AppLogRequest {
     details: Option<serde_json::Value>,
 }
 
-#[cfg(windows)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PlaylistBridgeDebugState {
@@ -378,7 +374,6 @@ struct PlaylistBridgeDebugState {
     total_tracks: usize,
 }
 
-#[cfg(windows)]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct YouTubePlaylistPage {
@@ -387,7 +382,6 @@ struct YouTubePlaylistPage {
     continuation: Option<String>,
 }
 
-#[cfg(windows)]
 fn playlist_continuation_state(playlist_id: &str) -> Option<String> {
     YOUTUBE_PLAYLIST_CONTINUATIONS
         .get_or_init(|| Mutex::new(HashMap::new()))
@@ -397,7 +391,6 @@ fn playlist_continuation_state(playlist_id: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-#[cfg(windows)]
 fn decode_javascript_string(value: &str) -> Option<String> {
     let mut decoded = Vec::with_capacity(value.len());
     let bytes = value.as_bytes();
@@ -437,7 +430,14 @@ fn decode_javascript_string(value: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
-#[cfg(windows)]
+/// Whether a playlist row carries YouTube Music's own "grey out" display policy (the row is shown
+/// dimmed, with an exclamation mark instead of the cover: the track is no longer available).
+fn row_is_greyed_out(row: &serde_json::Value) -> bool {
+    row.get("musicItemRendererDisplayPolicy")
+        .and_then(|value| value.as_str())
+        .is_some_and(|policy| policy.contains("GREY_OUT"))
+}
+
 fn playlist_tracks_from_payload(payload: &serde_json::Value) -> Vec<serde_json::Value> {
     fn find_string(value: &serde_json::Value, key: &str) -> Option<String> {
         value
@@ -479,8 +479,26 @@ fn playlist_tracks_from_payload(payload: &serde_json::Value) -> Vec<serde_json::
                         .and_then(|items| items.last())
                         .and_then(|value| value.get("url"))
                         .and_then(|value| value.as_str());
-                    tracks.push(serde_json::json!({ "id": format!("youtube-{video_id}"), "youtubeId": video_id, "title": title, "artist": artist, "album": "YouTube Music", "duration": duration, "coverUrl": cover, "source": "youtube", "accent": "#ff5f55" }));
+                    let mut track = serde_json::json!({ "id": format!("youtube-{video_id}"), "youtubeId": video_id, "title": title, "artist": artist, "album": "YouTube Music", "duration": duration, "coverUrl": cover, "source": "youtube", "accent": "#ff5f55" });
+                    // YouTube Music itself greys out a track that left its catalog (it can no longer be
+                    // played or saved): the row keeps its place in the playlist but is marked removed.
+                    if row_is_greyed_out(row) {
+                        track["unavailableReason"] = serde_json::Value::from("removed");
+                    }
+                    tracks.push(track);
                 }
+            }
+        }
+        if let Some(track) = value
+            .get(youtube_rows::EPISODE_ROW)
+            .and_then(youtube_rows::episode_from_row)
+        {
+            let id = track.get("youtubeId").and_then(|value| value.as_str());
+            if !tracks
+                .iter()
+                .any(|existing| existing.get("youtubeId").and_then(|value| value.as_str()) == id)
+            {
+                tracks.push(track);
             }
         }
         if let Some(items) = value.as_array() {
@@ -496,10 +514,13 @@ fn playlist_tracks_from_payload(payload: &serde_json::Value) -> Vec<serde_json::
     }
     let mut tracks = Vec::new();
     visit(payload, &mut tracks);
+    let removed = tracks.iter().filter(|track| track.get("unavailableReason").is_some()).count();
+    if removed > 0 {
+        eprintln!("VibeDeck playlist page: rows={}, greyed_out={removed}", tracks.len());
+    }
     tracks
 }
 
-#[cfg(windows)]
 fn playlist_continuation_from_payload(payload: &serde_json::Value) -> Option<String> {
     if let Some(token) = payload
         .pointer("/continuationItemRenderer/continuationEndpoint/continuationCommand/token")
@@ -517,7 +538,6 @@ fn playlist_continuation_from_payload(payload: &serde_json::Value) -> Option<Str
         })
 }
 
-#[cfg(windows)]
 fn playlist_continuation_for(payload: &serde_json::Value, playlist_id: &str) -> Option<String> {
     let matches = payload.get("playlistId").and_then(|value| value.as_str()) == Some(playlist_id)
         || payload.get("targetId").and_then(|value| value.as_str()) == Some(playlist_id);
@@ -589,7 +609,6 @@ fn mute_webview(window: &tauri::WebviewWindow) -> Result<(), String> {
 }
 
 /// An explicit level from the caller wins over the message heuristic; unknown values are ignored.
-#[cfg(windows)]
 fn explicit_log_level(requested: Option<&str>, inferred: &'static str) -> &'static str {
     match requested {
         Some("debug") => "debug",
@@ -600,7 +619,6 @@ fn explicit_log_level(requested: Option<&str>, inferred: &'static str) -> &'stat
     }
 }
 
-#[cfg(windows)]
 fn classify_log(
     message: &str,
 ) -> (
@@ -698,13 +716,29 @@ fn start_oauth_listener() -> Result<u16, String> {
     Ok(port)
 }
 
-#[cfg(windows)]
 fn write_native_log(app: &tauri::AppHandle, message: &str) {
+    let (level, window, operation, source) = classify_log(message);
+    write_log_entry(app, level, window, operation, source, message);
+}
+
+/// A log line that names its own source and level instead of being sorted by its words (the
+/// downloads' worker uses this: see `track_cache::log`).
+pub(crate) fn write_source_log(app: &tauri::AppHandle, source: &'static str, level: &'static str, operation: &str, message: &str) {
+    write_log_entry(app, level, None, operation, source, message);
+}
+
+fn write_log_entry(
+    app: &tauri::AppHandle,
+    level: &'static str,
+    window: Option<&'static str>,
+    operation: &str,
+    source: &'static str,
+    message: &str,
+) {
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|value| value.as_secs())
         .unwrap_or_default();
-    let (level, window, operation, source) = classify_log(message);
     let entry = AppLogEntry {
         id: APP_LOG_ID.fetch_add(1, Ordering::Relaxed),
         timestamp,
@@ -735,7 +769,6 @@ fn write_native_log(app: &tauri::AppHandle, message: &str) {
     }
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn get_app_logs() -> Vec<AppLogEntry> {
     APP_LOGS
@@ -755,7 +788,6 @@ fn get_youtube_playlist_debug_state() -> PlaylistBridgeDebugState {
         .unwrap_or_default()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn write_app_log(app: tauri::AppHandle, request: AppLogRequest) {
     let message = format!("UI {}", request.message);
@@ -841,7 +873,6 @@ fn set_app_webview_visible(
     Ok(())
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn export_app_logs(app: tauri::AppHandle) -> Result<String, String> {
     let logs = APP_LOGS
@@ -978,7 +1009,6 @@ async fn capture_youtube_session(app: tauri::AppHandle) -> Result<bool, String> 
     Ok(true)
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn youtube_session_available(app: tauri::AppHandle) -> Result<bool, String> {
     use tauri::Manager;
@@ -1101,7 +1131,6 @@ async fn refresh_google_token(refresh_token: String, client_id: String) -> Resul
 
 /// Result of one authenticated `youtubei/v1/player` request. `cookie_header`
 /// is a live credential and must stay in memory.
-#[cfg(windows)]
 struct PlayerFetch {
     payload: serde_json::Value,
     client_version: String,
@@ -1111,7 +1140,6 @@ struct PlayerFetch {
 
 /// Performs the authenticated `youtubei/v1/player` request and returns the raw
 /// payload plus the InnerTube session context required by follow-up requests.
-#[cfg(windows)]
 async fn fetch_youtube_player(
     app: &tauri::AppHandle,
     video_id: &str,
@@ -1121,7 +1149,6 @@ async fn fetch_youtube_player(
 
 /// Same request; when `signature_timestamp` is set it is sent in `playbackContext`, so the
 /// server scrambles `s` for the player revision that declares that timestamp.
-#[cfg(windows)]
 async fn fetch_youtube_player_with_sts(
     app: &tauri::AppHandle,
     video_id: &str,
@@ -1138,20 +1165,9 @@ async fn fetch_youtube_player_with_sts(
         return Err("youtube_session_missing_auth_cookie".into());
     }
     let client = youtube_http::client()?;
-    let visitor_response = client
-        .get("https://music.youtube.com")
-        .header(
-            "Cookie",
-            session.cookie_header_for("https://music.youtube.com/", unix_now()?)?,
-        )
-        .header(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
-        )
-        .send()
-        .await
-        .map_err(|error| youtube_http::request_error(&error))?;
-    let visitor_bytes = youtube_http::bounded_body(visitor_response, 4 * 1024 * 1024).await?;
+    // The page is shared with the media resolver and cached for a few minutes: it used to be
+    // downloaded again for every track.
+    let (visitor_bytes, _) = youtube_page::home_html(app).await?;
     let visitor_html =
         std::str::from_utf8(&visitor_bytes).map_err(|_| "youtube_config_invalid_encoding")?;
     let read_config = |name: &str| {
@@ -1178,6 +1194,7 @@ async fn fetch_youtube_player_with_sts(
         page_hl
     };
     if visitor_id.is_empty() || client_version.is_empty() {
+        youtube_page::invalidate();
         return Err("youtube_config_missing_context".into());
     }
     write_native_log(&app, "InnerTube config: context_present=true");
@@ -1410,7 +1427,6 @@ async fn debug_youtube_sabr_probe(
     }))
 }
 
-#[cfg(windows)]
 #[tauri::command]
 async fn search_youtube_music(
     app: tauri::AppHandle,
@@ -1872,14 +1888,35 @@ async fn youtube_music_healthcheck(app: tauri::AppHandle) -> YouTubeHealthCheckR
     }
 }
 
-#[cfg(windows)]
 #[tauri::command]
 async fn load_youtube_playlists(app: tauri::AppHandle) -> Result<Vec<serde_json::Value>, String> {
     let _library_lock = YOUTUBE_LIBRARY_LOCK
         .get_or_init(|| tokio::sync::Mutex::new(()))
         .lock()
         .await;
-    match youtube_browse::load_library_playlists(&app).await {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut loaded = youtube_browse::load_library_playlists(&app).await;
+    #[cfg(target_os = "android")]
+    if matches!(&loaded, Err(code) if code == "youtube_session_rejected") {
+        match android_login::refresh_session(&app).await {
+            Ok(true) => loaded = youtube_browse::load_library_playlists(&app).await,
+            Ok(false) => {}
+            Err(code) => write_native_log(&app, &format!("YouTube session refresh failed ({code})")),
+        }
+    }
+    // Renewing from the sign-in profile through WebView2 is the Windows path.
+    #[cfg(windows)]
+    if matches!(&loaded, Err(code) if code == "youtube_session_rejected") {
+        // The stored cookies went stale: renew them from the sign-in profile and ask once more.
+        match youtube_session_refresh::refresh_from_profile(&app).await {
+            Ok(youtube_session_refresh::RefreshOutcome::Renewed) => {
+                loaded = youtube_browse::load_library_playlists(&app).await;
+            }
+            Ok(youtube_session_refresh::RefreshOutcome::NeedsLogin) => {}
+            Err(code) => write_native_log(&app, &format!("YouTube session refresh failed ({code})")),
+        }
+    }
+    match loaded {
         Ok(playlists) if !playlists.is_empty() => {
             write_native_log(
                 &app,
@@ -1891,6 +1928,10 @@ async fn load_youtube_playlists(app: tauri::AppHandle) -> Result<Vec<serde_json:
         Ok(_) => {
             write_native_log(&app, "YouTube native library returned no playlists");
             Ok(Vec::new())
+        }
+        Err(code) if code == "youtube_session_rejected" => {
+            write_native_log(&app, "YouTube native library: session rejected by the service");
+            Err("youtube_session_rejected: A sessao do YouTube Music expirou. Conecte a conta de novo.".to_string())
         }
         Err(code) => {
             write_native_log(&app, &format!("YouTube native library failed ({code})"));
@@ -1930,7 +1971,6 @@ async fn debug_youtube_playlist_probe_status(app: tauri::AppHandle) -> YouTubePl
 
 /// Turns one `browse` payload of a playlist (embedded in its page or fetched by `browse`) into the
 /// page the interface shows, and records the continuation token for the next page.
-#[cfg(windows)]
 fn playlist_page_from_payload(
     app: &tauri::AppHandle,
     playlist_id: &str,
@@ -1973,7 +2013,6 @@ fn playlist_page_from_payload(
     })
 }
 
-#[cfg(windows)]
 #[tauri::command]
 async fn load_youtube_playlist_tracks(
     app: tauri::AppHandle,
@@ -2039,7 +2078,29 @@ async fn load_youtube_playlist_tracks(
                         eprintln!("VibeDeck playlist path=native_browse playlist={playlist_id}");
                         return Ok(page);
                     }
-                    write_native_log(&app, &format!("YouTube native browse returned no tracks: playlist_id={playlist_id}"));
+                    let counts = youtube_rows::row_counts(&payload);
+                    if counts.songs == 0 && counts.episodes == 0 {
+                        // The service answered and the playlist has no rows: it is empty.
+                        write_native_log(&app, "YouTube playlist is empty (answered, no rows)");
+                        if let Ok(mut continuations) = YOUTUBE_PLAYLIST_CONTINUATIONS
+                            .get_or_init(|| Mutex::new(HashMap::new()))
+                            .lock()
+                        {
+                            continuations.insert(playlist_id.clone(), String::new());
+                        }
+                        return Ok(YouTubePlaylistPage {
+                            tracks: Vec::new(),
+                            has_more: false,
+                            continuation: None,
+                        });
+                    }
+                    write_native_log(
+                        &app,
+                        &format!(
+                            "YouTube native browse returned no readable tracks: rows songs={}, episodes={}",
+                            counts.songs, counts.episodes
+                        ),
+                    );
                 }
                 Err(code) => write_native_log(
                     &app,
@@ -2055,7 +2116,6 @@ async fn load_youtube_playlist_tracks(
     Err("Nao foi possivel carregar as faixas da playlist.".to_string())
 }
 
-#[cfg(windows)]
 #[tauri::command]
 async fn load_youtube_playlist_more_tracks(
     app: tauri::AppHandle,
@@ -3685,7 +3745,7 @@ async fn play_youtube_audio_ump_stream(
 /// Native byte-range playback (no WebView broker, no `pot`). Only compiled with the
 /// `native-range-playback` feature; the frontend asks `is_native_range_available` first and
 /// falls back to the relay when this fails.
-#[cfg(all(windows, feature = "native-range-playback"))]
+#[cfg(feature = "native-range-playback")]
 #[tauri::command]
 async fn play_youtube_audio_native_range(
     app: tauri::AppHandle,
@@ -3697,6 +3757,20 @@ async fn play_youtube_audio_native_range(
     {
         return Err("activation_track_mismatch".to_string());
     }
+    // Without a connection only saved tracks play (D-020). Fail at once, rather than after the 15 s
+    // the engine waits for a stream that cannot come, and let the interface skip to a saved track.
+    if !track_cache::service::is_saved(&app, &video_id) && connectivity::hub().state() != connectivity::NetState::Online {
+        // The monitor may be behind (the network can have come back); settle it before refusing.
+        let hub = connectivity::hub().clone();
+        let state = tauri::async_runtime::spawn_blocking(move || hub.verify())
+            .await
+            .unwrap_or(connectivity::NetState::Offline);
+        if state != connectivity::NetState::Online {
+            return Err("youtube_offline".to_string());
+        }
+    }
+    // The UMP relay is the Windows WebView fallback; there is nothing to cancel elsewhere.
+    #[cfg(windows)]
     cancel_active_ump_relay(&app);
     let result = native_range_session::play(&app, &video_id, activation).await?;
     write_native_log(
@@ -3708,13 +3782,38 @@ async fn play_youtube_audio_native_range(
     Ok(result)
 }
 
-#[cfg(windows)]
+/// Prepares the next track of the queue (media URL, header, first chunk) while the current one
+/// plays, so the change does not wait for the network. Read-only: nothing starts playing.
+#[cfg(feature = "native-range-playback")]
+#[tauri::command]
+async fn prepare_youtube_audio_native_range(
+    app: tauri::AppHandle,
+    video_id: String,
+) -> Result<(), String> {
+    let valid = !video_id.is_empty()
+        && video_id.len() <= 32
+        && video_id
+            .chars()
+            .all(|value| value.is_ascii_alphanumeric() || value == '-' || value == '_');
+    if !valid {
+        return Err("invalid_video_id".to_string());
+    }
+    native_range_session::prepare(&app, &video_id).await
+}
+
+/// Warms the playback path (page, player script, solver) so the first track of a session does not
+/// pay for it. Read-only and best effort.
+#[cfg(feature = "native-range-playback")]
+#[tauri::command]
+async fn warm_youtube_playback_native_range(app: tauri::AppHandle) -> Result<(), String> {
+    native_range::warm(&app).await
+}
+
 #[tauri::command]
 fn is_native_range_available() -> bool {
     cfg!(feature = "native-range-playback")
 }
 
-#[cfg(windows)]
 fn collect_music_results(value: &serde_json::Value, results: &mut Vec<serde_json::Value>) {
     if results.len() >= 25 {
         return;
@@ -3781,7 +3880,6 @@ fn collect_music_results(value: &serde_json::Value, results: &mut Vec<serde_json
     }
 }
 
-#[cfg(windows)]
 fn find_string_field<'a>(value: &'a serde_json::Value, field: &str) -> Option<&'a str> {
     if let Some(result) = value.get(field).and_then(|item| item.as_str()) {
         return Some(result);
@@ -3797,7 +3895,6 @@ fn find_string_field<'a>(value: &'a serde_json::Value, field: &str) -> Option<&'
     }
 }
 
-#[cfg(windows)]
 fn is_duration(value: &str) -> bool {
     let parts = value.split(':').collect::<Vec<_>>();
     (parts.len() == 2 || parts.len() == 3)
@@ -3806,7 +3903,6 @@ fn is_duration(value: &str) -> bool {
         })
 }
 
-#[cfg(windows)]
 fn emit_player_event(app: &tauri::AppHandle, kind: &str) {
     let _ = app.emit(
         "player-state",
@@ -3814,7 +3910,6 @@ fn emit_player_event(app: &tauri::AppHandle, kind: &str) {
     );
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn play_audio_url(
     app: tauri::AppHandle,
@@ -3829,7 +3924,6 @@ fn play_audio_url(
     Ok(())
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn play_local_audio(
     app: tauri::AppHandle,
@@ -3838,9 +3932,11 @@ fn play_local_audio(
 ) -> Result<audio::PlayerSnapshot, local_library::LocalPlaybackBridgeError> {
     let correlation_id = request.correlation_id.clone();
     eprintln!("VibeDeck player activation start: command=play_local_audio intent={} generation={} index={} track={} correlation={}", activation.activation_sequence, activation.queue_generation, activation.queue_index, activation.track.id, correlation_id);
+    let started = std::time::Instant::now();
     let path = local_library::resolve_local_track(&app, request).map_err(|error| {
         local_library::LocalPlaybackBridgeError::from_error(error, correlation_id.clone())
     })?;
+    let resolve_ms = started.elapsed().as_millis();
     audio::AudioEngine::validate_file(&path)
         .map_err(|error| match error {
             audio::FileValidationError::Io(detail) => local_library::LocalPlaybackError::Io(detail),
@@ -3857,12 +3953,14 @@ fn play_local_audio(
         .map_err(|error| {
             local_library::LocalPlaybackBridgeError::from_error(error, correlation_id.clone())
         })?;
+    let validate_ms = started.elapsed().as_millis();
     audio::AudioEngine::validate_output_device().map_err(|error| {
         local_library::LocalPlaybackBridgeError::from_error(
             local_library::LocalPlaybackError::NoOutputDevice(error),
             correlation_id.clone(),
         )
     })?;
+    let device_ms = started.elapsed().as_millis();
     audio::AudioEngine::play_file(path, activation).map_err(|error| {
         let playback_error = error
             .strip_prefix("outputStart: ")
@@ -3872,27 +3970,28 @@ fn play_local_audio(
     })?;
     emit_player_event(&app, "trackReplaced");
     let snapshot = audio::AudioEngine::snapshot();
+    // Cumulative marks: where a local start spends its time (path lookup, file probe, device, engine).
+    eprintln!("VibeDeck local playback start timings: resolve_ms={resolve_ms}, validated_ms={validate_ms}, device_ms={device_ms}, total_ms={}", started.elapsed().as_millis());
     eprintln!("VibeDeck player activation complete: command=play_local_audio intent={} generation={} index={} track={} revision={} correlation={}", snapshot.activation_sequence, snapshot.queue_generation, snapshot.queue_index, snapshot.track.as_ref().map(|track| track.id.as_str()).unwrap_or("none"), snapshot.revision, correlation_id);
     Ok(snapshot)
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn stop_audio(app: tauri::AppHandle) {
+    // The native session runs wherever the native range playback is built (Windows and Android alike):
+    // stopping must end it too, or it goes on fetching for a player that no longer plays.
     #[cfg(feature = "native-range-playback")]
     native_range_session::cancel();
     audio::AudioEngine::stop();
     emit_player_event(&app, "stateChanged");
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn set_audio_paused(app: tauri::AppHandle, paused: bool) {
     audio::AudioEngine::set_paused(paused);
     emit_player_event(&app, "stateChanged");
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn set_audio_repeat_mode(
     app: tauri::AppHandle,
@@ -3903,7 +4002,6 @@ fn set_audio_repeat_mode(
     Ok(audio::AudioEngine::snapshot())
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn set_audio_volume(app: tauri::AppHandle, request: audio::VolumeRequest) -> audio::PlayerSnapshot {
     audio::AudioEngine::set_volume(request);
@@ -3911,12 +4009,13 @@ fn set_audio_volume(app: tauri::AppHandle, request: audio::VolumeRequest) -> aud
     audio::AudioEngine::snapshot()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 async fn seek_audio(
     app: tauri::AppHandle,
     request: audio::SeekRequest,
 ) -> Result<audio::PlayerSnapshot, String> {
+    // A seek of a streamed track goes to the native session, which restarts the stream at the target
+    // (it was routed only on Windows, so on the phone it fell to the engine's plain seek).
     #[cfg(feature = "native-range-playback")]
     if native_range_session::seek(&request).await? {
         let snapshot = audio::AudioEngine::snapshot();
@@ -3929,43 +4028,36 @@ async fn seek_audio(
     Ok(snapshot)
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn get_audio_position() -> f64 {
     audio::AudioEngine::position()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn get_audio_duration() -> f64 {
     audio::AudioEngine::duration()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn get_audio_levels() -> Vec<f32> {
     audio::AudioEngine::levels()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn is_audio_active() -> bool {
     audio::AudioEngine::is_active()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn is_audio_paused() -> bool {
     audio::AudioEngine::is_paused()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn get_player_snapshot() -> audio::PlayerSnapshot {
     audio::AudioEngine::snapshot()
 }
 
-#[cfg(windows)]
 #[tauri::command]
 fn get_audio_playback_diagnostic() -> serde_json::Value {
     let snapshot = audio::AudioEngine::diagnostics_snapshot();
@@ -3986,6 +4078,37 @@ fn get_audio_playback_diagnostic() -> serde_json::Value {
         "probeErrorKind": snapshot.probe_error_kind,
         "updatedAtUnixMs": snapshot.updated_at_unix_ms,
     })
+}
+
+#[cfg(test)]
+mod greyed_out_row_tests {
+    use super::*;
+
+    fn row(video: &str, policy: Option<&str>) -> serde_json::Value {
+        let mut inner = serde_json::json!({
+            "playlistItemData": { "videoId": video },
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Title" }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artist" }] } } }
+            ]
+        });
+        if let Some(policy) = policy {
+            inner["musicItemRendererDisplayPolicy"] = serde_json::Value::from(policy);
+        }
+        serde_json::json!({ "musicResponsiveListItemRenderer": inner })
+    }
+
+    #[test]
+    fn a_row_youtube_music_greys_out_is_marked_removed_and_the_others_are_not() {
+        let payload = serde_json::json!({ "items": [
+            row("aaa", None),
+            row("bbb", Some("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT")),
+            row("ccc", Some("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_DEFAULT")),
+        ]});
+        let tracks = playlist_tracks_from_payload(&payload);
+        let reasons: Vec<_> = tracks.iter().map(|t| t.get("unavailableReason").and_then(|v| v.as_str())).collect();
+        assert_eq!(reasons, vec![None, Some("removed"), None]);
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -4332,6 +4455,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         sabr::script_probe::debug_youtube_player_script_once,
         sabr::client_survey::debug_youtube_player_client_survey,
         youtube_browse::probe::debug_youtube_browse_probe,
+        youtube_browse::probe::debug_youtube_playlist_ops_probe,
         #[cfg(feature = "native-playback-trial")]
         sabr::native_media_probe::debug_youtube_native_media_once,
         #[cfg(feature = "native-playback-trial")]
@@ -4363,6 +4487,10 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         play_youtube_audio_ump_stream,
         #[cfg(feature = "native-range-playback")]
         play_youtube_audio_native_range,
+        #[cfg(feature = "native-range-playback")]
+        prepare_youtube_audio_native_range,
+        #[cfg(feature = "native-range-playback")]
+        warm_youtube_playback_native_range,
         is_native_range_available,
         search_youtube_music,
         youtube_music_healthcheck,
@@ -4404,11 +4532,21 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         favorites::load_favorites,
         favorites::set_favorite,
         playlist_catalog::load_playlist_catalog,
-        playlist_catalog::save_youtube_playlist_page
+        playlist_catalog::save_youtube_playlist_page,
+        track_cache::service::set_playlist_downloads,
+        track_cache::service::set_track_cache_busy,
+        queue_controller::player_step,
+        track_cache::service::get_track_cache_entry,
+        track_cache::service::get_track_cache_usage,
+        track_cache::service::get_track_cache_snapshot,
+        track_cache::service::get_downloads_options,
+        track_cache::service::set_downloads_wifi_only,
+        connectivity::get_connectivity,
+        connectivity::check_connectivity
     ]
 }
 
-#[cfg(not(all(windows, debug_assertions)))]
+#[cfg(all(windows, not(debug_assertions)))]
 fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
     tauri::generate_handler![
         get_visualizer_controls_preference,
@@ -4470,14 +4608,145 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         favorites::load_favorites,
         favorites::set_favorite,
         playlist_catalog::load_playlist_catalog,
-        playlist_catalog::save_youtube_playlist_page
+        playlist_catalog::save_youtube_playlist_page,
+        track_cache::service::set_playlist_downloads,
+        track_cache::service::set_track_cache_busy,
+        queue_controller::player_step,
+        track_cache::service::get_track_cache_entry,
+        track_cache::service::get_track_cache_usage,
+        track_cache::service::get_track_cache_snapshot,
+        track_cache::service::get_downloads_options,
+        track_cache::service::set_downloads_wifi_only,
+        connectivity::get_connectivity,
+        connectivity::check_connectivity
+    ]
+}
+
+#[cfg(not(windows))]
+fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
+    use android_stubs as stub;
+    // The sign-in commands are real on Android and stubs elsewhere (one `use`, not two list entries:
+    // the handler macro defines helper names per entry, so both would collide).
+    #[cfg(target_os = "android")]
+    use android_login as account;
+    #[cfg(not(target_os = "android"))]
+    use android_stubs as account;
+    #[cfg(target_os = "android")]
+    use android_media as media;
+    #[cfg(not(target_os = "android"))]
+    use android_stubs as media;
+    tauri::generate_handler![
+        get_visualizer_controls_preference,
+        set_visualizer_controls_preference,
+        get_serpents_preference,
+        set_serpents_preference,
+        get_app_logs,
+        write_app_log,
+        export_app_logs,
+        play_audio_url,
+        play_local_audio,
+        stop_audio,
+        set_audio_paused,
+        set_audio_repeat_mode,
+        set_audio_volume,
+        seek_audio,
+        get_audio_position,
+        get_audio_duration,
+        get_audio_levels,
+        is_audio_active,
+        is_audio_paused,
+        get_player_snapshot,
+        get_audio_playback_diagnostic,
+        local_library::load_local_library,
+        local_library::import_local_paths,
+        local_library::cancel_local_import,
+        local_library::remove_local_track,
+        local_library::create_local_library,
+        local_library::rename_local_library,
+        local_library::delete_local_library,
+        local_library::move_local_tracks,
+        local_library::preview_orphan_tracks,
+        local_library::purge_orphan_tracks,
+        favorites::load_favorites,
+        favorites::set_favorite,
+        playlist_catalog::load_playlist_catalog,
+        playlist_catalog::save_youtube_playlist_page,
+        track_cache::service::set_playlist_downloads,
+        track_cache::service::set_track_cache_busy,
+        queue_controller::player_step,
+        track_cache::service::get_track_cache_entry,
+        track_cache::service::get_track_cache_usage,
+        track_cache::service::get_track_cache_snapshot,
+        track_cache::service::get_downloads_options,
+        track_cache::service::set_downloads_wifi_only,
+        connectivity::get_connectivity,
+        connectivity::check_connectivity,
+        youtube_session_available,
+        is_native_range_available,
+        stub::get_app_webviews,
+        stub::set_app_webview_visible,
+        stub::get_youtube_playlist_debug_state,
+        stub::logout_youtube_music,
+        account::open_youtube_login,
+        media::update_media_session,
+        account::capture_youtube_session,
+        load_youtube_playlists,
+        load_youtube_playlist_tracks,
+        load_youtube_playlist_more_tracks,
+        search_youtube_music,
+        stub::youtube_music_healthcheck,
+        stub::resolve_youtube_audio,
+        stub::resolve_youtube_audio_bridge,
+        #[cfg(feature = "native-range-playback")]
+        play_youtube_audio_native_range,
+        #[cfg(feature = "native-range-playback")]
+        prepare_youtube_audio_native_range,
+        #[cfg(feature = "native-range-playback")]
+        warm_youtube_playback_native_range,
+        #[cfg(not(feature = "native-range-playback"))]
+        stub::play_youtube_audio_native_range,
+        #[cfg(not(feature = "native-range-playback"))]
+        stub::prepare_youtube_audio_native_range,
+        #[cfg(not(feature = "native-range-playback"))]
+        stub::warm_youtube_playback_native_range,
+        stub::play_youtube_audio_ump_first_response,
+        stub::play_youtube_audio_ump_stream,
+        stub::protect_secret,
+        stub::unprotect_secret,
+        stub::load_secure_record,
+        stub::save_secure_record,
+        stub::start_oauth_listener,
+        stub::take_oauth_callback,
+        stub::open_external_url,
+        stub::exchange_google_code,
+        stub::refresh_google_token
     ]
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android_login::plugin()).plugin(android_media::plugin()).plugin(android_download::plugin());
+    builder
+        .setup(|app| {
+            // Off Windows the player caches and the solver live in the app's own data directory.
+            #[cfg(all(not(windows), feature = "native-range-playback"))]
+            native_range::set_base_dir(app.path().app_local_data_dir()?);
+            #[cfg(target_os = "android")]
+            android_audio_context::init();
+            // Connection health (D-020): tells the interface and the cache when the network drops.
+            connectivity::start(app.handle());
+            // The queue moves on by itself when a track ends, even with the page frozen (D-021).
+            queue_controller::start(app.handle());
+            // The track cache worker (D-019). Without it the cache commands report it unavailable.
+            #[cfg(feature = "native-range-playback")]
+            if let Err(code) = track_cache::service::start(app.handle()) {
+                track_cache::log::write(app.handle(), track_cache::log::Level::Error, "service", &format!("Downloads service did not start: code={code}"));
+            }
+            let _ = app;
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { .. } = event {

@@ -88,6 +88,31 @@ impl YouTubeSession {
         .unwrap()
     }
 
+    /// A session from a plain `name=value; name=value` header, which is all a platform cookie store
+    /// can give for a URL (Android's `CookieManager` exposes no domain, path or expiry). The cookies
+    /// are the ones the service would receive for its own hosts, so they are scoped to the site.
+    #[cfg(target_os = "android")]
+    pub(super) fn from_cookie_header_checked(header: &str, now: i64) -> Result<Self, String> {
+        let cookies = header
+            .split(';')
+            .filter_map(|item| {
+                let (name, value) = item.trim().split_once('=')?;
+                (!name.is_empty()).then(|| ScopedCookie {
+                    name: name.into(),
+                    value: value.into(),
+                    domain: "youtube.com".into(),
+                    host_only: false,
+                    path: "/".into(),
+                    secure: true,
+                    http_only: true,
+                    same_site: CookieSameSite::None,
+                    expires_unix: None,
+                })
+            })
+            .collect();
+        Self::from_cookies(cookies, now)
+    }
+
     pub(super) fn from_cookies(cookies: Vec<ScopedCookie>, now: i64) -> Result<Self, String> {
         let mut kept: Vec<ScopedCookie> = Vec::new();
         let mut conflicted: Vec<ScopedCookie> = Vec::new();

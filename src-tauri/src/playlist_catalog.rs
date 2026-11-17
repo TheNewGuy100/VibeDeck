@@ -47,6 +47,10 @@ pub struct SavePlaylistPageRequest {
     pub continuation: Option<String>,
     pub has_more: bool,
     pub error: Option<String>,
+    /// The first page of a fresh listing: what the catalog held before is dropped, so tracks removed
+    /// in the cloud stop being listed (and the download cache can let go of them).
+    #[serde(default)]
+    pub replace: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -133,15 +137,63 @@ pub fn save_youtube_playlist_page(
     if request.playlist_id.trim().is_empty() || request.generation == 0 {
         return Err("playlistId and generation are required".to_string());
     }
-    let _guard = CATALOG_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .map_err(|_| "Playlist catalog lock poisoned".to_string())?;
-    let path = catalog_path(&app)?;
-    let mut catalog = load_from_path(&path)?;
-    merge_page(&mut catalog, request)?;
-    save_to_path(&path, &catalog)?;
-    Ok(snapshot(&catalog))
+    let playlist_id = request.playlist_id.clone();
+    let result = {
+        let _guard = CATALOG_LOCK
+            .get_or_init(|| Mutex::new(()))
+            .lock()
+            .map_err(|_| "Playlist catalog lock poisoned".to_string())?;
+        let path = catalog_path(&app)?;
+        let mut catalog = load_from_path(&path)?;
+        merge_page(&mut catalog, request)?;
+        save_to_path(&path, &catalog)?;
+        snapshot(&catalog)
+    };
+    // The list may have just closed: the download cache follows it (D-019). Outside the lock, since
+    // it reads the catalog back.
+    crate::track_cache::service::playlist_listed(&app, &playlist_id);
+    Ok(result)
+}
+
+/// The YouTube track ids of a playlist whose listing is complete, in order. `None` while it is
+/// unknown or still being paged: a partial list must never be taken for the whole playlist, or the
+/// cache would let go of tracks that merely have not been seen yet.
+pub fn youtube_ids(app: &AppHandle, playlist_id: &str) -> Result<Option<Vec<String>>, String> {
+    let path = catalog_path(app)?;
+    let catalog = load_from_path(&path)?;
+    Ok(catalog.playlists.iter().find(|p| p.id == playlist_id).and_then(youtube_ids_of))
+}
+
+/// Like [`youtube_ids`], with each track's length in seconds when the catalog knows it.
+pub fn youtube_listing(app: &AppHandle, playlist_id: &str) -> Result<Option<Vec<(String, Option<u64>)>>, String> {
+    let path = catalog_path(app)?;
+    let catalog = load_from_path(&path)?;
+    Ok(catalog.playlists.iter().find(|p| p.id == playlist_id).and_then(youtube_tracks_of))
+}
+
+fn youtube_tracks_of(entry: &PlaylistEntry) -> Option<Vec<(String, Option<u64>)>> {
+    if !entry.terminal {
+        return None;
+    }
+    let mut seen = std::collections::HashSet::new();
+    let tracks = entry
+        .tracks
+        .iter()
+        .filter(|track| track.get("source").and_then(Value::as_str) == Some("youtube"))
+        // A track YouTube Music marks as gone cannot be saved: it is not part of what the cache wants.
+        .filter(|track| track.get("unavailableReason").is_none())
+        .filter_map(|track| {
+            let id = track.get("youtubeId").and_then(Value::as_str)?;
+            let seconds = track.get("durationSeconds").and_then(Value::as_f64).filter(|s| s.is_finite() && *s > 0.0).map(|s| s as u64);
+            Some((id.to_string(), seconds))
+        })
+        .filter(|(id, _)| seen.insert(id.clone()))
+        .collect();
+    Some(tracks)
+}
+
+fn youtube_ids_of(entry: &PlaylistEntry) -> Option<Vec<String>> {
+    youtube_tracks_of(entry).map(|tracks| tracks.into_iter().map(|(id, _)| id).collect())
 }
 
 fn snapshot(catalog: &PlaylistCatalog) -> PlaylistCatalogSnapshot {
@@ -197,6 +249,11 @@ fn merge_page(
     entry.source = request.source;
     entry.mode = request.mode;
     entry.allow_local = request.allow_local;
+    // An empty answer never wipes the stored list: it is more likely a hiccup than an emptied playlist,
+    // and the download cache would let go of every track on it.
+    if request.replace && !request.tracks.is_empty() {
+        entry.tracks.clear();
+    }
     for track in request.tracks {
         let track = sanitize_track(track);
         let Some(id) = track.get("id").and_then(Value::as_str) else {
@@ -260,6 +317,11 @@ fn sanitize_track(track: Value) -> Value {
         clean.remove("managedPath");
         clean.remove("fileName");
         clean.remove("available");
+    }
+    // The only availability the catalog keeps is "YouTube Music removed this track". The others
+    // (signed out, file missing, no network) are worked out live and must never stick to a track.
+    if source == Some("youtube") && object.get("unavailableReason").and_then(Value::as_str) == Some("removed") {
+        clean.insert("unavailableReason".to_string(), Value::from("removed"));
     }
     Value::Object(clean)
 }
@@ -355,7 +417,7 @@ mod tests {
         tracks: &[(&str, &str)],
         has_more: bool,
     ) -> SavePlaylistPageRequest {
-        SavePlaylistPageRequest { playlist_id: "VLPL1".into(), name: "Mix".into(), source: "online".into(), mode: "online".into(), allow_local: false, generation, tracks: tracks.iter().map(|(id, title)| serde_json::json!({"id": id, "title": title, "audioUrl": "blob:secret", "coverUrl": "https://img.youtube.com/x"})).collect(), continuation: has_more.then(|| "next".into()), has_more, error: None }
+        SavePlaylistPageRequest { playlist_id: "VLPL1".into(), name: "Mix".into(), source: "online".into(), mode: "online".into(), allow_local: false, generation, tracks: tracks.iter().map(|(id, title)| serde_json::json!({"id": id, "title": title, "audioUrl": "blob:secret", "coverUrl": "https://img.youtube.com/x"})).collect(), continuation: has_more.then(|| "next".into()), has_more, error: None, replace: false }
     }
 
     #[test]
@@ -453,6 +515,7 @@ mod tests {
                     continuation: has_more.then(|| format!("cursor-{}", page + tracks)),
                     has_more,
                     error: None,
+                    replace: false,
                 },
             )
             .unwrap();
@@ -490,6 +553,7 @@ mod tests {
                     continuation: (end < 629).then(|| format!("cursor-{end}")),
                     has_more: end < 629,
                     error: None,
+                    replace: false,
                 },
             )
             .unwrap();
@@ -505,5 +569,94 @@ mod tests {
         assert!(playlist.terminal);
         assert_eq!(playlist.continuation, None);
         let _ = fs::remove_dir_all(root);
+    }
+
+    fn youtube_track(id: &str) -> serde_json::Value {
+        serde_json::json!({"id": id, "source": "youtube", "youtubeId": id})
+    }
+
+    fn page(generation: u64, replace: bool, has_more: bool, tracks: &[&str]) -> SavePlaylistPageRequest {
+        SavePlaylistPageRequest {
+            playlist_id: "VLPL-dl".into(),
+            name: "Downloads".into(),
+            source: "online".into(),
+            mode: "online".into(),
+            allow_local: false,
+            generation,
+            tracks: tracks.iter().map(|id| youtube_track(id)).collect(),
+            continuation: has_more.then(|| "next".into()),
+            has_more,
+            error: None,
+            replace,
+        }
+    }
+
+    #[test]
+    fn a_fresh_listing_drops_tracks_removed_in_the_cloud() {
+        let mut catalog = PlaylistCatalog { version: CATALOG_VERSION, playlists: vec![] };
+        merge_page(&mut catalog, page(1, true, false, &["a", "b", "c"])).unwrap();
+        merge_page(&mut catalog, page(2, true, false, &["a", "c", "d"])).unwrap();
+        let ids = youtube_ids_of(&catalog.playlists[0]).unwrap();
+        assert_eq!(ids, vec!["a".to_string(), "c".to_string(), "d".to_string()]);
+    }
+
+    #[test]
+    fn an_empty_answer_does_not_wipe_the_stored_list() {
+        let mut catalog = PlaylistCatalog { version: CATALOG_VERSION, playlists: vec![] };
+        merge_page(&mut catalog, page(1, true, false, &["a", "b"])).unwrap();
+        merge_page(&mut catalog, page(2, true, false, &[])).unwrap();
+        assert_eq!(youtube_ids_of(&catalog.playlists[0]).unwrap(), vec!["a".to_string(), "b".to_string()]);
+    }
+
+    #[test]
+    fn the_listing_carries_lengths_when_known() {
+        let mut catalog = PlaylistCatalog { version: CATALOG_VERSION, playlists: vec![] };
+        let mut first = page(1, true, false, &["a"]);
+        first.tracks.push(serde_json::json!({"id": "b", "source": "youtube", "youtubeId": "b", "durationSeconds": 215.4}));
+        merge_page(&mut catalog, first).unwrap();
+        let listing = youtube_tracks_of(&catalog.playlists[0]).unwrap();
+        assert_eq!(listing, vec![("a".to_string(), None), ("b".to_string(), Some(215))]);
+    }
+
+    #[test]
+    fn a_track_marked_removed_is_not_part_of_what_the_cache_wants() {
+        let mut catalog = PlaylistCatalog { version: CATALOG_VERSION, playlists: vec![] };
+        let mut first = page(1, true, false, &["a", "c"]);
+        first.tracks.push(serde_json::json!({"id": "b", "source": "youtube", "youtubeId": "b", "unavailableReason": "removed"}));
+        merge_page(&mut catalog, first).unwrap();
+        let ids = youtube_ids_of(&catalog.playlists[0]).unwrap();
+        assert_eq!(ids, vec!["a".to_string(), "c".to_string()]);
+    }
+
+    #[test]
+    fn only_the_removed_mark_is_kept_on_a_track() {
+        let kept = sanitize_track(serde_json::json!({"id": "x", "source": "youtube", "youtubeId": "x", "unavailableReason": "removed"}));
+        assert_eq!(kept.get("unavailableReason").and_then(Value::as_str), Some("removed"));
+        let signed_out = sanitize_track(serde_json::json!({"id": "y", "source": "youtube", "youtubeId": "y", "unavailableReason": "signed-out"}));
+        assert!(signed_out.get("unavailableReason").is_none(), "live reasons never stick");
+        let local = sanitize_track(serde_json::json!({"id": "z", "source": "local", "unavailableReason": "removed"}));
+        assert!(local.get("unavailableReason").is_none());
+    }
+
+    #[test]
+    fn later_pages_of_the_same_listing_keep_what_came_before() {
+        let mut catalog = PlaylistCatalog { version: CATALOG_VERSION, playlists: vec![] };
+        merge_page(&mut catalog, page(1, true, true, &["a", "b"])).unwrap();
+        merge_page(&mut catalog, page(1, false, false, &["c"])).unwrap();
+        let ids = youtube_ids_of(&catalog.playlists[0]).unwrap();
+        assert_eq!(ids, vec!["a".to_string(), "b".to_string(), "c".to_string()]);
+    }
+
+    #[test]
+    fn an_unfinished_listing_gives_no_ids_and_local_or_repeated_tracks_are_skipped() {
+        let mut catalog = PlaylistCatalog { version: CATALOG_VERSION, playlists: vec![] };
+        merge_page(&mut catalog, page(1, true, true, &["a"])).unwrap();
+        assert_eq!(youtube_ids_of(&catalog.playlists[0]), None, "still paging");
+        let mut closing = page(1, false, false, &["b"]);
+        closing.tracks.push(serde_json::json!({"id": "local-1", "source": "local", "fileName": "x.mp3"}));
+        closing.tracks.push(serde_json::json!({"id": "dup", "source": "youtube", "youtubeId": "a"}));
+        merge_page(&mut catalog, closing).unwrap();
+        let ids = youtube_ids_of(&catalog.playlists[0]).unwrap();
+        assert_eq!(ids, vec!["a".to_string(), "b".to_string()]);
     }
 }

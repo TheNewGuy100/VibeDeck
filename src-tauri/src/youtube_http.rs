@@ -10,6 +10,10 @@ pub(super) fn client() -> Result<reqwest::Client, String> {
 }
 
 pub(super) fn request_error(error: &reqwest::Error) -> &'static str {
+    // A request that could not connect (or timed out) is evidence about the network (D-020).
+    if error.is_timeout() || error.is_connect() {
+        crate::connectivity::report_failure();
+    }
     if error.is_timeout() {
         "youtube_http_timeout"
     } else if error.is_connect() {
@@ -26,6 +30,8 @@ pub(super) fn request_error(error: &reqwest::Error) -> &'static str {
 }
 
 pub(super) fn successful_status(status: reqwest::StatusCode) -> Result<(), String> {
+    // Any answer at all, even an error status, proves the path to the server works.
+    crate::connectivity::report_success();
     if status.is_success() {
         Ok(())
     } else {

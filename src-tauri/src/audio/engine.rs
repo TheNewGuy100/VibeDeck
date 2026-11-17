@@ -1050,6 +1050,110 @@ static REVISION: AtomicU64 = AtomicU64::new(0);
 static LEVELS: OnceLock<[AtomicU32; LEVEL_BANDS]> = OnceLock::new();
 static ANALYZER_BUFFER: OnceLock<Mutex<Vec<f32>>> = OnceLock::new();
 static FFT_PLAN: OnceLock<Arc<dyn rustfft::Fft<f32>>> = OnceLock::new();
+/// When the interface last asked for the spectrum, on the engine clock (0 = never). The spectrum is
+/// only computed while someone reads it: with the screen off or the app in the background nobody
+/// does, and the FFT was the output callback's main cost.
+static LEVELS_ASKED_MS: AtomicU64 = AtomicU64::new(0);
+static ENGINE_CLOCK: OnceLock<std::time::Instant> = OnceLock::new();
+/// Without a request for this long, the spectrum stops being computed.
+const LEVELS_IDLE_MS: u64 = 1000;
+/// How often a waiting decoder looks at the output device (pause, resume, a device that went away).
+const OUTPUT_TICK: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long to wait before trying again to open an output device that could not be opened.
+const OUTPUT_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Milliseconds on the engine clock; never 0, which means "never".
+fn engine_clock_ms() -> u64 {
+    ENGINE_CLOCK.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 1
+}
+
+fn spectrum_wanted() -> bool {
+    let asked = LEVELS_ASKED_MS.load(Ordering::Relaxed);
+    asked != 0 && engine_clock_ms().saturating_sub(asked) < LEVELS_IDLE_MS
+}
+
+fn clear_spectrum() {
+    if let Ok(mut buffer) = ANALYZER_BUFFER.get_or_init(|| Mutex::new(Vec::with_capacity(FFT_SIZE * 2))).lock() {
+        buffer.clear();
+    }
+    for level in LEVELS.get_or_init(|| std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits()))) {
+        level.store(0.0_f32.to_bits(), Ordering::Release);
+    }
+}
+
+/// The output device of one playback, kept in step with the player while the decoder waits.
+///
+/// - Paused, the device is stopped: a running stream that only plays silence keeps the audio
+///   hardware and the processor awake for as long as the pause lasts (hours, on a phone left paused).
+/// - A device that went away (on Android, any change of route: a Bluetooth headset that connects
+///   or disconnects) is opened again, and what was already decoded is converted to its format.
+struct OutputKeeper {
+    stream: cpal::Stream,
+    rate: u32,
+    channels: u16,
+    source_rate: u32,
+    source_channels: u16,
+    /// The pause state the device was last brought in line with.
+    stopped: bool,
+    lost: Arc<AtomicBool>,
+    retry_at: Option<std::time::Instant>,
+}
+
+impl OutputKeeper {
+    fn needs_attention(&self) -> bool {
+        if self.lost.load(Ordering::Acquire) {
+            return self.retry_at.map_or(true, |at| std::time::Instant::now() >= at);
+        }
+        PAUSED.load(Ordering::Acquire) != self.stopped
+    }
+
+    /// Must be called without the queue lock held: closing a device waits for its callback.
+    fn tend(&mut self, queue: &Arc<PcmQueue>, stop: &Arc<AtomicBool>) {
+        if self.lost.load(Ordering::Acquire) {
+            self.reopen(queue, stop);
+            if self.lost.load(Ordering::Acquire) {
+                return;
+            }
+        }
+        let paused = PAUSED.load(Ordering::Acquire);
+        if paused == self.stopped {
+            return;
+        }
+        self.stopped = paused;
+        if paused {
+            // A device that cannot be stopped simply keeps playing silence, as before.
+            let _ = self.stream.pause();
+        } else if self.stream.play().is_err() {
+            // It was taken away while stopped: open it again on the next look.
+            self.lost.store(true, Ordering::Release);
+        }
+    }
+
+    fn reopen(&mut self, queue: &Arc<PcmQueue>, stop: &Arc<AtomicBool>) {
+        let lost = Arc::new(AtomicBool::new(false));
+        match open_output_stream(queue.clone(), stop.clone(), self.source_rate, self.source_channels, lost.clone()) {
+            Ok((stream, rate, channels)) => {
+                // The old device is closed before the queue is touched (its callback takes the lock).
+                self.stream = stream;
+                if rate != self.rate || channels != self.channels {
+                    if let Ok(mut samples) = queue.samples.lock() {
+                        let old: Vec<f32> = samples.drain(..).collect();
+                        samples.extend(resample_interleaved(&old, self.rate, rate, self.channels, channels));
+                    }
+                }
+                eprintln!("VibeDeck audio output reopened: rate={rate} channels={channels}");
+                self.rate = rate;
+                self.channels = channels;
+                self.lost = lost;
+                self.retry_at = None;
+                // A new device stays stopped until `tend` tells it to play (some start by themselves).
+                let _ = self.stream.pause();
+                self.stopped = true;
+            }
+            Err(_) => self.retry_at = Some(std::time::Instant::now() + OUTPUT_RETRY),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1489,6 +1593,24 @@ impl AudioEngine {
         receiver: mpsc::Receiver<Result<Vec<u8>, String>>,
         activation: PlayerActivation,
     ) -> Result<(), String> {
+        Self::play_receiver(receiver, activation, false)
+    }
+
+    /// Like [`AudioEngine::play_ump_receiver`], but the bodies are the media bytes themselves: no UMP
+    /// envelope to unwrap. Used for tracks served from the local cache (D-019), which hold the plain
+    /// MP4 and have no stream headers to announce.
+    pub fn play_media_receiver(
+        receiver: mpsc::Receiver<Result<Vec<u8>, String>>,
+        activation: PlayerActivation,
+    ) -> Result<(), String> {
+        Self::play_receiver(receiver, activation, true)
+    }
+
+    fn play_receiver(
+        receiver: mpsc::Receiver<Result<Vec<u8>, String>>,
+        activation: PlayerActivation,
+        raw: bool,
+    ) -> Result<(), String> {
         let _activation_guard = PLAYER_ACTIVATION_LOCK
             .get_or_init(|| Mutex::new(()))
             .lock()
@@ -1518,6 +1640,7 @@ impl AudioEngine {
                 Some(startup_tx),
                 diagnostic_sequence,
                 0.0,
+                raw,
             );
             match playback_result {
                 Err(error) => {
@@ -1586,6 +1709,24 @@ impl AudioEngine {
         start_seconds: f64,
         skip_seconds: f64,
     ) -> Result<(), String> {
+        Self::restart_receiver(receiver, start_seconds, skip_seconds, false)
+    }
+
+    /// [`AudioEngine::restart_ump_receiver`] for bodies that are plain media bytes (the local cache).
+    pub fn restart_media_receiver(
+        receiver: mpsc::Receiver<Result<Vec<u8>, String>>,
+        start_seconds: f64,
+        skip_seconds: f64,
+    ) -> Result<(), String> {
+        Self::restart_receiver(receiver, start_seconds, skip_seconds, true)
+    }
+
+    fn restart_receiver(
+        receiver: mpsc::Receiver<Result<Vec<u8>, String>>,
+        start_seconds: f64,
+        skip_seconds: f64,
+        raw: bool,
+    ) -> Result<(), String> {
         let _activation_guard = PLAYER_ACTIVATION_LOCK
             .get_or_init(|| Mutex::new(()))
             .lock()
@@ -1632,6 +1773,7 @@ impl AudioEngine {
                 Some(startup_tx),
                 diagnostic_sequence,
                 skip_seconds,
+                raw,
             );
             match playback_result {
                 Err(error) => {
@@ -1729,13 +1871,31 @@ impl AudioEngine {
                 &MetadataOptions::default(),
             )
             .map_err(|error| FileValidationError::InvalidContainer(error.to_string()))?;
-        let track = probed.format.default_track().ok_or_else(|| {
+        let mut format = probed.format;
+        let track = format.default_track().ok_or_else(|| {
             FileValidationError::InvalidContainer("audio stream not found".to_string())
         })?;
-        get_codecs()
-            .make(&track.codec_params, &DecoderOptions::default())
-            .map(|_| ())
-            .map_err(|error| FileValidationError::DecoderFailure(error.to_string()))
+        let (track_id, params) = (track.id, track.codec_params.clone());
+        let mut decoder = get_codecs()
+            .make(&params, &DecoderOptions::default())
+            .map_err(|error| FileValidationError::DecoderFailure(error.to_string()))?;
+        // Building a decoder says little: a stream the codec cannot handle only fails on its first
+        // packets. Decoding a few here makes that a start error instead of a track that goes silent.
+        for _ in 0..8 {
+            match format.next_packet() {
+                Ok(packet) if packet.track_id() == track_id => match decoder.decode(&packet) {
+                    Ok(_) => break,
+                    Err(SymphoniaError::Unsupported(detail)) => {
+                        return Err(FileValidationError::DecoderFailure(format!("unsupported feature: {detail}")))
+                    }
+                    // A damaged frame is skipped by playback too.
+                    Err(_) => continue,
+                },
+                Ok(_) => continue,
+                Err(_) => break,
+            }
+        }
+        Ok(())
     }
 
     pub fn validate_output_device() -> Result<(), String> {
@@ -1982,6 +2142,10 @@ impl AudioEngine {
 
     pub fn set_paused(paused: bool) {
         PAUSED.store(paused, Ordering::Release);
+        if paused {
+            // The output stops while paused, so nothing would bring the spectrum down by itself.
+            clear_spectrum();
+        }
         REVISION.fetch_add(1, Ordering::AcqRel);
     }
 
@@ -2026,6 +2190,7 @@ impl AudioEngine {
     }
 
     pub fn levels() -> Vec<f32> {
+        LEVELS_ASKED_MS.store(engine_clock_ms(), Ordering::Relaxed);
         LEVELS
             .get_or_init(|| std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits())))
             .iter()
@@ -2050,6 +2215,16 @@ impl AudioEngine {
         *metadata = Some(activation);
         REVISION.fetch_add(1, Ordering::AcqRel);
         Ok(())
+    }
+
+    /// The activation that is playing (track, queue, index, repeat), or `None` before anything played.
+    /// The queue controller walks the queue from this, so it needs no help from the interface.
+    pub fn activation() -> Option<PlayerActivation> {
+        PLAYER_METADATA
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+            .ok()
+            .and_then(|value| value.clone())
     }
 
     pub fn snapshot() -> PlayerSnapshot {
@@ -3309,6 +3484,7 @@ fn run_ump_playback(
     startup: Option<mpsc::Sender<Result<(), String>>>,
     diagnostic_sequence: u64,
     skip_seconds: f64,
+    raw: bool,
 ) -> Result<(), String> {
     let download = Arc::new(DownloadBuffer::new());
     let producer_buffer = download.clone();
@@ -3334,6 +3510,16 @@ fn run_ump_playback(
                 });
                 if body.is_empty() {
                     return Err("captured UMP response was empty".to_string());
+                }
+                if raw {
+                    // Plain media bytes (the local cache): straight into the buffer the decoder reads.
+                    let mut bytes = producer_buffer
+                        .bytes
+                        .lock()
+                        .map_err(|_| "buffer poisoned".to_string())?;
+                    bytes.extend_from_slice(&body);
+                    producer_buffer.changed.notify_all();
+                    continue;
                 }
                 for chunk in body.chunks(64 * 1024) {
                     if producer_stop.load(Ordering::Acquire) {
@@ -3366,7 +3552,7 @@ fn run_ump_playback(
                 }
                 decoder.finish_response()?;
             }
-            decoder.finish()
+            if raw { Ok(()) } else { decoder.finish() }
         })();
         if let Err(error) = result {
             if let Ok(mut failure) = producer_buffer.failed.lock() {
@@ -3763,8 +3949,9 @@ fn decode_media(
     diagnostics_update(diagnostic_sequence, |snapshot| {
         snapshot.stage = "output_create".into()
     });
+    let output_lost = Arc::new(AtomicBool::new(false));
     let (stream, output_rate, output_channels) =
-        open_output_stream(queue.clone(), stop.clone(), source_rate, source_channels)
+        open_output_stream(queue.clone(), stop.clone(), source_rate, source_channels, output_lost.clone())
             .map_err(|_| "output device setup failed".to_string())?;
     diagnostics_update(diagnostic_sequence, |snapshot| {
         snapshot.stage = "output_start".into()
@@ -3772,6 +3959,16 @@ fn decode_media(
     stream
         .play()
         .map_err(|_| "playback start failed".to_string())?;
+    let mut keeper = OutputKeeper {
+        stream,
+        rate: output_rate,
+        channels: output_channels,
+        source_rate,
+        source_channels,
+        stopped: false,
+        lost: output_lost,
+        retry_at: None,
+    };
     diagnostics_update(diagnostic_sequence, |snapshot| {
         snapshot.output_started = true;
         snapshot.stage = "decoding".into();
@@ -3831,18 +4028,29 @@ fn decode_media(
             .samples
             .lock()
             .map_err(|_| "PCM queue poisoned".to_string())?;
+        // The wait has a limit: a stopped or lost device calls nobody, and the decoder must still
+        // notice a resume, a seek (`stop`) or a device to open again.
         while output.len() > BUFFER_LIMIT && !stop.load(Ordering::Acquire) {
             output = queue
                 .changed
-                .wait(output)
-                .map_err(|_| "PCM queue poisoned".to_string())?;
+                .wait_timeout(output, OUTPUT_TICK)
+                .map_err(|_| "PCM queue poisoned".to_string())?
+                .0;
+            if keeper.needs_attention() {
+                drop(output);
+                keeper.tend(&queue, &stop);
+                output = queue
+                    .samples
+                    .lock()
+                    .map_err(|_| "PCM queue poisoned".to_string())?;
+            }
         }
         let mut resampled = resample_interleaved(
             samples.samples(),
             source_rate,
-            output_rate,
+            keeper.rate,
             source_channels,
-            output_channels,
+            keeper.channels,
         );
         if skip_remaining > 0 {
             let dropped = skip_remaining.min(resampled.len());
@@ -3870,7 +4078,10 @@ fn decode_media(
         if !has_samples {
             break;
         }
-        thread::sleep(std::time::Duration::from_millis(20));
+        if keeper.needs_attention() {
+            keeper.tend(&queue, &stop);
+        }
+        thread::sleep(if keeper.stopped { OUTPUT_TICK } else { std::time::Duration::from_millis(20) });
     }
     Ok(())
 }
@@ -4181,6 +4392,8 @@ fn open_output_stream(
     stop: Arc<AtomicBool>,
     requested_rate: u32,
     requested_channels: u16,
+    // Set when the device reports an error (it was disconnected, or the route changed).
+    lost: Arc<AtomicBool>,
 ) -> Result<(cpal::Stream, u32, u16), String> {
     let device = cpal::default_host()
         .default_output_device()
@@ -4204,7 +4417,10 @@ fn open_output_stream(
     );
     let sample_rate = config.sample_rate().0 as f64;
     let channels = config.channels() as f64;
-    let error_callback = |error| eprintln!("VibeDeck output error: {error}");
+    let error_callback = move |error| {
+        eprintln!("VibeDeck output error: {error}");
+        lost.store(true, Ordering::Release);
+    };
     let stream = match config.sample_format() {
         cpal::SampleFormat::F32 => device.build_output_stream(
             &config.config(),
@@ -4277,31 +4493,37 @@ fn fill_output<T: cpal::Sample + cpal::FromSample<f32>>(
     let volume = f32::from_bits(VOLUME_BITS.load(Ordering::Acquire));
     let levels = LEVELS.get_or_init(|| std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits())));
     let channel_count = channels.max(1.0) as usize;
+    // The spectrum is only for the visualizer: nothing is computed while nobody reads it.
+    let analyze = !paused && spectrum_wanted();
     let mut frame_sum = 0.0_f32;
-    let mut analysis_frames = Vec::with_capacity(data.len() / channel_count.max(1));
+    let mut analysis_frames = Vec::with_capacity(if analyze { data.len() / channel_count.max(1) } else { 0 });
     for (index, sample) in data.iter_mut().enumerate() {
         let value = if paused {
             0.0
         } else {
             samples.pop_front().unwrap_or(0.0) * volume
         };
-        frame_sum += value;
-        if (index + 1) % channel_count == 0 {
-            analysis_frames.push(frame_sum / channel_count as f32);
-            frame_sum = 0.0;
+        if analyze {
+            frame_sum += value;
+            if (index + 1) % channel_count == 0 {
+                analysis_frames.push(frame_sum / channel_count as f32);
+                frame_sum = 0.0;
+            }
         }
         *sample = T::from_sample(value);
     }
-    if let Ok(mut buffer) = ANALYZER_BUFFER
-        .get_or_init(|| Mutex::new(Vec::with_capacity(FFT_SIZE * 2)))
-        .lock()
-    {
-        buffer.extend(analysis_frames);
-        if buffer.len() >= FFT_SIZE {
-            let window = buffer[..FFT_SIZE].to_vec();
-            buffer.drain(..FFT_HOP);
-            drop(buffer);
-            update_spectrum(&window, levels);
+    if analyze {
+        if let Ok(mut buffer) = ANALYZER_BUFFER
+            .get_or_init(|| Mutex::new(Vec::with_capacity(FFT_SIZE * 2)))
+            .lock()
+        {
+            buffer.extend(analysis_frames);
+            if buffer.len() >= FFT_SIZE {
+                let window = buffer[..FFT_SIZE].to_vec();
+                buffer.drain(..FFT_HOP);
+                drop(buffer);
+                update_spectrum(&window, levels);
+            }
         }
     }
     if !paused && !stop.load(Ordering::Acquire) && sample_rate > 0.0 && channels > 0.0 {
@@ -4341,5 +4563,25 @@ fn update_spectrum(samples: &[f32], levels: &[AtomicU32; LEVEL_BANDS]) {
     }
     for (index, level) in levels.iter().enumerate() {
         level.store(magnitudes[index].to_bits(), Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod local_decoding_tests {
+    use super::AudioEngine;
+
+    /// MP3 needs the `mp3` symphonia feature: without it the probe mistook MP3 for ADTS and the track
+    /// died on "aac: predictor data". Uses the user's own imported files; skipped when there are none.
+    #[test]
+    fn imported_mp3_files_decode() {
+        let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
+        let blobs = std::path::PathBuf::from(local).join("com.vibedeck.desktop").join("library").join("blobs");
+        let Ok(entries) = std::fs::read_dir(blobs) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("mp3") {
+                assert!(AudioEngine::validate_file(&path).is_ok(), "an imported mp3 did not decode");
+            }
+        }
     }
 }

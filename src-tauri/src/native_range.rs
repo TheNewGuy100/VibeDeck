@@ -3,6 +3,7 @@
 //! Solver logic: yt-dlp/ejs (Unlicense) bundling meriyah (ISC) and astring (MIT); see README.
 
 use crate::sabr::url_resolver::{assemble, parse_format, pick_audio, MediaParams};
+use std::sync::{Arc, Mutex};
 use vibedeck_decipher_eval::{ejs_solver, player_cache};
 
 /// 16 characters from the URL-safe base64 alphabet; a client nonce, not a secret.
@@ -29,7 +30,11 @@ pub struct NativeMediaReport {
     pub prepared_cache_hit: bool,
     pub prepare_ms: Option<u128>,
     pub solve_ms: Option<u128>,
+    /// The `/player` request, without the solver.
+    pub player_ms: Option<u128>,
     pub script_cache_hit: bool,
+    /// The home page came from the shared cache instead of a download.
+    pub page_cache_hit: bool,
     pub script_bytes: usize,
     pub auxiliary_gets: u8,
     pub sts_declared_by_player: bool,
@@ -51,9 +56,41 @@ fn signature_timestamp(source: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
+/// Where the caches live when the platform has no `%LOCALAPPDATA%` (Android): the app's own data
+/// directory, set once at startup. Windows keeps its existing location so the caches carry over.
+static BASE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(not(windows))]
+pub fn set_base_dir(dir: std::path::PathBuf) {
+    let _ = BASE_DIR.set(dir);
+}
+
 fn local_dir(name: &str) -> Result<std::path::PathBuf, String> {
+    if let Some(base) = BASE_DIR.get() {
+        return Ok(base.join(name));
+    }
     let local = std::env::var_os("LOCALAPPDATA").ok_or("native_media_localappdata_unset")?;
     Ok(std::path::PathBuf::from(local).join("VibeDeck").join(name))
+}
+
+/// The solver bundles ship inside the app (see `resources/ejs-solver/README.md`).
+const EMBEDDED_SOLVER: [(&str, &[u8]); 2] = [
+    ("lib.min.js", include_bytes!("../resources/ejs-solver/lib.min.js")),
+    ("core.min.js", include_bytes!("../resources/ejs-solver/core.min.js")),
+];
+
+/// The solver directory with both bundles in it: files already there (a copy the user placed, or
+/// an earlier run) are left alone, missing ones are written from the embedded copy.
+fn solver_dir() -> Result<std::path::PathBuf, String> {
+    let dir = local_dir("ejs-solver")?;
+    for (name, bytes) in EMBEDDED_SOLVER {
+        let file = dir.join(name);
+        if !file.exists() {
+            std::fs::create_dir_all(&dir).map_err(|_| "native_media_solver_dir_failed")?;
+            std::fs::write(&file, bytes).map_err(|_| "native_media_solver_write_failed")?;
+        }
+    }
+    Ok(dir)
 }
 
 /// Prepared script for this exact player source, cached on disk by content identity.
@@ -124,42 +161,17 @@ const SCRIPT_LIMIT: usize = 6 * 1024 * 1024;
 const SCRIPT_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const SCRIPT_SLOTS: usize = 3;
 
-/// The public player script for the revision the music page currently declares. One GET of the
-/// page (with the app's cookies, as the real page load) and, unless this revision is cached,
-/// one cookie-less GET of the script itself. The declaration is read by the strict inspector, so
-/// the path can only be `/s/player/<id>/<variant>/base.js` on music.youtube.com.
-async fn acquire_player(
-    app: &tauri::AppHandle,
-    report: &mut NativeMediaReport,
-) -> Result<String, String> {
-    use tauri::Manager;
-    let session_path = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "native_media_directory_failed")?
-        .join("youtube-session.bin");
-    let session = crate::youtube_session::YouTubeSession::load(&session_path)
-        .map_err(|_| "native_media_session_unavailable")?;
-    let now = crate::unix_now().map_err(|_| "native_media_clock_failed")?;
-    let cookie = session
-        .cookie_header_for("https://music.youtube.com/", now)
-        .map_err(|_| "native_media_session_ineligible")?;
-    let http = crate::youtube_http::client()?;
-    report.auxiliary_gets += 1;
-    let response = http
-        .get("https://music.youtube.com/")
-        .header("Cookie", cookie)
-        .header(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
-        )
-        .send()
-        .await
-        .map_err(|e| crate::youtube_http::request_error(&e))?;
-    let page = crate::youtube_http::bounded_body(response, 4 * 1024 * 1024).await?;
-    let html = std::str::from_utf8(&page).map_err(|_| "native_media_page_encoding")?;
+/// The player script path the music page declares. Read by the strict inspector, so the path can
+/// only be `/s/player/<id>/<variant>/base.js` on music.youtube.com.
+fn declared_script_path(page: &[u8]) -> Result<String, String> {
+    let html = std::str::from_utf8(page).map_err(|_| "native_media_page_encoding")?;
     let declaration = vibedeck_bootstrap_inspect::script_diagnostic::select_music_script(html)?;
-    let path = declaration.path().to_string();
+    Ok(declaration.path().to_string())
+}
+
+/// The public player script at `path`: from the disk cache while it is fresh, otherwise one
+/// cookie-less GET of the script itself.
+async fn load_player_source(path: &str, report: &mut NativeMediaReport) -> Result<String, String> {
     let dir = local_dir("player-source")?;
     std::fs::create_dir_all(&dir).map_err(|_| "native_media_cache_dir_failed")?;
     let id = format!("{:016x}", player_cache::fnv64(path.as_bytes()));
@@ -177,7 +189,7 @@ async fn acquire_player(
         }
     }
     report.auxiliary_gets += 1;
-    let response = http
+    let response = crate::youtube_http::client()?
         .get(format!("https://music.youtube.com{path}"))
         .send()
         .await
@@ -216,34 +228,93 @@ async fn acquire_player(
     Ok(text)
 }
 
+/// The prepared solver script of the current player revision, kept in memory: reading the script and
+/// its prepared form from disk (several MB) on every track change was pure repeated work.
+struct PreparedScript {
+    path: String,
+    sts: Option<u32>,
+    prepared: String,
+}
+
+static PREPARED_SCRIPT: Mutex<Option<Arc<PreparedScript>>> = Mutex::new(None);
+
+async fn prepared_script(
+    app: &tauri::AppHandle,
+    report: &mut NativeMediaReport,
+) -> Result<Arc<PreparedScript>, String> {
+    let (page, page_hit) = crate::youtube_page::home_html(app).await?;
+    report.page_cache_hit = page_hit;
+    if !page_hit {
+        report.auxiliary_gets += 1;
+    }
+    let path = declared_script_path(&page)?;
+    let cached = PREPARED_SCRIPT
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().filter(|script| script.path == path).cloned());
+    if let Some(script) = cached {
+        report.script_cache_hit = true;
+        report.prepared_cache_hit = true;
+        return Ok(script);
+    }
+    let source = load_player_source(&path, report).await?;
+    let sts = signature_timestamp(&source);
+    let solver_dir = solver_dir()?;
+    let (result, local) = tauri::async_runtime::spawn_blocking(move || {
+        let mut local = NativeMediaReport::default();
+        let result = prepared_for(&solver_dir, &source, &mut local);
+        (result, local)
+    })
+    .await
+    .map_err(|_| "native_media_prepare_join_failed")?;
+    report.prepared_cache_hit = local.prepared_cache_hit;
+    report.prepare_ms = local.prepare_ms;
+    let script = Arc::new(PreparedScript { path, sts, prepared: result? });
+    if let Ok(mut slot) = PREPARED_SCRIPT.lock() {
+        *slot = Some(script.clone());
+    }
+    Ok(script)
+}
+
+/// Gets everything the first track would otherwise wait for: the shared home page, the player
+/// script and its prepared form, and the persistent solver thread. Safe to call at any time.
+pub async fn warm(app: &tauri::AppHandle) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    let mut report = NativeMediaReport::default();
+    let script = prepared_script(app, &mut report).await?;
+    let solver_dir = solver_dir()?;
+    // Starts the solver thread and evaluates the player once, so the first track does not pay for it.
+    tauri::async_runtime::spawn_blocking(move || ejs_solver::prime(&solver_dir, &script.path, &script.prepared))
+        .await
+        .map_err(|_| "native_media_warm_join_failed")??;
+    crate::write_native_log(
+        app,
+        &format!(
+            "YouTube playback warm-up done: page_cache_hit={}, script_cache_hit={}, total_ms={}",
+            report.page_cache_hit,
+            report.script_cache_hit,
+            started.elapsed().as_millis()
+        ),
+    );
+    Ok(())
+}
+
 pub async fn resolve_audio(
     app: &tauri::AppHandle,
     video: &str,
     report: &mut NativeMediaReport,
 ) -> Result<Resolved, String> {
-    let solver_dir = local_dir("ejs-solver")?;
-    // 1. Player source (public script already in the local lab cache) and its prepared form.
+    let solver_dir = solver_dir()?;
+    // 1. The prepared player script (shared page, in-memory script) and its signature timestamp.
     report.stage = "prepare";
-    let source = acquire_player(app, report).await?;
-    let sts = signature_timestamp(&source);
+    let script = prepared_script(app, report).await?;
+    let sts = script.sts;
     report.sts_declared_by_player = sts.is_some();
-    let prepared = {
-        let dir = solver_dir.clone();
-        let (result, local) = tauri::async_runtime::spawn_blocking(move || {
-            let mut local = NativeMediaReport::default();
-            let result = prepared_for(&dir, &source, &mut local);
-            (result, local)
-        })
-        .await
-        .map_err(|_| "native_media_prepare_join_failed")?;
-        report.prepared_cache_hit = local.prepared_cache_hit;
-        report.prepare_ms = local.prepare_ms;
-        result?
-    };
     // 2. The only metadata request: the app's own authenticated `/player`.
     report.stage = "player";
-    report.auxiliary_gets += 1; // `fetch_youtube_player` loads the page once more
+    let player_started = std::time::Instant::now();
     let fetch = crate::fetch_youtube_player_with_sts(app, video, sts).await?;
+    report.player_ms = Some(player_started.elapsed().as_millis());
     let format = pick_audio(&fetch.payload)?.clone();
     report.itag_is_140 = format.get("itag").and_then(|i| i.as_u64()) == Some(140);
     let parts = parse_format(&format)?;
@@ -255,9 +326,10 @@ pub async fn resolve_audio(
     report.sig_in_len = parts.s.as_ref().map(|s| s.len());
     let sigs: Vec<String> = parts.s.iter().cloned().collect();
     let started = std::time::Instant::now();
+    let solving = script.clone();
     let (dir, ns) = (solver_dir, vec![n_challenge.clone()]);
     let (n_out, sig_out) = tauri::async_runtime::spawn_blocking(move || {
-        ejs_solver::solve_prepared(&dir, &prepared, &ns, &sigs)
+        ejs_solver::solve_cached(&dir, &solving.path, &solving.prepared, &ns, &sigs)
     })
     .await
     .map_err(|_| "native_media_solve_join_failed")??;

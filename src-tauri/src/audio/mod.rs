@@ -6,6 +6,6 @@ pub(crate) use engine::{
 };
 pub use engine::{
     AudioRequestBodySummary, AudioRequestHeaderSummary, AudioStreamRequestContext,
-    FileValidationError, PlayerActivation, PlayerSnapshot, RepeatModeRequest, SeekRequest,
-    VolumeRequest,
+    FileValidationError, NativeTrackSnapshot, PlayerActivation, PlayerSnapshot, RepeatModeRequest,
+    SeekRequest, VolumeRequest,
 };

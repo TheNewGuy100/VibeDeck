@@ -16,3 +16,8 @@ oxc_span = "=0.95.0"
 oxc_semantic = "=0.95.0"
 html5ever = "=0.38.0"
 markup5ever_rcdom = "=0.38.0"
+
+# rquickjs ships no prebuilt bindings for Android: they are generated at build time, which needs
+# libclang on the build machine (scripts/android-env.ps1 sets LIBCLANG_PATH).
+[target.'cfg(target_os = "android")'.dependencies]
+rquickjs = { version = "=0.14.0", default-features = false, features = ["std", "bindgen"] }

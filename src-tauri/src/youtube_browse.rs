@@ -94,8 +94,124 @@ impl BrowseSession {
         })
     }
 
+    /// One `search` POST. `params` is the filter token (for example `SONGS_FILTER`), if any.
+    pub async fn search(&self, query: &str, params: Option<&str>) -> Result<Value, String> {
+        let query = query.trim();
+        if query.is_empty() || query.len() > 200 {
+            return Err("search_query_rejected".into());
+        }
+        let mut body = self.context_body();
+        body["query"] = Value::String(query.to_string());
+        if let Some(params) = params {
+            if params.is_empty()
+                || params.len() > 128
+                || !params.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'%' || b == b'=')
+            {
+                return Err("search_params_rejected".into());
+            }
+            body["params"] = Value::String(params.to_string());
+        }
+        self.post_to("search", body, None, "https://music.youtube.com/search").await
+    }
+
+    /// One `browse` POST that also carries a `params` token (mood and genre categories).
+    pub async fn browse_with_params(&self, browse_id: &str, params: &str, referer: &str) -> Result<Value, String> {
+        if params.is_empty()
+            || params.len() > 256
+            || !params.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'%' || b == b'=' || b == b'_' || b == b'-')
+        {
+            return Err("browse_params_rejected".into());
+        }
+        let mut body = self.context_body();
+        body["browseId"] = Value::String(browse_id.to_string());
+        body["params"] = Value::String(params.to_string());
+        self.post_to("browse", body, None, referer).await
+    }
+
+    /// Creates a PRIVATE playlist and returns its id. Privacy is not a parameter on purpose.
+    pub async fn create_playlist(&self, title: &str) -> Result<String, String> {
+        let title = title.trim();
+        if title.is_empty() || title.len() > 150 {
+            return Err("playlist_title_rejected".into());
+        }
+        let mut body = self.context_body();
+        body["title"] = Value::String(title.to_string());
+        body["description"] = Value::String(String::new());
+        body["privacyStatus"] = Value::String("PRIVATE".into());
+        let payload = self.post_to("playlist/create", body, None, "https://music.youtube.com/library/playlists").await?;
+        payload
+            .get("playlistId")
+            .and_then(Value::as_str)
+            .filter(|id| valid_id(id))
+            .map(str::to_string)
+            .ok_or_else(|| "playlist_create_no_id".to_string())
+    }
+
+    /// Adds one video; a duplicate already in the playlist is skipped by the service.
+    pub async fn add_video(&self, playlist_id: &str, video_id: &str) -> Result<Value, String> {
+        if !valid_id(video_id) {
+            return Err("playlist_video_rejected".into());
+        }
+        self.edit_playlist(
+            playlist_id,
+            serde_json::json!([{
+                "action": "ACTION_ADD_VIDEO",
+                "addedVideoId": video_id,
+                "dedupeOption": "DEDUPE_OPTION_SKIP"
+            }]),
+        )
+        .await
+    }
+
+    /// Removes one entry; `set_video_id` is the entry id from the playlist page, not the video id.
+    pub async fn remove_video(&self, playlist_id: &str, video_id: &str, set_video_id: &str) -> Result<Value, String> {
+        if !valid_id(video_id) || !valid_id(set_video_id) {
+            return Err("playlist_video_rejected".into());
+        }
+        self.edit_playlist(
+            playlist_id,
+            serde_json::json!([{
+                "action": "ACTION_REMOVE_VIDEO",
+                "setVideoId": set_video_id,
+                "removedVideoId": video_id
+            }]),
+        )
+        .await
+    }
+
+    pub async fn delete_playlist(&self, playlist_id: &str) -> Result<(), String> {
+        if !valid_id(playlist_id) {
+            return Err("playlist_id_rejected".into());
+        }
+        let mut body = self.context_body();
+        body["playlistId"] = Value::String(playlist_id.to_string());
+        let payload = self.post_to("playlist/delete", body, None, "https://music.youtube.com/library/playlists").await?;
+        succeeded(&payload, "playlist_delete_not_succeeded")
+    }
+
+    async fn edit_playlist(&self, playlist_id: &str, actions: Value) -> Result<Value, String> {
+        if !valid_id(playlist_id) {
+            return Err("playlist_id_rejected".into());
+        }
+        let mut body = self.context_body();
+        body["playlistId"] = Value::String(playlist_id.to_string());
+        body["actions"] = actions;
+        let payload = self
+            .post_to("browse/edit_playlist", body, None, &format!("https://music.youtube.com/playlist?list={playlist_id}"))
+            .await?;
+        succeeded(&payload, "playlist_edit_not_succeeded")?;
+        Ok(payload)
+    }
+
     async fn post(&self, body: Value, token: Option<&str>, referer: &str) -> Result<Value, String> {
-        let mut endpoint = url::Url::parse("https://music.youtube.com/youtubei/v1/browse")
+        self.post_to("browse", body, token, referer).await
+    }
+
+    async fn post_to(&self, path: &str, body: Value, token: Option<&str>, referer: &str) -> Result<Value, String> {
+        if !matches!(path, "browse" | "search" | "playlist/create" | "playlist/delete" | "browse/edit_playlist") {
+            return Err("browse_path_rejected".into());
+        }
+        let mut endpoint = url::Url::parse(&format!("https://music.youtube.com/youtubei/v1/{path}"))
             .map_err(|_| "browse_endpoint_invalid")?;
         {
             let mut query = endpoint.query_pairs_mut();
@@ -130,6 +246,87 @@ impl BrowseSession {
         let bytes = crate::youtube_http::bounded_body(response, BODY_LIMIT).await?;
         crate::youtube_http::player_json(&bytes)
     }
+}
+
+/// `params` token of the "songs" filter of the YouTube Music search (public reference value).
+pub const SONGS_FILTER: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn succeeded(payload: &Value, code: &str) -> Result<(), String> {
+    if payload.get("status").and_then(Value::as_str) == Some("STATUS_SUCCEEDED") {
+        Ok(())
+    } else {
+        Err(code.to_string())
+    }
+}
+
+/// Video ids in document order, without repeats (search results and playlist pages).
+pub fn video_ids(payload: &Value) -> Vec<String> {
+    fn visit(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::Object(map) => {
+                if let Some(id) = map.get("videoId").and_then(Value::as_str) {
+                    if valid_id(id) && !out.iter().any(|seen| seen == id) {
+                        out.push(id.to_string());
+                    }
+                }
+                map.values().for_each(|child| visit(child, out));
+            }
+            Value::Array(items) => items.iter().for_each(|child| visit(child, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    visit(payload, &mut out);
+    out
+}
+
+/// `(videoId, setVideoId)` pairs of a playlist page: the entry id removal needs.
+pub fn playlist_entries(payload: &Value) -> Vec<(String, String)> {
+    fn visit(v: &Value, out: &mut Vec<(String, String)>) {
+        match v {
+            Value::Object(map) => {
+                if let (Some(video), Some(set)) = (
+                    map.get("videoId").and_then(Value::as_str),
+                    map.get("playlistSetVideoId").and_then(Value::as_str),
+                ) {
+                    if valid_id(video) && valid_id(set) {
+                        out.push((video.to_string(), set.to_string()));
+                    }
+                }
+                map.values().for_each(|child| visit(child, out));
+            }
+            Value::Array(items) => items.iter().for_each(|child| visit(child, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    visit(payload, &mut out);
+    out
+}
+
+/// `params` of the mood and genre category tiles of `FEmusic_moods_and_genres`.
+pub fn category_params(payload: &Value) -> Vec<String> {
+    fn visit(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::Object(map) => {
+                if map.get("browseId").and_then(Value::as_str) == Some("FEmusic_moods_and_genres_category") {
+                    if let Some(p) = map.get("params").and_then(Value::as_str) {
+                        out.push(p.to_string());
+                    }
+                }
+                map.values().for_each(|child| visit(child, out));
+            }
+            Value::Array(items) => items.iter().for_each(|child| visit(child, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    visit(payload, &mut out);
+    out
 }
 
 /// Playlists of the user's library from a `FEmusic_liked_playlists` (or continuation) payload, in the
@@ -199,6 +396,17 @@ pub async fn load_library_playlists(app: &tauri::AppHandle) -> Result<Vec<Value>
     let referer = "https://music.youtube.com/library/playlists";
     let mut payload = session.browse("FEmusic_liked_playlists", referer).await?;
     let mut playlists = playlists_from_payload(&payload);
+    if playlists.is_empty() {
+        // Counts of renderer names only, never text, ids or urls: tells an empty library apart from
+        // a response that is not the library page at all.
+        let logged_in = logged_in_flag(&payload);
+        eprintln!("VibeDeck library first page had no playlists: logged_in={}, shape={:?}, continuation={}", logged_in.unwrap_or("unknown"), summarize(&payload), next_token(&payload).is_some());
+        if logged_in == Some("0") {
+            // The service did not see an authenticated request: the stored cookies are stale (they
+            // rotate), which is a sign-in problem, not an empty library.
+            return Err("youtube_session_rejected".into());
+        }
+    }
     for _ in 0..5 {
         let Some(token) = next_token(&payload) else { break };
         payload = session.continuation(&token, referer).await?;
@@ -210,6 +418,25 @@ pub async fn load_library_playlists(app: &tauri::AppHandle) -> Result<Vec<Value>
         }
     }
     Ok(playlists)
+}
+
+/// The `logged_in` tracking flag the service puts in every response: whether it saw an
+/// authenticated request. Only "0" or "1" is ever returned.
+fn logged_in_flag(value: &Value) -> Option<&'static str> {
+    match value {
+        Value::Object(map) => {
+            if map.get("key").and_then(Value::as_str) == Some("logged_in") {
+                return match map.get("value").and_then(Value::as_str) {
+                    Some("1") => Some("1"),
+                    Some("0") => Some("0"),
+                    _ => None,
+                };
+            }
+            map.values().find_map(logged_in_flag)
+        }
+        Value::Array(items) => items.iter().find_map(logged_in_flag),
+        _ => None,
+    }
 }
 
 /// Counts of renderer and field names in a `browse` payload; never any text, id or url.
@@ -357,12 +584,160 @@ pub mod probe {
         ));
         Ok(report)
     }
+
+    static OPS_ATTEMPTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    #[derive(serde::Deserialize, PartialEq, Eq)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct OpsConsent {
+        /// Must be exactly "test-account-only": the probe writes, so the caller confirms the account.
+        account: String,
+    }
+
+    #[derive(Debug, serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct Step {
+        pub name: &'static str,
+        pub ok: bool,
+        pub error_code: Option<String>,
+        pub count: usize,
+    }
+
+    #[derive(Debug, Default, serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct OpsReport {
+        pub error_code: Option<String>,
+        pub steps: Vec<Step>,
+        pub cleaned_up: bool,
+    }
+
+    impl OpsReport {
+        fn step(&mut self, name: &'static str, result: &Result<usize, String>) -> bool {
+            self.steps.push(Step {
+                name,
+                ok: result.is_ok(),
+                error_code: result.as_ref().err().cloned(),
+                count: *result.as_ref().unwrap_or(&0),
+            });
+            result.is_ok()
+        }
+    }
+
+    /// Playlist operations against a TEST account. One attempt per process, no retry. It only ever
+    /// edits the private playlist it creates itself, and deletes that playlist at the end (also after
+    /// a failed step). Reports step status and counts only: no id, title, url or cookie.
+    #[tauri::command]
+    pub async fn debug_youtube_playlist_ops_probe(
+        app: tauri::AppHandle,
+        window: tauri::WebviewWindow,
+        consent: OpsConsent,
+    ) -> Result<OpsReport, String> {
+        if window.label() != "main" {
+            return Err("ops_probe_wrong_window".into());
+        }
+        if consent.account != "test-account-only" {
+            return Err("ops_probe_consent_rejected".into());
+        }
+        if OPS_ATTEMPTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Err("ops_probe_already_attempted".into());
+        }
+        let mut report = OpsReport::default();
+        let session = match BrowseSession::open(&app).await {
+            Ok(session) => session,
+            Err(code) => {
+                report.error_code = Some(code);
+                return Ok(report);
+            }
+        };
+
+        // Read-only: search by song and by theme.
+        let songs = session.search("lofi beats", Some(SONGS_FILTER)).await.map(|v| video_ids(&v));
+        report.step("search_songs", &songs.as_ref().map(Vec::len).map_err(Clone::clone));
+        let unfiltered = session.search("rock", None).await.map(|v| video_ids(&v).len());
+        report.step("search_unfiltered", &unfiltered);
+        let moods = session
+            .browse("FEmusic_moods_and_genres", "https://music.youtube.com/explore")
+            .await
+            .map(|v| category_params(&v));
+        report.step("moods_list", &moods.as_ref().map(Vec::len).map_err(Clone::clone));
+        if let Ok(categories) = &moods {
+            if let Some(first) = categories.first() {
+                let category = session
+                    .browse_with_params("FEmusic_moods_and_genres_category", first, "https://music.youtube.com/explore")
+                    .await
+                    .map(|v| summarize(&v).two_row_items + summarize(&v).responsive_list_items);
+                report.step("mood_category", &category);
+            }
+        }
+        let Ok(songs) = songs else {
+            return Ok(report);
+        };
+        if songs.len() < 2 {
+            report.error_code = Some("ops_probe_not_enough_songs".into());
+            return Ok(report);
+        }
+
+        // Writes, all on one private playlist created here.
+        let title = format!("vibedeck-teste-{}", crate::unix_now().unwrap_or(0));
+        let created = session.create_playlist(&title).await;
+        if !report.step("create_playlist", &created.as_ref().map(|_| 1).map_err(Clone::clone)) {
+            return Ok(report);
+        }
+        let playlist = created.unwrap_or_default();
+        let referer = format!("https://music.youtube.com/playlist?list={playlist}");
+
+        'writes: {
+            for video in &songs[..2] {
+                let added = session.add_video(&playlist, video).await.map(|_| 1);
+                if !report.step("add_video", &added) {
+                    break 'writes;
+                }
+            }
+            let page = session.browse(&format!("VL{playlist}"), &referer).await;
+            let entries = page.map(|v| playlist_entries(&v));
+            if !report.step("read_playlist", &entries.as_ref().map(Vec::len).map_err(Clone::clone)) {
+                break 'writes;
+            }
+            let Some((video, set)) = entries.unwrap_or_default().into_iter().next() else {
+                report.error_code = Some("ops_probe_no_set_video_id".into());
+                break 'writes;
+            };
+            let removed = session.remove_video(&playlist, &video, &set).await.map(|_| 1);
+            if !report.step("remove_video", &removed) {
+                break 'writes;
+            }
+            let after = session
+                .browse(&format!("VL{playlist}"), &referer)
+                .await
+                .map(|v| playlist_entries(&v).len());
+            report.step("read_after_remove", &after);
+        }
+
+        let deleted = session.delete_playlist(&playlist).await.map(|_| 1);
+        report.cleaned_up = report.step("delete_playlist", &deleted);
+        Ok(report)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn playlist_entries_pair_the_video_with_its_set_video_id() {
+        let page = json!({"a": [{"playlistItemData": {"videoId": "vid00000001", "playlistSetVideoId": "SET1"}},
+            {"playlistItemData": {"videoId": "vid00000002"}}]});
+        assert_eq!(playlist_entries(&page), vec![("vid00000001".to_string(), "SET1".to_string())]);
+        assert_eq!(video_ids(&page), vec!["vid00000001".to_string(), "vid00000002".to_string()]);
+    }
+
+    #[test]
+    fn category_params_come_from_the_category_browse_endpoint() {
+        let page = json!({"x": [{"browseEndpoint": {"browseId": "FEmusic_moods_and_genres_category", "params": "ggMPOg"}},
+            {"browseEndpoint": {"browseId": "VLPL1", "params": "no"}}]});
+        assert_eq!(category_params(&page), vec!["ggMPOg".to_string()]);
+    }
 
     #[test]
     fn summary_counts_structure_and_exports_no_text() {
@@ -433,5 +808,22 @@ mod tests {
                 })
         });
         assert!(rt);
+    }
+}
+
+#[cfg(test)]
+mod logged_in_tests {
+    use super::logged_in_flag;
+    use serde_json::json;
+
+    #[test]
+    fn reads_only_the_flag_value() {
+        let signed = json!({"responseContext": {"serviceTrackingParams": [{"params": [{"key": "other", "value": "x"}, {"key": "logged_in", "value": "1"}]}]}});
+        let out = json!({"a": [{"key": "logged_in", "value": "0"}]});
+        let odd = json!({"key": "logged_in", "value": "secret-text"});
+        assert_eq!(logged_in_flag(&signed), Some("1"));
+        assert_eq!(logged_in_flag(&out), Some("0"));
+        assert_eq!(logged_in_flag(&odd), None);
+        assert_eq!(logged_in_flag(&json!({})), None);
     }
 }

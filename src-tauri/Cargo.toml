@@ -22,12 +22,11 @@ regex = "1"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 sha1 = "0.10"
+sha2 = "0.10"
+aes-gcm = "0.10"
 url = "2"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
-webview2-com = "0.38.2"
-windows-core = "0.61.2"
 cpal = "0.15"
-symphonia = { version = "0.5", features = ["aac", "isomp4", "ogg", "vorbis", "mkv", "wav"] }
+symphonia = { version = "0.5", features = ["aac", "alac", "isomp4", "mp3", "ogg", "vorbis", "mkv", "wav"] }
 rustfft = "6"
 tokio = { version = "1", features = ["time"] }
 vibedeck-bootstrap-inspect = { path = "../tools/bootstrap-inspect", optional = true }
@@ -35,9 +34,33 @@ vibedeck-decipher-eval = { path = "../tools/decipher-eval", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61.3", features = ["Win32_System_Com"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem"] }
+webview2-com = "0.38.2"
+windows-core = "0.61.2"
+
+[target.'cfg(unix)'.dependencies]
+# Free disk space for the track cache (`statvfs`).
+libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+base64 = "0.22"
+# The audio output (cpal/oboe) asks `ndk-context` for the Activity; nothing in Tauri sets it, so
+# the app does (see android_audio_context.rs). wry and jni are the versions Tauri already uses.
+ndk-context = "0.1.1"
+wry = { version = "0.55", default-features = false }
+jni = "0.21"
 
 [features]
+# The native byte-range player is the main YouTube Music path, no longer experimental. The Tauri CLI
+# runs cargo with `--no-default-features`, so `tauri.conf.json` (`build.features`) enables it there too.
+default = ["native-range-playback"]
 native-range-playback = ["bootstrap-inspection", "dep:vibedeck-decipher-eval"]
 native-playback-trial = ["native-range-playback"]
 bootstrap-inspection = ["dep:vibedeck-bootstrap-inspect"]
 custom-protocol = ["tauri/custom-protocol"]
+
+# Test builds (`tauri android build --debug`, `tauri dev`) compile the dependencies with optimisations:
+# the cache's AES-GCM ran without them and cost a phone about 2.5 s per track, more than the download
+# itself. Our own code stays unoptimised, so it can still be debugged. Release builds are not affected.
+[profile.dev.package."*"]
+opt-level = 3
