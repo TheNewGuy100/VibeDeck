@@ -10,7 +10,7 @@ Revisado em 2026-10-21. Interfaces internas instáveis; referências reversas n�
 | `play_youtube_audio_ump_first_response` | Protótipo antigo, ainda registrado, uma resposta apenas; não fornece faixa completa/seek |
 | Resolver URL/GET `play_audio_url` | Caminho legado separado; som e seek confirmados em 2026-10-07, não prova seek no relay |
 | Cliente SABR próprio em Rust | Encoder/parser/bootstrap experimentais; sem reprodução nativa SABR validada |
-| Faixa de bytes nativa (`native-range-playback`) | Caminho principal opcional: `/player` do app, `n` e `sig` pelo player preparado, UMP por faixa de bytes sem `pot` e sem cookies na mídia; pausa, seek exato, renovação e fim validados no Windows (ver [validação](validation.md)); cai no relay se não iniciar |
+| Faixa de bytes nativa (`native-range-playback`) | Caminho principal, ligado por padrão (feature `default` e `build.features`): `/player` do app, `n` e `sig` pelo player preparado, UMP por faixa de bytes sem `pot` e sem cookies na mídia; pausa, seek exato, renovação e fim validados no Windows (ver [validação](validation.md)); cai no relay se não iniciar |
 
 **Decisão:** eliminar todos os brokers do caminho de reprodução, com scheduler SABR e seek próprios em Rust. Manter relay como fallback até validar o substituto; não promover o relay ou seek page-driven como solução final. WebView de eventual atestação, fora do playback, é hipótese a avaliar, não implementação confirmada.
 
@@ -30,6 +30,10 @@ Revisado em 2026-10-21. Interfaces internas instáveis; referências reversas n�
 - Bootstrap e probe compartilham `player_ustreamer_config`: lê o JSON cru em `playerConfig.mediaCommonConfig.mediaUstreamerRequestConfig.videoPlaybackUstreamerConfig`, decodifica base64 e rejeita bytes vazios. Cobertura sintética; não infere config de `streamingData` nem prova bootstrap aceito.
 - Estado de retomada, riscos de cookies/auth e gates: [investigação ativa](investigation.md).
 - Critérios de substituição do fallback: [D-002](decisions.md).
+
+### Troca de faixa (D-013, 2026-11-06)
+
+A resolução de uma faixa online compartilha a página inicial em cache (`youtube_page`, 10 min) e o script preparado em memória; a partida busca o cabeçalho mais um pedaço sem pausa; e a próxima faixa da fila é preparada em segundo plano (`prepare_youtube_audio_native_range`, só leitura). O log `YouTube playback start timings` mede cada etapa (`prepared`, `page_cache_hit`, `script_cache_hit`, `resolve_ms`, `header_ms`, `first_chunk_ms`, `engine_ms`, `total_ms`). Validação: só leitura de código e testes unitários; o ganho real depende de medir com a conta, sem iniciar reprodução automaticamente.
 
 ## 3. Mapa de chamadas e autenticação
 

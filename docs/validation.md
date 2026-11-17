@@ -1103,3 +1103,19 @@ Limites: testado só em Windows, build de debug, faixas de áudio de catálogo e
 Leitura da biblioteca (`FEmusic_liked_playlists`) e das faixas (`VL<id>` e continuações) por `browse` autenticado em Rust (`youtube_browse.rs`), com a sessão do app (cookie + SAPISIDHASH). Sonda: biblioteca 66 KB (7 itens de grade, sem continuação), playlist 1,2 MB (100 faixas e 1 continuação). No app (`tauri dev`), o usuário confirmou de olho a listagem de playlists e de faixas; o console registrou `library path=native_browse playlists=6`.
 Removido: a janela `youtube-library-bridge`, seus scripts injetados, os handlers de título e os estados estáticos associados. Sem fallback: falha de rede ou sessão vira erro claro para a interface. Testes: `cargo test --lib` 164 e `vitest` 179 passando.
 Pendente: o relay `youtube-stream-bridge` (só Windows) ainda é o fallback de reprodução; a paginação de faixas de playlists grandes (> 100) só foi exercitada pela continuação já existente.
+
+## Roteiro de testes do player (2026-11-06)
+
+Procedimento: abrir uma playlist com 4+ faixas tocaveis, ligar o modo desenvolvedor, abrir Logs > Player e executar o roteiro (cerca de 2 minutos de reproducao real; nao use o app durante a execucao). Leitura do resultado: relatorio na tela e linhas `player test: step=<id>, status=<pass|warn|fail|skip>, <metricas>` no log, mais `YouTube playback start timings` de cada faixa. Limiares: inicio acima de 2,5 s e silencio acima de 1,5 s entre faixas geram "Atencao". O roteiro so le e toca (AGENTS.md); nao altera playlists nem a conta. Evidencia: medida em reproducao real, nao em teste unitario; o nucleo (`services/player-test.ts`) e testado contra um simulador em tempo virtual.
+
+### Roteiro local e seek (2026-11-06)
+
+`Roteiro local` roda os mesmos passos sobre uma biblioteca local, com limites mais apertados, e termina trocando para outra biblioteca local. Só toca, não importa nem altera arquivos. O comando `play_local_audio` agora registra `local playback start timings` (`resolve_ms`, `validated_ms`, `device_ms`, `total_ms`, cumulativos) para mostrar onde o início local gasta tempo; ainda não medido no app. Corrigido também um seek perdido na reta final da faixa (o comando era consumido pela espera do fim) e o seek passou a registrar `ignored`/`rejected`/`unanswered`/`done` no Rust e `seek dropped`/`seek failed` na interface.
+
+## Integração contínua e releases (2026-11-17)
+
+- **CI** (`.github/workflows/ci.yml`): a cada push na `main` e a cada PR, roda `npm test`, `npm run build` e `cargo test --lib` no Windows. Ainda não rodou no GitHub; o primeiro push confirma.
+- **Release** (`.github/workflows/release.yml`): ao enviar uma tag `vX.Y.Z` ou `vX.Y.Z-pre`, o workflow confere se `package.json`, `src-tauri/tauri.conf.json` e `src-tauri/Cargo.toml` têm a mesma versão da tag, gera o instalador Windows (NSIS e MSI) e o APK Android (arm64, assinado), e cria uma **release em rascunho** com os arquivos. Nada é publicado sozinho: a revisão e a publicação são manuais.
+- **Versão:** SemVer. Versões de teste levam sufixo (`v0.2.0-beta.1`) e saem marcadas como pré-lançamento. Ao subir a versão, trocar nos três arquivos ao mesmo tempo.
+- **Assinatura Android:** keystore de release guardada nos Secrets do GitHub (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). A chave precisa de backup fora do repositório: sem ela não há atualização por cima. Sem as variáveis, o build de release sai sem assinatura, como antes.
+- **Pendente de validação no primeiro release:** o build de release do Android usa R8 (`isMinifyEnabled = true`), que nunca tinha sido gerado; o APK precisa ser testado no aparelho antes de ser distribuído. Os instaladores Windows não são assinados (o SmartScreen avisa na instalação).

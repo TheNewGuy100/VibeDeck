@@ -68,12 +68,10 @@ Run the desktop application:
 npm run tauri -- dev
 ```
 
-Run the desktop application with the native YouTube playback path (no WebView broker for the
-audio stream; falls back to the relay if it cannot start):
-
-```powershell
-npm run tauri -- dev --features native-range-playback
-```
+The native YouTube playback path (no WebView broker for the audio stream; falls back to the relay
+if it cannot start) is part of every build, so `npm run tauri -- dev` already uses it. Building
+without it is possible for a slimmer binary: `cargo build --no-default-features` and, for the Tauri
+CLI, an empty `build.features` in `src-tauri/tauri.conf.json`.
 
 Create Windows installers:
 

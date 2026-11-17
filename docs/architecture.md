@@ -110,3 +110,7 @@ Catálogo v2 em `library/catalog.json`: `tracks` (um item por arquivo) e `librar
 Excluir biblioteca ou tirar faixa só remove referências. `preview_orphan_tracks` lista o que nenhuma biblioteca nem favorito usa e `purge_orphan_tracks` apaga esses arquivos. Se `favorites.json` estiver ilegível, a limpeza falha em vez de adivinhar. Favoritos (`library/favorites.json`) guardam fonte + id e metadados mínimos; não escrevem na conta do YouTube.
 
 Comandos: `create_local_library`, `rename_local_library`, `delete_local_library`, `move_local_tracks`, `remove_local_track`, `import_local_paths` (com `libraryId`, `folderLibraries`, `subfoldersAsLibraries`), `preview_orphan_tracks`, `purge_orphan_tracks`, `load_favorites`, `set_favorite`.
+
+### Orquestrador de bibliotecas (D-012)
+
+`src/services/library-sync/`: `types.ts` (contrato `LibraryProvider`, estados, snapshot), `orchestrator.ts` (núcleo sem Vue), `youtube-provider.ts` (adaptador do `googleSyncService`), `sync-status.ts` (resumo para a interface) e `index.ts` (instância do app, logs com operação `sync` e `useLibrarySnapshot`). Estados de playlist: `idle`, `queued`, `loading`, `complete`, `partial` (o fim não foi confirmado), `error`. A sessão do provedor: `signed-out`, `connecting`, `connected`, `error`.
