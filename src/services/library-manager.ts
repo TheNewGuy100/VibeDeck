@@ -63,13 +63,17 @@ export function pluralize(count: number, one: string, many: string): string {
 
 export type SourceId = 'local' | 'youtube' | 'favorites';
 
+export type SourceStatusTone = 'ok' | 'off' | 'neutral';
+
 export interface SourceCard {
   id: SourceId;
   name: string;
   description: string;
   count: number;
   countLabel: string;
-  accent: string;
+  /** Image slot: replace the file in public/sources/ to change the artwork. */
+  image: string;
+  status: { label: string; tone: SourceStatusTone };
 }
 
 /** The sources shown before their contents: one card each, in a fixed order. */
@@ -80,12 +84,23 @@ export function buildSourceCards(input: {
 }): SourceCard[] {
   const localTracks = input.libraries.reduce((total, library) => total + library.count, 0);
   return [
-    { id: 'local', name: 'Biblioteca local', description: 'Arquivos copiados para este computador.', count: input.libraries.length, countLabel: pluralize(input.libraries.length, 'biblioteca', 'bibliotecas') + ` · ${pluralize(localTracks, 'faixa', 'faixas')}`, accent: '#4ecba6' },
-    { id: 'youtube', name: 'YouTube Music', description: input.youtube.connected ? 'Conta conectada.' : 'Conta não conectada.', count: input.youtube.playlists, countLabel: input.youtube.connected ? pluralize(input.youtube.playlists, 'playlist', 'playlists') : 'Desconectado', accent: '#ff5f55' },
-    { id: 'favorites', name: 'Favoritos', description: 'Suas faixas favoritas de todas as fontes.', count: input.favoriteTracks, countLabel: pluralize(input.favoriteTracks, 'faixa', 'faixas'), accent: '#e6a85c' },
+    { id: 'local', name: 'Biblioteca local', description: 'Arquivos copiados para este dispositivo.', count: input.libraries.length, countLabel: `${pluralize(input.libraries.length, 'biblioteca', 'bibliotecas')} · ${pluralize(localTracks, 'faixa', 'faixas')}`, image: '/sources/local.svg', status: { label: 'Neste dispositivo', tone: 'neutral' } },
+    { id: 'youtube', name: 'YouTube Music', description: input.youtube.connected ? 'Playlists sincronizadas com a sua conta.' : 'Conecte a conta para sincronizar.', count: input.youtube.playlists, countLabel: input.youtube.connected ? pluralize(input.youtube.playlists, 'playlist', 'playlists') : 'Sem sincronização', image: '/sources/youtube.svg', status: input.youtube.connected ? { label: 'Conectado', tone: 'ok' } : { label: 'Desconectado', tone: 'off' } },
+    { id: 'favorites', name: 'Favoritos', description: 'Suas faixas favoritas de todas as fontes.', count: input.favoriteTracks, countLabel: pluralize(input.favoriteTracks, 'faixa', 'faixas'), image: '/sources/favorites.svg', status: { label: 'Todas as fontes', tone: 'neutral' } },
   ];
 }
 
 export function isSourceId(value: unknown): value is SourceId {
   return value === 'local' || value === 'youtube' || value === 'favorites';
+}
+
+/** Up to `limit` distinct cover URLs, in track order, for a card mosaic. */
+export function pickCovers(tracks: readonly { coverUrl?: string | null }[], limit = 4): string[] {
+  const covers: string[] = [];
+  for (const track of tracks) {
+    const url = track.coverUrl;
+    if (url && !covers.includes(url)) covers.push(url);
+    if (covers.length >= limit) break;
+  }
+  return covers;
 }

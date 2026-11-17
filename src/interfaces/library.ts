@@ -50,6 +50,8 @@ export interface SavePlaylistPageRequest {
   continuation?: string | null;
   hasMore: boolean;
   error?: string | null;
+  /** The first page of a fresh listing: the native catalog drops what it held before. */
+  replace?: boolean;
 }
 
 export type LocalImportStatus = 'imported' | 'skipped' | 'unsupported' | 'failed' | 'cancelled';

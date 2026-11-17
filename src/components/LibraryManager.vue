@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import '../library-manager.css';
+import PlaylistCard from './PlaylistCard.vue';
 import type { OrphanReport } from '../interfaces/library';
 import { buildSourceCards, formatBytes, isSourceId, normalizeLibraryName, pluralize, validateLibraryName, type LibrarySummary, type SourceId } from '../services/library-manager';
 
-export interface FavoriteSummary { id: string; name: string; count: number }
-export interface YoutubeSummary { connected: boolean; playlists: number; tracks: number }
-export interface YoutubePlaylistSummary { id: string; name: string; count: number }
+export interface FavoriteSummary { id: string; name: string; count: number; playable: number; covers: string[] }
+export interface YoutubeSummary { connected: boolean; playlists: number; tracks: number; ready: number }
+export interface YoutubePlaylistSummary { id: string; name: string; count: number; covers: string[]; /** Every track is loaded. */ ready: boolean; loading: boolean; progressText: string | null; progressPercent: number | null; error: string | null }
 
 type Dialog =
   | { kind: 'create' }
@@ -24,11 +25,17 @@ const props = defineProps<{
   youtubePlaylists: YoutubePlaylistSummary[];
   orphans: OrphanReport | null;
   busy: boolean;
+  /** Playlist playing right now, and the one being prepared for a direct play. */
+  playingPlaylistId: string | null;
+  busyPlaylistId: string | null;
   /** Shows the sources screen; the dialogs stay mounted so other screens can open them. */
   hub: boolean;
 }>();
 const emit = defineEmits<{
   open: [id: string];
+  play: [id: string];
+  shuffle: [id: string];
+  retry: [id: string];
   create: [name: string];
   rename: [id: string, name: string];
   delete: [id: string];
@@ -158,14 +165,18 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
           :aria-controls="`lib-panel-${card.id}`"
           :tabindex="source === card.id ? 0 : -1"
           :class="['lib-source', { active: source === card.id }]"
-          :style="{ '--accent': card.accent }"
           @click="selectSource(card.id)"
           @keydown="onTabKeydown($event, index)"
         >
-          <span class="lib-source-dot" aria-hidden="true"></span>
-          <strong>{{ card.name }}</strong>
-          <span class="lib-source-count">{{ card.countLabel }}</span>
-          <small>{{ card.description }}</small>
+          <span class="lib-source-art">
+            <img :src="card.image" alt="" loading="lazy" draggable="false" @error="($event.target as HTMLImageElement).style.display = 'none'" />
+            <span :class="['lib-source-status', card.status.tone]"><i aria-hidden="true"></i>{{ card.status.label }}</span>
+          </span>
+          <span class="lib-source-body">
+            <strong>{{ card.name }}</strong>
+            <span class="lib-source-count">{{ card.countLabel }}</span>
+            <small>{{ card.description }}</small>
+          </span>
         </button>
       </div>
 
@@ -188,18 +199,24 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
         </div>
 
         <div v-if="libraries.length" class="lib-grid">
-          <article v-for="library in libraries" :key="library.id" class="lib-card">
-            <button type="button" class="lib-card-main" @click="emit('open', library.id)">
-              <strong>{{ library.name }}</strong>
-              <span>{{ pluralize(library.count, 'faixa', 'faixas') }} · {{ formatBytes(library.bytes) }}</span>
-              <small v-if="library.unavailable" class="lib-warn">{{ pluralize(library.unavailable, 'arquivo ausente', 'arquivos ausentes') }}</small>
-            </button>
-            <div class="lib-card-actions">
-              <button type="button" class="lib-link" :disabled="busy" @click="emit('importFiles', library.id)">Importar aqui</button>
-              <button type="button" class="lib-link" @click="openRename(library.id)">Renomear</button>
-              <button type="button" class="lib-link danger" @click="openDelete(library.id)">Excluir</button>
-            </div>
-          </article>
+          <PlaylistCard
+            v-for="library in libraries"
+            :key="library.id"
+            :name="library.name"
+            :meta="`${pluralize(library.count, 'faixa', 'faixas')} · ${formatBytes(library.bytes)}`"
+            :note="library.unavailable ? pluralize(library.unavailable, 'arquivo ausente', 'arquivos ausentes') : null"
+            :playing="playingPlaylistId === library.id"
+            :busy="busyPlaylistId === library.id"
+            :can-play="library.count - library.unavailable > 0"
+            :disabled-reason="library.count === 0 ? 'Biblioteca vazia' : 'Nenhuma faixa disponível'"
+            @open="emit('open', library.id)"
+            @play="emit('play', library.id)"
+            @shuffle="emit('shuffle', library.id)"
+          >
+            <button type="button" class="lib-link" :disabled="busy" @click="emit('importFiles', library.id)">Importar aqui</button>
+            <button type="button" class="lib-link" @click="openRename(library.id)">Renomear</button>
+            <button type="button" class="lib-link danger" @click="openDelete(library.id)">Excluir</button>
+          </PlaylistCard>
         </div>
         <div v-else class="lib-empty">
           <strong>Nenhuma biblioteca local ainda</strong>
@@ -211,7 +228,7 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
         <div class="lib-heading">
           <div>
             <p class="eyebrow">YOUTUBE MUSIC</p>
-            <h2>{{ youtube.connected ? pluralize(youtube.playlists, 'playlist sincronizada', 'playlists sincronizadas') : 'Conta não conectada' }}</h2>
+            <h2>{{ youtube.connected ? pluralize(youtube.playlists, 'playlist sincronizada', 'playlists sincronizadas') : 'Conta não conectada' }}<small v-if="youtube.connected && youtube.playlists"> · {{ youtube.ready }} prontas para tocar</small></h2>
           </div>
           <div class="lib-actions">
             <button v-if="youtube.connected" type="button" class="lib-btn" @click="emit('disconnect')">Desconectar</button>
@@ -220,10 +237,25 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
         </div>
         <template v-if="youtube.connected">
           <div v-if="youtubePlaylists.length" class="lib-grid">
-            <button v-for="playlist in youtubePlaylists" :key="playlist.id" type="button" class="lib-card lib-card-button" @click="emit('open', playlist.id)">
-              <strong>{{ playlist.name }}</strong>
-              <span>{{ playlist.count ? pluralize(playlist.count, 'faixa', 'faixas') : 'Abra para carregar as faixas' }}</span>
-            </button>
+            <PlaylistCard
+              v-for="playlist in youtubePlaylists"
+              :key="playlist.id"
+              :name="playlist.name"
+              :meta="playlist.error ? 'Não carregada' : playlist.count ? pluralize(playlist.count, 'faixa', 'faixas') : playlist.ready ? 'Playlist vazia' : 'Carrega ao abrir ou tocar'"
+              :can-play="!(playlist.ready && playlist.count === 0)"
+              disabled-reason="Playlist vazia"
+              :covers="playlist.covers"
+              :loading="playlist.loading"
+              :progress-text="playlist.progressText"
+              :progress-percent="playlist.progressPercent"
+              :error="playlist.error"
+              :playing="playingPlaylistId === playlist.id"
+              :busy="busyPlaylistId === playlist.id"
+              @open="emit('open', playlist.id)"
+              @play="emit('play', playlist.id)"
+              @shuffle="emit('shuffle', playlist.id)"
+              @retry="emit('retry', playlist.id)"
+            />
           </div>
           <div v-else class="lib-empty"><strong>Nenhuma playlist sincronizada</strong><span>As playlists da sua conta aparecem aqui depois da sincronização.</span></div>
         </template>
@@ -236,10 +268,21 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
       <section v-else id="lib-panel-favorites" class="lib-section" role="tabpanel" aria-labelledby="lib-tab-favorites">
         <div class="lib-heading"><div><p class="eyebrow">FAVORITOS</p><h2>Em todas as fontes</h2></div></div>
         <div class="lib-grid">
-          <button v-for="favorite in favorites" :key="favorite.id" type="button" class="lib-card lib-card-button" @click="emit('open', favorite.id)">
-            <strong>{{ favorite.name }}</strong>
-            <span>{{ pluralize(favorite.count, 'faixa', 'faixas') }}</span>
-          </button>
+          <PlaylistCard
+            v-for="favorite in favorites"
+            :key="favorite.id"
+            :name="favorite.name"
+            :meta="pluralize(favorite.count, 'faixa', 'faixas')"
+            :covers="favorite.covers"
+            :note="favorite.count > favorite.playable && favorite.playable > 0 ? `${pluralize(favorite.count - favorite.playable, 'indisponível', 'indisponíveis')} agora` : null"
+            :playing="playingPlaylistId === favorite.id"
+            :busy="busyPlaylistId === favorite.id"
+            :can-play="favorite.playable > 0"
+            :disabled-reason="favorite.count === 0 ? 'Nenhuma faixa favoritada ainda' : 'Nenhuma faixa disponível agora'"
+            @open="emit('open', favorite.id)"
+            @play="emit('play', favorite.id)"
+            @shuffle="emit('shuffle', favorite.id)"
+          />
         </div>
       </section>
     </div>

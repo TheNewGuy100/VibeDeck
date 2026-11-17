@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18202a"/><stop offset="1" stop-color="#0d1117"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.6"><stop offset="0" stop-color="#b9f36b" stop-opacity=".15"/><stop offset="1" stop-color="#b9f36b" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#bg)"/>
+  <rect width="480" height="270" fill="url(#glow)"/>
+  <!-- heart -->
+  <path d="M240 200C160 148 134 112 150 82c13-25 49-26 70-6l20 20 20-20c21-20 57-19 70 6 16 30-10 66-90 118z" fill="#10151c" stroke="#8fa3a0" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M240 176C186 140 170 116 180 98c8-15 30-16 44-3l16 16 16-16c14-13 36-12 44 3 10 18-6 42-60 78z" fill="#b9f36b" opacity=".85"/>
+  <!-- sparkles -->
+  <g stroke="#8fa3a0" stroke-width="2.5" stroke-linecap="round" opacity=".8">
+    <path d="M96 78v18M87 87h18"/><path d="M388 60v14M381 67h14"/><path d="M372 188v12M366 194h12"/>
+  </g>
+</svg>

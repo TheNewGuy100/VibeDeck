@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isCurrentPlayerEndEvent } from '../interfaces/player';
-import { advanceQueueContext, createQueueContext, createQueueMoveIntent, createSelectedTrackQueue, isCurrentPlayerRequest, manualQueueIndex, nextQueueIndex, nextRepeatMode, parsePersistedPlayerState, queueForRepeatTransition, queueIndexForTrack, sameTrackByTitleAndArtist, shuffleQueueContext, shuffleTracks } from './player-state';
+import { advanceQueueContext, firstAllowedIndex, createQueueContext, nextPreparableTrack, preparationTargets, upcomingPreparableTracks, createQueueMoveIntent, createSelectedTrackQueue, isCurrentPlayerRequest, manualQueueIndex, nextQueueIndex, nextRepeatMode, parsePersistedPlayerState, queueForRepeatTransition, queueIndexForTrack, sameTrackByTitleAndArtist, freshShuffledContext, shuffleQueueContext, shuffleTracks } from './player-state';
 
 const track = { id: '1', title: 'Song', artist: 'Artist', album: 'Album', duration: '1:00', source: 'youtube' as const, accent: '#000' };
 
@@ -44,6 +44,19 @@ describe('player state helpers', () => {
     expect(shuffled.shuffled).toBe(true);
     expect(display).toEqual(['a', 'b', 'c', 'd']);
     expect(shuffled.tracks).not.toBe(display);
+  });
+
+  it('starts a fresh shuffle without keeping the playing track first, even if it is in the playlist', () => {
+    // 'c' is playing and is also in the chosen playlist: the pinned shuffle keeps it first, the fresh one does not.
+    const context = createQueueContext('playlist-b', ['a', 'b', 'c', 'd'], 3, 2, 'youtube');
+    expect(shuffleQueueContext(context, () => 0).tracks[0]).toBe('c');
+    const fresh = freshShuffledContext(context, () => 0);
+    expect(fresh.tracks).toEqual(['b', 'c', 'd', 'a']);
+    expect(fresh.tracks[0]).not.toBe('c');
+    expect(fresh.index).toBe(-1);
+    expect(fresh.shuffled).toBe(true);
+    expect([...fresh.tracks].sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(context.tracks).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('uses the selected-to-tail queue for off and repeat-one, and rotates the full playlist only for playlist repeat', () => {
@@ -263,5 +276,116 @@ describe('player state helpers', () => {
     const currentRequest = { generation: 5, playlistId: 'playlist-a', trackId: 'track-b' };
     expect(isCurrentPlayerRequest(oldRequest, currentRequest)).toBe(false);
     expect(isCurrentPlayerRequest(currentRequest, currentRequest)).toBe(true);
+  });
+});
+
+describe('nextPreparableTrack', () => {
+  const online = (id: string, extra: Record<string, unknown> = {}) => ({ id, source: 'youtube', youtubeId: `yt-${id}`, ...extra });
+  const queue = [online('a'), online('b'), online('c')];
+
+  it('picks the next online track of the queue', () => {
+    expect(nextPreparableTrack(queue, 0, 'off')?.id).toBe('b');
+    expect(nextPreparableTrack(queue, 1, 'playlist')?.id).toBe('c');
+  });
+
+  it('wraps only with playlist repeat and never prepares the track that repeats itself', () => {
+    expect(nextPreparableTrack(queue, 2, 'off')).toBeNull();
+    expect(nextPreparableTrack(queue, 2, 'playlist')?.id).toBe('a');
+    expect(nextPreparableTrack(queue, 0, 'track')).toBeNull();
+    expect(nextPreparableTrack([online('a')], 0, 'playlist')).toBeNull();
+  });
+
+  it('skips tracks that are local, unavailable or without a video id, and bad indexes', () => {
+    expect(nextPreparableTrack([online('a'), { id: 'l', source: 'local' }], 0, 'off')).toBeNull();
+    expect(nextPreparableTrack([online('a'), online('b', { unavailableReason: 'signed-out' })], 0, 'off')).toBeNull();
+    expect(nextPreparableTrack([online('a'), online('b', { available: false })], 0, 'off')).toBeNull();
+    expect(nextPreparableTrack([online('a'), { id: 'x', source: 'youtube' }], 0, 'off')).toBeNull();
+    expect(nextPreparableTrack(queue, -1, 'off')).toBeNull();
+    expect(nextPreparableTrack([], 0, 'off')).toBeNull();
+  });
+});
+
+describe('upcomingPreparableTracks', () => {
+  const online = (id: string, extra: Record<string, unknown> = {}) => ({ id, source: 'youtube', youtubeId: `yt-${id}`, ...extra });
+  const queue = [online('a'), online('b'), online('c'), online('d')];
+
+  it('returns the next tracks in queue order, up to the limit', () => {
+    expect(upcomingPreparableTracks(queue, 0, 'off').map((t) => t.id)).toEqual(['b', 'c']);
+    expect(upcomingPreparableTracks(queue, 0, 'off', 3).map((t) => t.id)).toEqual(['b', 'c', 'd']);
+    expect(upcomingPreparableTracks(queue, 2, 'off').map((t) => t.id)).toEqual(['d']);
+    expect(upcomingPreparableTracks(queue, 3, 'off')).toEqual([]);
+    expect(upcomingPreparableTracks(queue, 0, 'off', 0)).toEqual([]);
+  });
+
+  it('wraps only with playlist repeat and never returns the current track', () => {
+    expect(upcomingPreparableTracks(queue, 3, 'playlist').map((t) => t.id)).toEqual(['a', 'b']);
+    expect(upcomingPreparableTracks(queue, 0, 'track')).toEqual([]);
+    expect(upcomingPreparableTracks([online('a'), online('b')], 0, 'playlist', 5).map((t) => t.id)).toEqual(['b']);
+  });
+
+  it('looks past local, unavailable and id-less tracks instead of stopping', () => {
+    const mixed = [online('a'), { id: 'l', source: 'local' }, online('x', { unavailableReason: 'signed-out' }), { id: 'n', source: 'youtube' }, online('b'), online('c')];
+    expect(upcomingPreparableTracks(mixed, 0, 'off').map((t) => t.id)).toEqual(['b', 'c']);
+  });
+});
+
+describe('preparationTargets', () => {
+  const online = (id: string, extra: Record<string, unknown> = {}) => ({ id, source: 'youtube', youtubeId: `yt-${id}`, ...extra });
+  const queue = [online('a'), online('b'), online('c'), online('d'), online('e')];
+  const ids = (list: { id: string }[]) => list.map((item) => item.id);
+
+  it('prepares the next track, then the previous one, then the one after next', () => {
+    expect(ids(preparationTargets(queue, 2, 'off'))).toEqual(['d', 'b', 'e']);
+    expect(ids(preparationTargets(queue, 0, 'off'))).toEqual(['b', 'c']);
+    expect(ids(preparationTargets(queue, 4, 'off'))).toEqual(['d']);
+  });
+
+  it('wraps around only with playlist repeat', () => {
+    expect(ids(preparationTargets(queue, 4, 'playlist'))).toEqual(['a', 'd', 'b']);
+    expect(ids(preparationTargets(queue, 0, 'playlist'))).toEqual(['b', 'e', 'c']);
+  });
+
+  it('prepares the track itself with repeat-one, so the repeat does not wait for the network', () => {
+    expect(ids(preparationTargets(queue, 1, 'track'))).toEqual(['b']);
+    expect(preparationTargets([{ id: 'l', source: 'local' }], 0, 'track')).toEqual([]);
+  });
+
+  it('skips local, unavailable or id-less neighbours and never lists the current track twice', () => {
+    const mixed = [online('a'), { id: 'l', source: 'local' }, online('c'), online('x', { unavailableReason: 'signed-out' }), online('e')];
+    expect(ids(preparationTargets(mixed, 2, 'off'))).toEqual(['e']);
+    expect(preparationTargets([online('a'), online('b')], 0, 'playlist').map((item) => item.id)).toEqual(['b']);
+    expect(preparationTargets(queue, -1, 'off')).toEqual([]);
+    expect(preparationTargets([], 0, 'off')).toEqual([]);
+  });
+});
+
+describe('queue movement over blocked tracks', () => {
+  const blocked = (...indexes: number[]) => (index: number) => !indexes.includes(index);
+
+  it('steps over what cannot play and stops at the end', () => {
+    const forward = (cursor: number) => nextQueueIndex(cursor, 5, 'off');
+    expect(firstAllowedIndex(0, 5, forward, blocked(1, 2))).toBe(3);
+    expect(firstAllowedIndex(0, 5, forward, blocked(1, 2, 3, 4))).toBeNull();
+    expect(firstAllowedIndex(4, 5, forward, blocked())).toBeNull();
+  });
+
+  it('wraps with playlist repeat but never loops forever when nothing is allowed', () => {
+    const forward = (cursor: number) => nextQueueIndex(cursor, 4, 'playlist');
+    expect(firstAllowedIndex(2, 4, forward, blocked(3, 0))).toBe(1);
+    expect(firstAllowedIndex(2, 4, forward, blocked(0, 1, 2, 3))).toBeNull();
+  });
+
+  it('repeat-one replays the track only if it is allowed', () => {
+    const same = (cursor: number) => nextQueueIndex(cursor, 3, 'track');
+    expect(firstAllowedIndex(1, 3, same, blocked())).toBe(1);
+    expect(firstAllowedIndex(1, 3, same, blocked(1))).toBeNull();
+  });
+
+  it('a manual move skips blocked tracks in both directions', () => {
+    const allowed = blocked(2);
+    expect(createQueueMoveIntent(1, 5, 1, 'off', 7, allowed)?.toIndex).toBe(3);
+    expect(createQueueMoveIntent(3, 5, -1, 'off', 7, allowed)?.toIndex).toBe(1);
+    expect(createQueueMoveIntent(4, 5, 1, 'off', 7, allowed)).toBeNull();
+    expect(createQueueMoveIntent(1, 5, 1, 'off', 7)?.toIndex).toBe(2);
   });
 });

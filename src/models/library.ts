@@ -1,7 +1,7 @@
 export type LibrarySource = 'youtube' | 'local';
 export type PlaylistMode = 'local' | 'online' | 'mixed';
 /** Why a track is listed but cannot be played right now. Absent means playable. */
-export type UnavailableReason = 'signed-out' | 'file-missing';
+export type UnavailableReason = 'signed-out' | 'file-missing' | 'offline' | 'removed';
 
 export interface LibraryItem {
   id: string;

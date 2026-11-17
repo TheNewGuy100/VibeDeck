@@ -7,7 +7,7 @@ function shufflePlaylist() {
 </script>
 
 <template>
-  <Teleport to=".section-heading" defer>
+  <Teleport to=".section-heading .heading-actions" defer>
     <button class="playlist-shuffle-button" aria-label="Embaralhar playlist" title="Embaralhar playlist" @click="shufflePlaylist">
       <Shuffle :size="15" :stroke-width="1.8" />
     </button>

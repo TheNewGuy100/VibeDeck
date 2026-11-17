@@ -30,8 +30,25 @@ export interface QueueMoveIntent {
   activationSequence: number;
 }
 
-export function createQueueMoveIntent(index: number, length: number, direction: 1 | -1, repeatMode: RepeatMode, currentActivationSequence: number): QueueMoveIntent | null {
-  const toIndex = manualQueueIndex(index, length, direction, repeatMode);
+/**
+ * Walks the queue with `step` from `start` and returns the first index `allowed` accepts, or null when
+ * the queue ends first or nothing is allowed (it never loops more than once around).
+ */
+export function firstAllowedIndex(start: number, length: number, step: (cursor: number) => number | null, allowed: (index: number) => boolean): number | null {
+  let cursor = start;
+  for (let walked = 0; walked < length; walked += 1) {
+    const next = step(cursor);
+    if (next === null) return null;
+    if (allowed(next)) return next;
+    cursor = next;
+  }
+  return null;
+}
+
+export function createQueueMoveIntent(index: number, length: number, direction: 1 | -1, repeatMode: RepeatMode, currentActivationSequence: number, allowed?: (index: number) => boolean): QueueMoveIntent | null {
+  const toIndex = allowed
+    ? firstAllowedIndex(index, length, (cursor) => manualQueueIndex(cursor, length, direction, repeatMode), allowed)
+    : manualQueueIndex(index, length, direction, repeatMode);
   return toIndex === null ? null : { fromIndex: index, toIndex, activationSequence: currentActivationSequence + 1 };
 }
 
@@ -62,6 +79,53 @@ export function nextQueueIndex(index: number, length: number, repeatMode: Repeat
   return repeatMode === 'playlist' ? 0 : null;
 }
 
+type Preparable = { id: string; source: string; youtubeId?: string; available?: boolean; unavailableReason?: unknown };
+
+/**
+ * The online tracks worth preparing while the current one plays: the next ones the queue will reach
+ * (never the same track, never an unavailable one), up to `limit`. Local files start fast and need
+ * no preparation; one that is skipped is not a reason to stop looking further ahead.
+ */
+export function upcomingPreparableTracks<T extends Preparable>(queue: readonly T[], index: number, repeatMode: RepeatMode, limit = 2): T[] {
+  if (repeatMode === 'track' || limit < 1) return [];
+  const result: T[] = [];
+  let cursor = index;
+  for (let step = 0; step < queue.length && result.length < limit; step += 1) {
+    const next = nextQueueIndex(cursor, queue.length, repeatMode);
+    if (next === null || next === index) break;
+    cursor = next;
+    const track = queue[next];
+    if (track.source !== 'youtube' || !track.youtubeId) continue;
+    if (track.available === false || track.unavailableReason !== undefined) continue;
+    result.push(track);
+  }
+  return result;
+}
+
+/**
+ * What to keep prepared while a track plays, most useful first: the next track, the previous one
+ * (a likely press), then the one after next. With repeat-one the track itself is the target, so the
+ * repeat does not wait for the network.
+ */
+export function preparationTargets<T extends Preparable>(queue: readonly T[], index: number, repeatMode: RepeatMode): T[] {
+  if (index < 0 || index >= queue.length) return [];
+  const usable = (track: T | undefined): track is T => Boolean(track) && track!.source === 'youtube' && Boolean(track!.youtubeId) && track!.available !== false && track!.unavailableReason === undefined;
+  if (repeatMode === 'track') return usable(queue[index]) ? [queue[index]] : [];
+  const targets: T[] = [];
+  const add = (track: T | undefined) => { if (usable(track) && !targets.some((item) => item.id === track.id) && track.id !== queue[index].id) targets.push(track); };
+  const [next, afterNext] = upcomingPreparableTracks(queue, index, repeatMode, 2);
+  add(next);
+  const previousIndex = manualQueueIndex(index, queue.length, -1, repeatMode);
+  if (previousIndex !== null && previousIndex !== index) add(queue[previousIndex]);
+  add(afterNext);
+  return targets;
+}
+
+/** The next online track worth preparing, or null. */
+export function nextPreparableTrack<T extends Preparable>(queue: readonly T[], index: number, repeatMode: RepeatMode): T | null {
+  return upcomingPreparableTracks(queue, index, repeatMode, 1)[0] ?? null;
+}
+
 export function queueIndexForTrack<T extends { id: string }>(queue: T[], preferredIndex: number, trackId: string): number {
   if (preferredIndex >= 0 && preferredIndex < queue.length && queue[preferredIndex].id === trackId) return preferredIndex;
   return queue.findIndex((track) => track.id === trackId);
@@ -88,6 +152,16 @@ export function shuffleQueueContext<T>(context: QueueContext<T>, random = Math.r
   const remaining = context.tracks.filter((_, index) => index !== context.index);
   const tracks = current ? [current, ...shuffleTracks(remaining, random)] : shuffleTracks(remaining, random);
   return { ...context, tracks, index: current ? 0 : -1, shuffled: true };
+}
+
+/**
+ * What "play shuffled" starts: a new random order of every track, with nothing pinned first.
+ * `shuffleQueueContext` keeps the track at `index` first (for shuffling a queue that is already
+ * playing); a playlist's shuffle button must not, or the track playing now (which is often in the
+ * chosen playlist too) would stay the first one.
+ */
+export function freshShuffledContext<T>(context: QueueContext<T>, random = Math.random): QueueContext<T> {
+  return shuffleQueueContext({ ...context, index: -1 }, random);
 }
 
 export function advanceQueueContext<T>(context: QueueContext<T>, direction: 1 | -1): QueueContext<T> {

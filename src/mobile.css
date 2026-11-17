@@ -1,0 +1,141 @@
+/*
+ * Narrow screens (phones). The desktop layout is untouched above this width; below it the side menu
+ * becomes a drawer, the top bar keeps only icons, and the player bar takes two rows. Loaded after
+ * every other stylesheet so these rules win without `!important`.
+ */
+
+.nav-toggle, .nav-backdrop, .drawer-only, .visualizer-close { display: none; }
+
+@media (max-width: 760px) {
+  :root { --player-h: calc(150px + env(safe-area-inset-bottom)); }
+  body { min-width: 0; }
+  .app-shell { grid-template-columns: minmax(0, 1fr); }
+
+  /* Side menu as a drawer */
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 7; width: min(84vw, 320px); height: 100dvh; padding-bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-104%); transition: transform .2s ease; }
+  .sidebar.open { transform: none; box-shadow: 14px 0 40px #000a; }
+  .nav-backdrop { display: block; position: fixed; inset: 0; z-index: 6; background: #05060999; }
+  .nav-toggle { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: #151923; font-size: 19px; }
+  .nav-item, .playlist-item, .source-item { min-height: 44px; }
+
+  /* Top bar: menu, search and icon buttons */
+  .topbar { left: 0; right: 0; height: 62px; padding: 0 12px; gap: 8px; }
+  .search-box { flex: 1 1 auto; width: auto; min-width: 0; height: 42px; }
+  .search-box input { font-size: 14px; }
+  .btn-label, .account-text, .account-card .online-dot { display: none; }
+  /* Settings and logs move into the drawer so the search box keeps room */
+  .header-settings, .header-logs { display: none; }
+  .drawer-only { display: flex; }
+  /* Settings stay in reach however long the playlist list is */
+  .sidebar-footer { position: sticky; bottom: -24px; margin: auto -16px -24px; padding: 8px 16px calc(24px + env(safe-area-inset-bottom)); border-top: 1px solid #20232d; background: #0d0f15; }
+  .account-menu-root, .sync-root { flex: 0 0 auto; }
+  .account-card.header-account { width: 42px; height: 42px; min-width: 0; padding: 0; border-radius: 50%; justify-content: center; }
+  .account-popover { right: 0; left: auto; }
+  /* The sync panel spans the screen under the top bar instead of hanging off the chip */
+  .sync-root { position: static; }
+  .sync-panel { position: fixed; top: 70px; right: 12px; left: 12px; width: auto; max-width: none; max-height: calc(100dvh - 70px - var(--player-h)); overflow-y: auto; }
+  .sync-chip { min-width: 42px; height: 42px; padding: 0; justify-content: center; }
+
+  /* Content */
+  .content { width: 100%; height: 100dvh; padding: 78px 16px calc(var(--player-h) + 16px); scrollbar-gutter: auto; }
+  .hero { min-height: 0; padding: 18px 0 22px; }
+  .hero h1 { max-width: none; font-size: 30px; letter-spacing: -1px; }
+  .hero-orbit { display: none; }
+  .hero-copy { max-width: none; font-size: 14px; }
+  .section-heading { gap: 10px; }
+  .library-actions, .lib-actions { flex-wrap: wrap; }
+  .lib-btn { height: 42px; }
+  .lib-link { padding: 10px 0; }
+
+  /* Playlist: the visualizer behind the list spans the whole content area (it was offset by the
+     desktop sidebar) and is dimmer; the title is not repeated under the hero */
+  .playlist-visualizer.visualizer-canvas-shell, .serpents-3d-shell.playlist-visualizer { top: 62px; right: 16px; bottom: var(--player-h); left: 16px; opacity: .1; }
+  .hero-playlist { padding: 10px 0 6px; }
+  .hero-playlist h1 { margin: 8px 0; font-size: 28px; }
+  .library-section .section-heading h2 { display: none; }
+
+  /* Source cards: shorter artwork so more than one card fits on the screen */
+  .lib-source-art { aspect-ratio: 21 / 9; }
+  .lib-source-body { padding: 12px 14px 14px; }
+  .lib-source-body strong { font-size: 16px; }
+
+  /* Track list: index, cover, text and the favourite button; origin and duration drop out */
+  .track-list { max-height: none; overflow-y: visible; }
+  .track-row { grid-template-columns: 22px 44px minmax(0, 1fr) 40px; gap: 10px; padding: 10px 0; }
+  .track-row .origin-badge, .track-row .duration { display: none; }
+  .track-info strong, .track-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .favorite-button { width: 40px; height: 40px; font-size: 20px; }
+
+  /* Player: now playing on top, controls and progress below */
+  .player-bar { height: auto; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+  .player-tools { display: none; }
+  .now-playing { min-width: 0; }
+  .now-playing > div { min-width: 0; flex: 1 1 auto; }
+  .now-playing strong, .now-playing small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now-playing strong { font-size: 13px; }
+  .now-playing small { font-size: 11px; }
+  .now-playing button { width: 40px; height: 40px; margin-left: 0; display: grid; place-items: center; }
+  .player-controls { width: 100%; }
+  .control-buttons { gap: 30px; }
+  .control-buttons button { width: 44px; height: 44px; }
+  .control-buttons .play-button { width: 46px; height: 46px; }
+  .progress input { height: 6px; }
+  .time-label { font-size: 10px; }
+
+  /* Floating buttons sit on the controls row, on each side of the transport */
+  .repeat-control { right: auto; left: 16px; bottom: calc(46px + env(safe-area-inset-bottom)); }
+  .queue-widget { right: 16px; bottom: calc(46px + env(safe-area-inset-bottom)); }
+  .queue-panel { right: 0; bottom: 52px; width: calc(100vw - 32px); max-height: calc(100dvh - var(--player-h) - 32px); }
+  .toast-stack { top: auto; bottom: calc(var(--player-h) + 12px); }
+
+  /* Visualizer screen: between the top bar and the player, with a way out that does not depend on
+     tapping the player bar */
+  .visualizer-drawer { top: 62px; bottom: var(--player-h); }
+  .visualizer-drawer-content { padding: 18px 16px 12px; grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 12px; }
+  /* The picture stays in its own row instead of covering the whole screen under the title */
+  .visualizer-drawer-content > .visualizer-canvas-shell, .visualizer-drawer-content > .serpents-3d-shell { position: relative; inset: auto; width: 100%; height: 100%; min-height: 0; overflow: hidden; border-radius: 12px; }
+  .visualizer-drawer-heading h2 { font-size: 24px; }
+  /* The developer controls move to the bottom so they do not sit on top of the close button */
+  .visualizer-drawer-content .visualizer-general-controls { top: auto; right: 16px; bottom: 44px; }
+  .visualizer-close { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: #151923; font-size: 24px; line-height: 1; }
+  .player-thumbnail-overlay { display: none; }
+
+  /* Symbols used as icons stay monochrome (Android would draw them as colour emoji) */
+  .playlist-item > span:first-child, .favorite-button, .nav-item > span { font-variant-emoji: text; }
+
+  /* Settings: the section list stacks above the content */
+  .settings-overlay { padding: 12px 12px calc(var(--player-h) + 8px); }
+  .settings-shell { width: calc(100vw - 24px); max-height: calc(100dvh - var(--player-h) - 20px); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-nav { display: flex; gap: 6px; padding: 14px 12px 8px; overflow-x: auto; border-right: 0; border-bottom: 1px solid #292e39; }
+  .settings-nav h2 { display: none; }
+  .settings-nav { padding-right: 60px; }
+  .close-settings { top: 10px; right: 8px; width: 44px; height: 44px; display: grid; place-items: center; font-size: 26px; }
+  /* The floating player buttons do not float over a dialog */
+  body:has(.settings-overlay) .repeat-control, body:has(.settings-overlay) .queue-widget { display: none; }
+  .settings-nav > button { width: auto; flex: 0 0 auto; }
+  .settings-nav > button small { display: none; }
+  .settings-content { padding: 20px 16px 28px; }
+  .settings-content .visualizer-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Logs drawer keeps its own layout; only the tab strip needs room to scroll */
+  .logs-tabs { overflow-x: auto; }
+
+  /* Touch targets of at least 44 px, and the few small texts a phone makes hard to read */
+  .nav-toggle, .header-account.account-card, .sync-chip { width: 44px; height: 44px; }
+  .search-box { height: 44px; }
+  .favorite-button, .now-playing button, .visualizer-close { width: 44px; height: 44px; }
+  .playlist-gear { padding: 13px; margin: -13px -13px -13px auto; }
+  .heading-gear, .playlist-shuffle-button, .playlist-download-button { min-width: 44px; min-height: 44px; }
+  .track-info small { font-size: 13px; }
+  .eyebrow, .section-label { font-size: 11px; color: #8d94a6; }
+  .time-label { color: #8d94a6; }
+  .now-playing small { color: #98a0b0; }
+
+  /* A visible focus ring for keyboard and switch access */
+  button:focus-visible, input:focus-visible, [role="button"]:focus-visible, a:focus-visible { outline: 2px solid #b9f36b; outline-offset: 2px; }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
+}
+

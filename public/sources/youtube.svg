@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18202a"/><stop offset="1" stop-color="#0d1117"/></linearGradient>
+    <radialGradient id="glow" cx="0.7" cy="0.4" r="0.7"><stop offset="0" stop-color="#b9f36b" stop-opacity=".14"/><stop offset="1" stop-color="#b9f36b" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#bg)"/>
+  <rect width="480" height="270" fill="url(#glow)"/>
+  <!-- signal arcs -->
+  <g stroke="#8fa3a0" stroke-width="2.5" stroke-linecap="round" fill="none">
+    <circle cx="240" cy="135" r="104" opacity=".25"/>
+    <circle cx="240" cy="135" r="78" opacity=".4"/>
+    <circle cx="240" cy="135" r="52" opacity=".7"/>
+  </g>
+  <!-- play disc -->
+  <circle cx="240" cy="135" r="40" fill="#10151c" stroke="#8fa3a0" stroke-width="2.5"/>
+  <path d="M229 117v36l31-18z" fill="#b9f36b" stroke="#b9f36b" stroke-width="3" stroke-linejoin="round"/>
+  <!-- cloud dots -->
+  <g fill="#8fa3a0" opacity=".7"><circle cx="88" cy="70" r="3"/><circle cx="108" cy="52" r="2"/><circle cx="392" cy="204" r="3"/><circle cx="412" cy="222" r="2"/></g>
+</svg>

@@ -39,7 +39,7 @@ onBeforeUnmount(() => {
   <div ref="root" class="account-menu-root">
     <button ref="trigger" class="account-card header-account" type="button" aria-controls="google-account-menu" :aria-expanded="open" aria-haspopup="menu" @click="open = !open">
       <span class="avatar" aria-hidden="true">P</span>
-      <span><strong>Conta Google</strong><small>{{ connected ? 'Sincronização ativa' : 'Desconectada' }}</small></span>
+      <span class="account-text"><strong>Conta Google</strong><small>{{ connected ? 'Sincronização ativa' : 'Desconectada' }}</small></span>
       <span :class="['online-dot', { disconnected: !connected }]" :aria-label="connected ? 'Conectada' : 'Desconectada'" />
     </button>
     <div v-if="open" :id="menuId" class="account-popover" role="menu" aria-label="Ações da conta Google">

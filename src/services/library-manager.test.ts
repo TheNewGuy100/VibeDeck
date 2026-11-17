@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalLibraryCatalog, ManagedTrackReference } from '../interfaces/library';
-import { buildSourceCards, formatBytes, isSourceId, normalizeLibraryName, pluralize, summarizeLibraries, uniqueLocalTracks, validateLibraryName } from './library-manager';
+import { buildSourceCards, formatBytes, isSourceId, pickCovers, normalizeLibraryName, pluralize, summarizeLibraries, uniqueLocalTracks, validateLibraryName } from './library-manager';
 
 const track = (id: string, byteLength: number, available = true): ManagedTrackReference => ({
   id, managedPath: `blobs/${id}.mp3`, contentHash: id, byteLength, extension: 'mp3', fileName: `${id}.mp3`, available,
@@ -77,15 +77,31 @@ describe('source cards', () => {
     expect(cards[2].countLabel).toBe('5 faixas');
   });
 
+  it('gives each source an image slot and a status', () => {
+    const cards = buildSourceCards({ libraries, favoriteTracks: 0, youtube: { connected: true, playlists: 1 } });
+    expect(cards.map((card) => card.image)).toEqual(['/sources/local.svg', '/sources/youtube.svg', '/sources/favorites.svg']);
+    expect(cards.map((card) => card.status.tone)).toEqual(['neutral', 'ok', 'neutral']);
+    expect(cards[1].status.label).toBe('Conectado');
+  });
+
   it('shows the account as disconnected instead of a count', () => {
     const [, youtube] = buildSourceCards({ libraries: [], favoriteTracks: 0, youtube: { connected: false, playlists: 0 } });
-    expect(youtube.countLabel).toBe('Desconectado');
-    expect(youtube.description).toContain('não conectada');
+    expect(youtube.status).toEqual({ label: 'Desconectado', tone: 'off' });
+    expect(youtube.countLabel).toBe('Sem sincronização');
   });
 
   it('recognises valid source ids', () => {
     expect(isSourceId('local')).toBe(true);
     expect(isSourceId('spotify')).toBe(false);
     expect(isSourceId(null)).toBe(false);
+  });
+});
+
+describe('pickCovers', () => {
+  it('keeps distinct covers in order and stops at the limit', () => {
+    const tracks = [{ coverUrl: 'a' }, { coverUrl: undefined }, { coverUrl: 'a' }, { coverUrl: 'b' }, { coverUrl: null }, { coverUrl: 'c' }, { coverUrl: 'd' }, { coverUrl: 'e' }];
+    expect(pickCovers(tracks)).toEqual(['a', 'b', 'c', 'd']);
+    expect(pickCovers(tracks, 2)).toEqual(['a', 'b']);
+    expect(pickCovers([])).toEqual([]);
   });
 });

@@ -66,6 +66,14 @@ export interface WaitForLoginOptions {
   progressEverySeconds?: number;
   sleep?: (ms: number) => Promise<void>;
   onEvent?: (event: LoginEvent) => void;
+  /** Ends the wait with an `AbortError` (sign-out while the login window is open). */
+  signal?: AbortSignal;
+}
+
+function abortError(): Error {
+  const error = new Error('Login cancelado.');
+  error.name = 'AbortError';
+  return error;
 }
 
 /**
@@ -83,10 +91,12 @@ export async function waitForLogin(capture: () => Promise<boolean>, options: Wai
   const maxAttempts = Math.max(1, Math.ceil(timeout / interval));
 
   await sleep(options.initialDelayMs ?? 1500);
+  if (options.signal?.aborted) throw abortError();
   let streak = 0;
   let softStreak = 0;
   let lastSoft: string | null = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (options.signal?.aborted) throw abortError();
     const elapsedSeconds = Math.round((attempt * interval) / 1000);
     try {
       if (await capture()) {

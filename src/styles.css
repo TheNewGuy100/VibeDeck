@@ -225,4 +225,17 @@ body.playlist-is-loading .track-list > .playlist-drop-hint { display: none; }
 .track-row.track-unavailable { cursor: not-allowed; }
 .track-row.track-unavailable .track-info, .track-row.track-unavailable .cover, .track-row.track-unavailable .duration { opacity: .5; }
 .track-row.track-unavailable:hover { background: transparent; }
+/* A track YouTube Music took out of its catalog: its own look (an exclamation mark where the cover was,
+   a struck title), only with the dimming the other blocked rows have. */
+.cover-removed { display: grid; place-items: center; border-radius: 50%; background: #2a2d33; color: #9aa0a8; font-weight: 800; font-size: 18px; }
+.track-row.track-unavailable .title-removed { text-decoration: line-through; text-decoration-thickness: 1px; }
+.favorite-placeholder { visibility: hidden; pointer-events: none; }
 .unavailable-badge { margin-left: 8px; padding: 2px 7px; border-radius: 999px; color: #f3c96b; background: #2b2412; font-size: 9px; font-style: normal; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; vertical-align: middle; opacity: 1; }
+.heading-actions { display: flex; align-items: center; gap: 6px; }
+.section-heading .heading-actions .playlist-shuffle-button { margin-left: 0; }
+/* The visualizer behind the track list follows the list's own column (the content is centred and
+   capped at 1080 px with 56 px of padding), not the whole area next to the sidebar. */
+.playlist-visualizer.visualizer-canvas-shell, .serpents-3d-shell.playlist-visualizer {
+  left: calc(244px + max(0px, (100vw - 244px - 1080px) / 2) + 56px);
+  right: calc(max(0px, (100vw - 244px - 1080px) / 2) + 56px + 12px);
+}

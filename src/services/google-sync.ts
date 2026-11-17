@@ -102,7 +102,7 @@ export class GoogleSyncService {
     return stream;
   }
 
-  async connectYouTubeMusic(forceLogin = false) {
+  async connectYouTubeMusic(forceLogin = false, signal?: AbortSignal) {
     if (!forceLogin && await invoke<boolean>('youtube_session_available')) {
       this.youtubeSession = true;
       return;
@@ -120,6 +120,7 @@ export class GoogleSyncService {
     }
     log('youtube login window opened, waiting for sign-in');
     await waitForLogin(() => invoke<boolean>('capture_youtube_session'), {
+      signal,
       onEvent: (event: LoginEvent) => {
         if (event.kind === 'transient') log(`youtube login window not ready, retry: code=${event.code}, streak=${event.streak}`);
         else if (event.kind === 'waiting') log(`youtube login still waiting: elapsed=${event.elapsedSeconds}s`);
@@ -175,6 +176,21 @@ export class GoogleSyncService {
     this.nativeRange = enabled;
   }
 
+  /**
+   * Resolves the next online track (media URL, header, first chunk) while the current one plays, so
+   * the change does not wait for the network. Best effort: a failure only means it is resolved when played.
+   */
+  prepareNextAudio(videoId: string) {
+    if (!this.nativeRange) return Promise.resolve();
+    return invoke('prepare_youtube_audio_native_range', { videoId }).then(() => undefined, () => undefined);
+  }
+
+  /** Warms the playback path (page, player script, solver) so the first track does not pay for it. Best effort. */
+  warmPlayback() {
+    if (!this.nativeRange) return Promise.resolve();
+    return invoke('warm_youtube_playback_native_range').then(() => undefined, () => undefined);
+  }
+
   isNativeRangeAvailable() {
     return invoke<boolean>('is_native_range_available').catch(() => false);
   }
@@ -193,9 +209,16 @@ export class GoogleSyncService {
           this.throwIfAborted(signal);
           return { durationSeconds: activation.track.durationSeconds };
         }
-      } catch {
+      } catch (error) {
         // Superseded activations stay aborted; anything else falls back to the relay below.
         this.throwIfAborted(signal);
+        // The native failure is what explains a track that does not play, so it is logged (as the
+        // fixed code the app returns, never a raw message) before the fallback hides it.
+        const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+        const code = /^[a-z0-9_]{1,80}$/.test(raw) ? raw : 'unknown';
+        // Offline and not saved: the relay needs the network too, so there is nothing to fall back to.
+        if (code === 'youtube_offline') throw error;
+        void writeAppLog({ message: `youtube native playback failed, trying the relay: code=${code}`, operation: 'playback', correlationId: `native-${activation.activationSequence}`, level: 'warn', code });
       }
     }
     try {

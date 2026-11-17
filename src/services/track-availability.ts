@@ -16,11 +16,22 @@ export function unavailableReasonOf(track: MaybeUnavailable): UnavailableReason 
 }
 
 export function unavailableLabel(reason: UnavailableReason | undefined): string {
-  return reason === 'signed-out' ? 'Conecte a conta' : reason === 'file-missing' ? 'Arquivo ausente' : 'Indisponível';
+  return reason === 'signed-out' ? 'Conecte a conta'
+    : reason === 'file-missing' ? 'Arquivo ausente'
+      : reason === 'offline' ? 'Sem rede' : 'Indisponível';
 }
 
-export function unavailableMessage(track: MaybeUnavailable & Pick<LibraryItem, 'title'>): string {
-  const reason = unavailableReasonOf(track);
+/**
+ * Without a connection (or with YouTube unreachable) a YouTube track plays only if it is saved on this
+ * device (D-020). This is not stored on the track: it comes and goes with the network.
+ */
+export function isOfflineBlocked(track: Pick<LibraryItem, 'source'>, offline: boolean, saved: boolean): boolean {
+  return offline && track.source === 'youtube' && !saved;
+}
+
+export function unavailableMessage(track: MaybeUnavailable & Pick<LibraryItem, 'title'>, reason: UnavailableReason | undefined = unavailableReasonOf(track)): string {
+  if (reason === 'removed') return `“${track.title}” saiu do YouTube Music e não pode ser tocada nem baixada.`;
+  if (reason === 'offline') return `“${track.title}” não está baixada e o app está sem conexão. Só as músicas baixadas tocam agora.`;
   if (reason === 'signed-out') return `“${track.title}” é do YouTube Music. Conecte sua conta para ouvir.`;
   if (reason === 'file-missing') return `O arquivo de “${track.title}” não está mais no app. Importe-o de novo.`;
   return `“${track.title}” está indisponível.`;

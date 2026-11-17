@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryItem } from '../models/library';
-import { isTrackUnavailable, playableTracks, unavailableLabel, unavailableMessage, unavailableReasonOf, withUnavailable } from './track-availability';
+import { isOfflineBlocked, isTrackUnavailable, playableTracks, unavailableLabel, unavailableMessage, unavailableReasonOf, withUnavailable } from './track-availability';
 
 const track = (patch: Partial<LibraryItem> = {}): LibraryItem => ({
   id: 't', title: 'Song', artist: 'A', album: 'B', duration: '3:00', source: 'youtube', accent: '#fff', ...patch,
@@ -37,5 +37,35 @@ describe('track availability', () => {
     expect(original.unavailableReason).toBeUndefined();
     expect(withUnavailable(marked, undefined).unavailableReason).toBeUndefined();
     expect(withUnavailable(original, undefined)).toBe(original);
+  });
+});
+
+describe('offline blocking', () => {
+  it('blocks a YouTube track that is not saved only while there is no connection', () => {
+    expect(isOfflineBlocked({ source: 'youtube' }, true, false)).toBe(true);
+    expect(isOfflineBlocked({ source: 'youtube' }, true, true)).toBe(false);
+    expect(isOfflineBlocked({ source: 'youtube' }, false, false)).toBe(false);
+  });
+
+  it('never blocks a local file', () => {
+    expect(isOfflineBlocked({ source: 'local' }, true, false)).toBe(false);
+  });
+
+  it('has its own words, apart from the other reasons', () => {
+    expect(unavailableLabel('offline')).toBe('Sem rede');
+    const message = unavailableMessage({ title: 'Arbiter' }, 'offline');
+    expect(message).toContain('Arbiter');
+    expect(message).toContain('sem conexão');
+    expect(unavailableMessage({ title: 'Arbiter', unavailableReason: 'signed-out' })).toContain('Conecte sua conta');
+  });
+});
+
+describe('removed tracks', () => {
+  it('a track YouTube Music removed is unavailable, labelled and explained', () => {
+    const track = { title: 'Gone', unavailableReason: 'removed' as const };
+    expect(isTrackUnavailable(track)).toBe(true);
+    expect(unavailableReasonOf(track)).toBe('removed');
+    expect(unavailableLabel('removed')).toBe('Indisponível');
+    expect(unavailableMessage(track)).toContain('saiu do YouTube Music');
   });
 });

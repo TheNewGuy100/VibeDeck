@@ -83,6 +83,17 @@ describe('waitForLogin', () => {
     expect(events.at(-1)).toEqual({ kind: 'failed', code: 'youtube_login_timeout' });
   });
 
+  it('ends with an AbortError when the signal is aborted, before or during the wait', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(waitForLogin(() => Promise.resolve(false), { sleep: noSleep, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    const later = new AbortController();
+    let checks = 0;
+    const capture = () => { checks += 1; if (checks === 2) later.abort(); return Promise.resolve(false); };
+    await expect(waitForLogin(capture, { sleep: noSleep, signal: later.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(checks).toBe(2);
+  });
+
   it('waits before the first check', async () => {
     const delays: number[] = [];
     await waitForLogin(() => Promise.resolve(true), { sleep: (ms) => { delays.push(ms); return Promise.resolve(); }, initialDelayMs: 1500 });

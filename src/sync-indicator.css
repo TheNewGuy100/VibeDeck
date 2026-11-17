@@ -1,0 +1,49 @@
+.sync-root { position: relative; }
+.sync-chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border: 1px solid #2c3341; border-radius: 999px; color: #aab3c1; background: #12161d; font-size: 11px; font-weight: 700; cursor: pointer; }
+.sync-chip:hover { border-color: #4b566b; }
+.sync-chip:focus-visible, .sync-action:focus-visible, .sync-retry:focus-visible { outline: 2px solid #b9f36b; outline-offset: 2px; }
+.sync-chip.ok { color: #b9f36b; }
+.sync-chip.busy { color: #9fc4ff; }
+.sync-chip.warn { color: #f3c96b; border-color: #4a3d1d; }
+.sync-chip.error { color: #ff9a92; border-color: #5a2a27; }
+.sync-chip.off { color: #7f8797; }
+.sync-spin { animation: sync-rotate 1s linear infinite; }
+.sync-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: min(380px, calc(100vw - 24px)); display: grid; gap: 12px; padding: 14px; border: 1px solid #2c3341; border-radius: 14px; color: #d8dde8; background: #11141c; box-shadow: 0 24px 60px #000a; }
+.sync-panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sync-panel header strong { font: 600 14px 'Space Grotesk'; }
+.sync-tone { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; }
+.sync-tone.ok { color: #b9f36b; } .sync-tone.busy { color: #9fc4ff; } .sync-tone.warn { color: #f3c96b; } .sync-tone.error { color: #ff9a92; } .sync-tone.off { color: #7f8797; }
+.sync-panel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.sync-providers li { display: grid; grid-template-columns: 8px 1fr auto; gap: 10px; align-items: center; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #596170; }
+.sync-dot.connected { background: #64dc99; box-shadow: 0 0 8px #64dc9988; }
+.sync-dot.connecting { background: #9fc4ff; }
+.sync-dot.error { background: #d9534a; }
+.sync-provider-text { display: grid; gap: 2px; min-width: 0; }
+.sync-provider-text strong { font-size: 12px; }
+.sync-provider-text small { color: #8a93a4; font-size: 11px; overflow-wrap: anywhere; }
+.sync-action, .sync-retry { padding: 5px 10px; border: 1px solid #2c3341; border-radius: 8px; color: #d8deea; background: #171c26; font-size: 11px; font-weight: 700; cursor: pointer; }
+.sync-action:hover, .sync-retry:hover { border-color: #4b566b; }
+.sync-issues { padding-top: 10px !important; border-top: 1px solid #1f2530; }
+.sync-issue { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: #0d1117; }
+.sync-issue-name { grid-column: 1 / -1; font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.sync-issue-text { color: #8a93a4; font-size: 11px; overflow-wrap: anywhere; }
+.sync-issue.error .sync-issue-text { color: #ff9a92; }
+.sync-issue.partial .sync-issue-text { color: #f3c96b; }
+.sync-bar { grid-column: 1 / -1; position: relative; height: 4px; overflow: hidden; border-radius: 999px; background: #1f2530; }
+.sync-bar i { position: absolute; inset: 0 auto 0 0; display: block; width: 0; border-radius: inherit; background: #b9f36b; transition: width .25s ease; }
+.sync-bar.indeterminate i { width: 35%; animation: sync-slide 1.2s ease-in-out infinite; }
+.sync-more, .sync-empty, .sync-quiet { margin: 0; color: #8a93a4; font-size: 11px; }
+@keyframes sync-rotate { to { transform: rotate(360deg); } }
+@keyframes sync-slide { 0% { left: -35%; } 100% { left: 100%; } }
+@media (max-width: 760px) { .sync-label { display: none; } .sync-chip { padding: 0 10px; } }
+@media (prefers-reduced-motion: reduce) { .sync-spin, .sync-bar.indeterminate i { animation: none; } .sync-bar i { transition: none; } }
+.light-theme .sync-chip { background: #fff; border-color: #d5dae4; }
+.light-theme .sync-panel { color: #1c2230; background: #fff; border-color: #d5dae4; }
+.light-theme .sync-issue { background: #f3f5f9; }
+.light-theme .sync-action, .light-theme .sync-retry { color: #1c2230; background: #eef1f6; border-color: #cfd5e1; }
+.sync-ready, .sync-switch { grid-column: 2 / -1; }
+.sync-ready { margin: 0; color: #aab3c1; font-size: 11px; }
+.sync-switch { display: flex; align-items: center; gap: 8px; color: #aab3c1; font-size: 11px; cursor: pointer; }
+.sync-switch input { accent-color: #b9f36b; width: 15px; height: 15px; }
+.sync-switch input:focus-visible { outline: 2px solid #b9f36b; outline-offset: 2px; }

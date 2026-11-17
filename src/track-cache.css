@@ -1,0 +1,21 @@
+/* Playlist downloads (D-019): the toggle next to the playlist settings, and the mark on saved tracks. */
+
+.playlist-download-button { width: 28px; height: 28px; border: 1px solid transparent; border-radius: 7px; display: grid; place-items: center; color: #818898; background: transparent; }
+.playlist-download-button:hover { color: #b9f36b; }
+.playlist-download-button.active { border-color: #b9f36b; color: #101217; background: #b9f36b; }
+.playlist-download-button.active:hover { background: #cdf98d; }
+.download-report { margin-right: 2px; font-size: 11px; font-weight: 600; color: #818898; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; align-self: center; }
+@media (max-width: 520px) { .download-report { max-width: 140px; font-size: 10px; } }
+.playlist-download-button:focus-visible { outline: 2px solid #b9f36b; outline-offset: 2px; }
+
+.saved-badge { margin-left: 6px; display: inline-grid; vertical-align: -2px; place-items: center; color: #b9f36b; }
+.saved-badge.downloading { color: #8a93a5; animation: saved-badge-pulse 1.6s ease-in-out infinite; }
+
+.light-theme .playlist-download-button { color: #687180; }
+.light-theme .playlist-download-button:hover { color: #36552a; }
+.light-theme .playlist-download-button.active { border-color: #67963d; color: #ffffff; background: #67963d; }
+.light-theme .saved-badge { color: #4f7d2c; }
+.light-theme .saved-badge.downloading { color: #6f7782; }
+
+@keyframes saved-badge-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .saved-badge.downloading { animation: none; } }
