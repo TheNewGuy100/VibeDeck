@@ -24,6 +24,7 @@ use windows_sys::Win32::Security::Cryptography::{
 #[cfg(windows)]
 use windows_core::Interface;
 
+mod app_log_file;
 mod audio;
 #[cfg(not(windows))]
 mod android_stubs;
@@ -760,12 +761,10 @@ fn write_log_entry(
     }
     let _ = app.emit("app-log", entry);
     if let Ok(directory) = app.path().app_data_dir() {
-        let _ = std::fs::create_dir_all(&directory);
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(directory.join("vibedeck.log"))
-            .and_then(|mut file| writeln!(file, "[{timestamp}] {message}"));
+        app_log_file::append_line(
+            &directory,
+            &format!("[{timestamp}] [{}] [{source}] [{operation}] {message}", level.to_uppercase()),
+        );
     }
 }
 
@@ -816,14 +815,20 @@ fn write_app_log(app: tauri::AppHandle, request: AppLogRequest) {
     }
     let _ = app.emit("app-log", entry.clone());
     if let Ok(directory) = app.path().app_data_dir() {
-        let _ = std::fs::create_dir_all(&directory);
-        if let Ok(line) = serde_json::to_string(&entry) {
-            let _ = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(directory.join("vibedeck.log"))
-                .and_then(|mut file| writeln!(file, "{line}"));
-        }
+        // The same line format as the other writer, so the one file reads the same whatever wrote it.
+        // The details stay out: they are free text from the interface and could make a line large.
+        let code = entry.code.as_deref().map(|code| format!(" code={code}")).unwrap_or_default();
+        app_log_file::append_line(
+            &directory,
+            &format!(
+                "[{}] [{}] [{}] [{}]{code} {}",
+                entry.timestamp,
+                entry.level.to_uppercase(),
+                entry.source,
+                entry.operation,
+                entry.message
+            ),
+        );
     }
 }
 

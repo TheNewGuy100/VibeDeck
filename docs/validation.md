@@ -1119,3 +1119,10 @@ Procedimento: abrir uma playlist com 4+ faixas tocaveis, ligar o modo desenvolve
 - **Versão:** SemVer. Versões de teste levam sufixo (`v0.2.0-beta.1`) e saem marcadas como pré-lançamento. Ao subir a versão, trocar nos três arquivos ao mesmo tempo.
 - **Assinatura Android:** keystore de release guardada nos Secrets do GitHub (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). A chave precisa de backup fora do repositório: sem ela não há atualização por cima. Sem as variáveis, o build de release sai sem assinatura, como antes.
 - **Pendente de validação no primeiro release:** o build de release do Android usa R8 (`isMinifyEnabled = true`), que nunca tinha sido gerado; o APK precisa ser testado no aparelho antes de ser distribuído. Os instaladores Windows não são assinados (o SmartScreen avisa na instalação).
+
+## Log do app em um único arquivo (2026-11-19)
+
+- Todas as linhas do app (player, downloads, interface e `write_app_log`) vão para **um** arquivo, `vibedeck.log`, na pasta de dados do app, no mesmo formato de linha: `[tempo] [NIVEL] [origem] [operação] mensagem` (com `code=` quando houver).
+- O arquivo tem teto: ao passar de 1 MiB, mantém só as últimas 512 KiB, a partir do início de uma linha. Antes ele crescia sem limite. O corte acontece na próxima escrita, então um `vibedeck.log` já grande encolhe sozinho quando o app grava de novo.
+- A exportação do painel de logs (`vibedeck-logs-<tempo>.log`) continua sendo uma ação do usuário que gera uma cópia; não é gravada automaticamente.
+- Testes: `app_log_file` (uma linha por escrita; corte com linha inteira e sem a linha parcial). Ainda não medido no aparelho nem no desktop com uso longo.
