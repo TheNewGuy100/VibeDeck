@@ -95,3 +95,67 @@ Feito em `src/mobile.css` (carregado por último) e pequenos ajustes no `App.vue
 - Offline (ou com o YouTube indisponível), as faixas do YouTube **não baixadas** ficam bloqueadas na lista: esmaecidas, `aria-disabled`, selo "Sem rede" e a explicação no `title`. As baixadas e as locais continuam normais.
 - Próxima/anterior e o fim da faixa **pulam** as bloqueadas; se nenhuma sobrar, aparece "Sem conexão: não há outra música baixada na fila." Clicar numa bloqueada mostra o motivo e pede ao monitor que reconfira a rede.
 - Ao ligar o download de uma playlist sem espaço suficiente em disco (deixando 1 GB livre), o botão não liga e um aviso diz de quanto precisa e quanto há livre.
+
+## Visualizador em tela cheia e preferências de reprodução (2026-11-27)
+
+- O visualizador da gaveta ocupa a linha do meio, dentro do padding, e é recortado nela. Antes cobria a gaveta inteira, então as barras subiam sobre o cabeçalho e iam até a borda da janela. A área vai até 20 px da borda da janela.
+- A frase "Reagindo ao áudio em reprodução" saiu. Quando pausado, continua "Dê play para ativar o movimento".
+- Volume, mudo, modo de repetição e a última playlist aberta são guardados nas configurações do usuário (`vibedeck:user-settings`). O volume salvo vai ao backend antes de a tela ler o estado dele: o backend começa em 100% e isso sobrescrevia a preferência. Ao abrir o app, a última playlist aberta volta se estiver na tela inicial.
+- Não validado na tela ainda: a altura e a largura das barras em janela pequena e em modo claro, e a volta à playlist depois de reiniciar.
+
+- Capas em alta (2026-11-27): a visualização grande tenta primeiro a maior capa do YouTube (`maxresdefault`, depois `sddefault` e `hqdefault`) e, nas capas do Google, pede `=w800-h800`. Uma imagem com menos de 200 px de largura é tratada como o placeholder cinza do YouTube e troca pela próxima. Regras em `src/services/cover-art.ts`.
+- A capa do player fica dentro do quadrado da miniatura (`.mini-cover`), e não mais numa imagem solta por cima da barra. Com capa, o fundo do quadrado é o verde padrão do app (`#b9f36b`).
+- Capa grande (2026-11-27): a inclinação e o brilho seguem o ponteiro em toda a janela da visualização, não só sobre o card, e o brilho do vidro ficou mais forte. Medido contra a janela inteira; o teste de direção foi ajustado para isso.
+- Capa grande, transição (2026-11-27): a capa que a faixa já tem aparece de imediato; a maior versão é pré-carregada em segundo plano e trocada só quando é uma imagem real (não o placeholder). Os endereços já carregados ficam em memória durante a sessão.
+- Visualizador de fundo da playlist (2026-11-27): ocupa toda a área ao lado da sidebar, entre a barra superior (72 px) e o player (92 px). Antes era limitado à coluna central de 1080 px.
+- Barras do visualizador (2026-11-27): margem lateral mínima de 16 px (2,5% da largura) em cada lado, para que a primeira e a última barra não encostem nas bordas da área.
+- Fila (2026-11-27): ao abrir, a fila rola até a faixa que está tocando e segue a troca de faixa enquanto está aberta. A marcação usa o estado do backend (snapshot) quando a reprodução é nativa, porque a faixa da tela pode ficar atrás durante a transição.
+
+- Visualizador e volume (2026-11-27): os níveis do espectro descrevem a música, não a saída, então 20% e 100% de volume desenham as mesmas barras para a mesma faixa. O backend analisa o áudio antes do volume, e a tela não aplica mais ganho de compensação pelo volume.
+- Reatividade do mascote (2026-11-27): leitura do visualizador a 16 ms (era 33 ms); batida medida contra a média recente do baixo (~150 ms), e não contra a amostra anterior, então o baixo sustentado não vira batida; liberação da batida em 150 ms; escala do mascote 0,22 (era 0,14), raio das órbitas +70% (era +45%), e a energia acelera as órbitas. Testes de resposta do mascote continuam passando.
+
+## Adaptações para Android TV e Android (proposta, 2026-11-27)
+
+Estado: **proposta para revisão**, nada disto está implementado. Alvos: desktop Windows, Android (celular) e Android TV (Google TV), com a mesma base de código.
+
+### Princípios
+
+- **Foco é o cursor da TV.** Todo elemento interativo recebe foco por direcional, mostra um contorno visível e segue a ordem visual da tela (esquerda para direita, cima para baixo).
+- **Nada depende de hover ou arrasto sem alternativa.** O que hoje só funciona com mouse ganha um equivalente por teclado/controle.
+- **Distância de leitura.** Na TV o texto e os alvos são maiores e o contraste sobe; o conteúdo não encosta nas bordas.
+- **Três modos, não um caso do celular.** Desktop, celular (até 760 px, `mobile.css`) e TV (layout próprio, ativado por Leanback ou por tamanho de tela de 10 pés).
+
+### Tela a tela
+
+| Tela / área | Hoje (desktop) | Na TV e no Android | Ponto a decidir |
+|---|---|---|---|
+| Sidebar (navegação, favoritos, bibliotecas, YouTube Music) | Lateral fixa, com scroll | Na TV: faixa à esquerda que recebe foco, abre em foco, fecha com voltar. No celular: gaveta (já existe) | Quanto da sidebar aparece sem foco |
+| Barra superior (busca, configurações, conta) | Fixa no topo | Na TV: a busca abre um teclado na tela; configurações e conta viram itens focáveis | Teclado de TV ou ditado por voz |
+| Lista de faixas | Linhas com hover e coração | Foco em linha, OK toca, menu (botão de opções) abre favorito/fila. Sem hover | Quantas linhas por tela (espaço vertical) |
+| Player (barra inferior) | Controles com mouse e arrasto na barra | Play/pausa, anterior e próxima com foco; a barra de progresso anda com esquerda/direita em passos de 10 s | Passo do avanço |
+| Fila (painel) | Painel lateral | Painel que ocupa a altura da tela, foco na faixa atual ao abrir (já é assim) | Largura em TV |
+| Capa em tela cheia | Inclinação e brilho seguem o ponteiro | Sem inclinação: capa centralizada, OK/voltar fecham. O brilho pode ficar parado | Animação de abertura |
+| Visualizador em tela cheia | Cobre a gaveta, com controles de desenvolvedor | Sem controles de ajuste; só os visualizadores, com controles em uma aba de configurações | Quais visualizadores valem em TV |
+| Configurações | Abas laterais | Abas no topo, foco entre seções, itens em lista | Quantas seções por tela |
+| Biblioteca local e YouTube | Cartões e listas com scroll | Grades com foco; cartões maiores | Número de colunas |
+
+### Medidas técnicas
+
+- **Margem de segurança (overscan):** conteúdo fora de uma área de cerca de 5% nas bordas (3% no topo e no fundo, quando a TV corta).
+- **Tamanho mínimo de alvo:** 48 px de altura para qualquer item focável na TV (o celular já usa 44 px).
+- **Foco:** contorno de 3 px com contraste de pelo menos 3:1 contra o fundo, em todos os temas.
+- **Visualizadores:** medir o desempenho num chip de TV antes de liberar o mascote e o espectro em tela cheia (mesma medição do Moto G35: CPU por thread e RAM do processo e do renderizador).
+
+### Ordem de trabalho sugerida
+
+1. Foco e ordem de navegação nas telas principais, testados no emulador de celular com `adb shell input keyevent`.
+2. Layout de TV (margem, tamanhos, sidebar com foco) num emulador de Android TV.
+3. Desempenho dos visualizadores no chip da TV física.
+4. Ajustes finos de design com a TV em mãos.
+
+### Perguntas em aberto
+
+- Busca na TV: teclado na tela, ditado por voz, ou só navegar pela biblioteca?
+- O visualizador de espectro e o mascote devem existir em TV, ou só em celular e desktop?
+- O controle remoto deve ter atalhos próprios (por exemplo, botão de canal para próxima faixa)?
+- Cabeçalho no menu lateral, só TV (2026-11-27): no layout de TV (`html.tv-layout`, detectado pelo user agent do Android TV ou pela chave de teste `vibedeck:layout-mode` = `tv`), a barra com busca, configurações, sincronização, conexão e conta vai para o topo do menu lateral (teleport para `.sidebar-header-slot`). Desktop e celular mantêm o cabeçalho acima da página.

@@ -4498,13 +4498,12 @@ fn fill_output<T: cpal::Sample + cpal::FromSample<f32>>(
     let mut frame_sum = 0.0_f32;
     let mut analysis_frames = Vec::with_capacity(if analyze { data.len() / channel_count.max(1) } else { 0 });
     for (index, sample) in data.iter_mut().enumerate() {
-        let value = if paused {
-            0.0
-        } else {
-            samples.pop_front().unwrap_or(0.0) * volume
-        };
+        // The levels describe the music, not the output: they are read before the volume, so 20% and 100%
+        // draw the same bars for the same track.
+        let raw = if paused { 0.0 } else { samples.pop_front().unwrap_or(0.0) };
+        let value = raw * volume;
         if analyze {
-            frame_sum += value;
+            frame_sum += raw;
             if (index + 1) % channel_count == 0 {
                 analysis_frames.push(frame_sum / channel_count as f32);
                 frame_sum = 0.0;

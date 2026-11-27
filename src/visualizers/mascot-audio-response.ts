@@ -18,6 +18,7 @@ export interface MascotAudioResponse {
 
 export interface MascotAudioResponseState extends MascotAudioResponse {
   previousBass: number;
+  bassMean: number;
   hasBassSample: boolean;
   lastTimeMs: number | undefined;
 }
@@ -38,15 +39,19 @@ export function getMascotArcResponses(response: MascotAudioResponse) {
 const BASS_TRANSIENT_DEADBAND = 0.04;
 const BASS_ATTACK_MS = 36;
 const BASS_RELEASE_MS = 300;
+// The bass loudness the beat is measured against: it follows the track over ~0.5 s, so a kick stands
+// out of the current level, and a sustained bass slowly becomes the normal level (it does not keep beating).
+const BASS_MEAN_MS = 150;
+const BASS_ONSET_GAIN = 2;
 const BEAT_ATTACK_MS = 14;
-const BEAT_RELEASE_MS = 180;
+const BEAT_RELEASE_MS = 150;
 const VOICE_ATTACK_MS = 85;
 const VOICE_RELEASE_MS = 380;
 const ENERGY_ATTACK_MS = 105;
 const ENERGY_RELEASE_MS = 440;
 
 export function createMascotAudioResponseState(): MascotAudioResponseState {
-  return { bass: 0, beat: 0, depth: 0, voice: 0, energy: 0, previousBass: 0, hasBassSample: false, lastTimeMs: undefined };
+  return { bass: 0, beat: 0, depth: 0, voice: 0, energy: 0, previousBass: 0, bassMean: 0, hasBassSample: false, lastTimeMs: undefined };
 }
 
 function smooth(current: number, target: number, deltaMs: number, attackMs: number, releaseMs: number) {
@@ -81,6 +86,7 @@ export function updateMascotAudioResponse(
     state.voice = 0;
     state.energy = 0;
     state.previousBass = 0;
+    state.bassMean = 0;
     state.hasBassSample = false;
     return { bass: 0, beat: 0, depth: 0, voice: 0, energy: 0 };
   }
@@ -89,12 +95,13 @@ export function updateMascotAudioResponse(
   const bassLevel = bandAverage(levels, bands.bassMinHz, bands.bassMaxHz, sampleRate);
   const voiceLevel = bandAverage(levels, bands.voiceMinHz, bands.voiceMaxHz, sampleRate);
   const energyLevel = bandAverage(levels, bands.energyMinHz, bands.energyMaxHz, sampleRate);
-  const transient = state.hasBassSample
-    ? Math.max(0, bassLevel - state.previousBass - BASS_TRANSIENT_DEADBAND)
+  state.bassMean = state.hasBassSample ? smooth(state.bassMean, bassLevel, deltaMs, BASS_MEAN_MS, BASS_MEAN_MS) : bassLevel;
+  const onset = state.hasBassSample
+    ? Math.max(0, bassLevel - state.bassMean - BASS_TRANSIENT_DEADBAND)
     : 0;
   state.previousBass = bassLevel;
   state.hasBassSample = true;
-  const beatTarget = Math.min(1, transient * 3.2);
+  const beatTarget = Math.min(1, onset * BASS_ONSET_GAIN);
 
   state.bass = smooth(state.bass, bassLevel, deltaMs, BASS_ATTACK_MS, BASS_RELEASE_MS);
   state.beat = smooth(state.beat, beatTarget, deltaMs, BEAT_ATTACK_MS, BEAT_RELEASE_MS);

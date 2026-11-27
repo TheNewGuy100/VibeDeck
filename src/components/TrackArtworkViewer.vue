@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { LibraryItem } from '../models/library';
+import { coverCandidates, PLACEHOLDER_WIDTH } from '../services/cover-art';
 import { artworkDirection, artworkPointerFromClient, artworkTilt } from './track-artwork-viewer';
 
 const props = defineProps<{ track: LibraryItem | null; origin: HTMLElement | null }>();
 const emit = defineEmits<{ close: [] }>();
 const card = ref<HTMLElement>();
+const backdrop = ref<HTMLElement>();
 const artwork = ref<HTMLImageElement>();
 const closeButton = ref<HTMLButtonElement>();
 const direction = ref('center');
@@ -18,6 +20,33 @@ let targetX = 0;
 let targetY = 0;
 let reducedMotion = false;
 let mediaQuery: MediaQueryList | undefined;
+// The cover the track came with shows at once. The largest candidate is loaded in the background and
+// swapped in only once it is a real picture (not the grey placeholder). Each loaded address is kept.
+const sharpCover = ref("");
+const sharpCache = new Map<string, string>();
+const currentCover = computed(() => sharpCover.value || props.track?.coverUrl || "");
+function loadPicture(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image.naturalWidth >= PLACEHOLDER_WIDTH);
+    image.onerror = () => resolve(false);
+    image.src = url;
+  });
+}
+async function preloadSharpCover(url: string | null | undefined) {
+  const candidates = coverCandidates(url);
+  if (candidates.length < 2) return;
+  const cached = sharpCache.get(candidates[0]);
+  if (cached) { sharpCover.value = cached; return; }
+  for (const candidate of candidates.slice(0, -1)) {
+    if (await loadPicture(candidate)) {
+      sharpCache.set(candidates[0], candidate);
+      if (props.track?.coverUrl === url) sharpCover.value = candidate;
+      return;
+    }
+  }
+}
+watch(() => props.track?.coverUrl, (url) => { sharpCover.value = ""; void preloadSharpCover(url); }, { immediate: true });
 
 function animateArtwork(opening: boolean) {
   const image = artwork.value;
@@ -55,9 +84,10 @@ function tickTilt() {
 }
 
 function startTilt() { if (!frame && !reducedMotion) frame = requestAnimationFrame(tickTilt); }
+// The tilt follows the pointer over the whole window, not only over the card: the card leans towards it.
 function handlePointer(event: PointerEvent) {
-  if (!card.value) return;
-  const point = artworkPointerFromClient(event.clientX, event.clientY, card.value.getBoundingClientRect());
+  if (!backdrop.value) return;
+  const point = artworkPointerFromClient(event.clientX, event.clientY, backdrop.value.getBoundingClientRect());
   targetX = point.x;
   targetY = point.y;
   direction.value = artworkDirection(point.x, point.y);
@@ -106,12 +136,12 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="track" class="artwork-viewer-backdrop" role="presentation" @click.self="emit('close')">
-      <section ref="card" class="artwork-viewer-card" role="dialog" aria-modal="true" :aria-label="`Capa de ${track.title}`" :data-direction="direction" @pointermove="handlePointer" @pointerleave="resetTilt">
+    <div v-if="track" ref="backdrop" class="artwork-viewer-backdrop" role="presentation" @click.self="emit('close')" @pointermove="handlePointer" @pointerleave="resetTilt">
+      <section ref="card" class="artwork-viewer-card" role="dialog" aria-modal="true" :aria-label="`Capa de ${track.title}`" :data-direction="direction">
         <div class="artwork-viewer-glass" aria-hidden="true"></div>
         <button ref="closeButton" class="artwork-viewer-close" type="button" aria-label="Fechar capa" @click="emit('close')">×</button>
         <div class="artwork-viewer-image-wrap" :style="{ background: track.accent || '#29313b' }">
-          <img v-if="track.coverUrl" ref="artwork" class="artwork-viewer-image" :src="track.coverUrl" :alt="`Capa do álbum ${track.album || track.title}`" draggable="false" />
+          <img v-if="track.coverUrl" ref="artwork" class="artwork-viewer-image" :src="currentCover" :alt="`Capa do álbum ${track.album || track.title}`" draggable="false" />
           <span v-else class="artwork-viewer-fallback" aria-hidden="true">{{ track.title.slice(0, 1) || '♪' }}</span>
         </div>
         <div class="artwork-viewer-caption"><p>{{ track.album || 'FAIXA' }}</p><h2>{{ track.title }}</h2><span>{{ track.artist }}</span></div>
@@ -123,7 +153,7 @@ onBeforeUnmount(() => {
 <style>
 .artwork-viewer-backdrop { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; overflow: auto; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); background: rgba(4, 7, 11, .68); backdrop-filter: blur(15px) saturate(.82); -webkit-backdrop-filter: blur(15px) saturate(.82); }
 .artwork-viewer-card { --tilt-x: 0deg; --tilt-y: 0deg; --gloss-x: 50%; --gloss-y: 50%; width: min(450px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); padding: clamp(18px, 4vw, 30px); position: relative; border: 1px solid rgba(255,255,255,.23); border-radius: 25px; color: #f4f5f7; background: linear-gradient(145deg, rgba(255,255,255,.17), rgba(255,255,255,.045) 38%, rgba(13,18,25,.72)), rgba(22,27,36,.78); box-shadow: 0 35px 100px #0009, inset 0 1px rgba(255,255,255,.26); backdrop-filter: blur(28px) saturate(1.35); transform: perspective(1100px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)); transform-style: preserve-3d; transition: transform .18s ease-out; isolation: isolate; }
-.artwork-viewer-glass { position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; background: radial-gradient(ellipse at var(--gloss-x) var(--gloss-y), rgba(255,255,255,.23), transparent 37%), linear-gradient(135deg, rgba(255,255,255,.12), transparent 30%, transparent 70%, rgba(178,232,255,.08)); mix-blend-mode: screen; }
+.artwork-viewer-glass { position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; background: linear-gradient(112deg, transparent calc(var(--gloss-x) - 45%), rgba(255,255,255,.05) calc(var(--gloss-x) - 22%), rgba(255,255,255,.2) var(--gloss-x), rgba(255,255,255,.05) calc(var(--gloss-x) + 22%), transparent calc(var(--gloss-x) + 45%)), linear-gradient(180deg, rgba(255,255,255,.16), transparent 26%); box-shadow: inset 0 1px 0 rgba(255,255,255,.34), inset 1px 0 0 rgba(255,255,255,.12); mix-blend-mode: screen; }
 .artwork-viewer-close { width: 38px; height: 38px; display: flex; justify-content: center; align-items: center; position: absolute; z-index: 4; top: 13px; right: 13px; border: 1px solid #ffffff38; border-radius: 50%; color: #fff; background: #111923a8; font-size: 25px; line-height: 1rem; backdrop-filter: blur(12px); }
 .artwork-viewer-close:hover { background: #39434e; }.artwork-viewer-close:focus-visible { outline: 2px solid #b9f36b; outline-offset: 3px; }
 .artwork-viewer-image-wrap { width: min(100%, 380px); aspect-ratio: 1; margin: 0 auto; position: relative; overflow: hidden; border: 1px solid #ffffff3d; border-radius: 17px; box-shadow: 0 18px 48px #0008, inset 0 1px #ffffff40; }

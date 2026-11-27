@@ -45,7 +45,7 @@ import { invoke } from '@tauri-apps/api/core';
 const Serpents3D = defineAsyncComponent(() => import('./visualizers/Serpents3D.vue'));
 
 type Screen = 'home' | 'libraries' | 'playlist';
-type UserSettings = { darkMode: boolean; developerMode: boolean; visualizer: VisualizerKind; serpentDensity: number; serpentDetail: number; serpentGlow: number; serpentResolution: number; volume: number; isMuted: boolean; visualizerSensitivity: number; visualizerSmoothing: number; visualizerIntensity: number; visualizerMotion: number; mascotBassSensitivity: number; mascotBassDistance: number; bassMinHz: number; bassMaxHz: number; energyMinHz: number; energyMaxHz: number; voiceMinHz: number; voiceMaxHz: number; motionMinHz: number; motionMaxHz: number };
+type UserSettings = { darkMode: boolean; developerMode: boolean; visualizer: VisualizerKind; serpentDensity: number; serpentDetail: number; serpentGlow: number; serpentResolution: number; volume: number; isMuted: boolean; repeatMode: RepeatMode; lastPlaylistId: string | null; visualizerSensitivity: number; visualizerSmoothing: number; visualizerIntensity: number; visualizerMotion: number; mascotBassSensitivity: number; mascotBassDistance: number; bassMinHz: number; bassMaxHz: number; energyMinHz: number; energyMaxHz: number; voiceMinHz: number; voiceMaxHz: number; motionMinHz: number; motionMaxHz: number };
 
 // Playlist downloads (D-019): loads the choice per playlist and follows the cache worker.
 useTrackCache();
@@ -115,7 +115,8 @@ const queueShuffled = ref(false);
 const queueActivationPending = ref(false);
 const queuePanelOpen = ref(false);
 const isPlaying = ref(false);
-const repeatMode = ref<RepeatMode>('off');
+const repeatMode = ref<RepeatMode>(savedSettings.repeatMode);
+const rememberedPlaylistId = ref<string | null>(savedSettings.lastPlaylistId);
 const nativeTrackEnded = ref(false);
 const darkMode = ref(savedSettings.darkMode);
 const developerMode = ref(savedSettings.developerMode);
@@ -165,6 +166,17 @@ const navOpen = ref(false);
 /** The same 760 px as mobile.css: below it the menu is a modal drawer, above it a fixed column. */
 const narrowQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : null;
 const narrow = ref(narrowQuery?.matches ?? false);
+// The TV layout (the header inside the sidebar) is for Android TV only for now. Detected from the device
+// (its WebView says so), or forced with the local key vibedeck:layout-mode = tv while testing.
+const tvLayout = (() => {
+  try {
+    if (typeof navigator !== 'undefined' && /Android TV|GoogleTV|AFT[A-Z]/.test(navigator.userAgent)) return true;
+    return typeof localStorage !== 'undefined' && localStorage.getItem('vibedeck:layout-mode') === 'tv';
+  } catch {
+    return false;
+  }
+})();
+if (tvLayout && typeof document !== 'undefined') document.documentElement.classList.add('tv-layout');
 function onNarrowChange(event: MediaQueryListEvent) {
   narrow.value = event.matches;
   if (!event.matches) navOpen.value = false;
@@ -176,7 +188,7 @@ const playerTestRunning = ref<PlayerScriptId | null>(null);
 let playerTestAbort: AbortController | undefined;
 const appWebviews = ref<AppWebviewInfo[]>([]);
 const changingWebviewLabel = ref<string | null>(null);
-const VISUALIZER_POLL_INTERVAL_MS = 33;
+const VISUALIZER_POLL_INTERVAL_MS = 16;
 /** After a track starts, wait this long before preparing the next one, so its own buffering goes first. */
 const NEXT_TRACK_PREPARE_DELAY_MS = 400;
 /** How many of the next online tracks are kept prepared, so quick skipping still finds one ready. */
@@ -228,6 +240,9 @@ const playlists = computed<Playlist[]>(() => [
   ...favoritePlaylists(favoriteItems.value, localTrackById.value, { youtubeSignedIn: googleConnected.value }),
 ]);
 const activePlaylist = computed(() => playlists.value.find((playlist) => playlist.id === selectedPlaylistId.value) ?? playlists.value[0]);
+// The queue marks what the backend is playing: during a change the page's own track can lag behind it.
+const queueMarkTrackId = computed(() => (usingNativeAudio.value && nativePlayerSnapshot.value?.track?.id) || currentTrack.value?.id || null);
+const queueMarkIndex = computed(() => (usingNativeAudio.value && nativePlayerSnapshot.value ? nativePlayerSnapshot.value.queueIndex : queueIndex.value));
 const queuePanelTracks = computed<PlayerQueueTrack[]>(() => queue.value.map((item) => ({
   id: item.id,
   title: item.title,
@@ -309,11 +324,11 @@ function loadUserSettings(): UserSettings {
 }
 
 function defaultUserSettings(): UserSettings {
-  return { darkMode: true, developerMode: false, visualizer: 'mascot', serpentDensity: 1, serpentDetail: 1, serpentGlow: 1, serpentResolution: DEFAULT_SERPENT_RESOLUTION, volume: 0.8, isMuted: false, visualizerSensitivity: 1, visualizerSmoothing: 0.5, visualizerIntensity: 1, visualizerMotion: 1, mascotBassSensitivity: 1, mascotBassDistance: 1, bassMinHz: 20, bassMaxHz: 250, energyMinHz: 20, energyMaxHz: 16000, voiceMinHz: 180, voiceMaxHz: 3500, motionMinHz: 20, motionMaxHz: 250 };
+  return { darkMode: true, developerMode: false, visualizer: 'mascot', serpentDensity: 1, serpentDetail: 1, serpentGlow: 1, serpentResolution: DEFAULT_SERPENT_RESOLUTION, volume: 0.8, isMuted: false, repeatMode: 'off', lastPlaylistId: null, visualizerSensitivity: 1, visualizerSmoothing: 0.5, visualizerIntensity: 1, visualizerMotion: 1, mascotBassSensitivity: 1, mascotBassDistance: 1, bassMinHz: 20, bassMaxHz: 250, energyMinHz: 20, energyMaxHz: 16000, voiceMinHz: 180, voiceMaxHz: 3500, motionMinHz: 20, motionMaxHz: 250 };
 }
 
 function saveUserSettings() {
-  localStorage.setItem(userSettingsKey, JSON.stringify({ darkMode: darkMode.value, developerMode: developerMode.value, visualizer: selectedVisualizer.value, serpentDensity: serpentDensity.value, serpentDetail: serpentDetail.value, serpentGlow: serpentGlow.value, serpentResolution: serpentResolution.value, volume: volume.value, isMuted: isMuted.value, visualizerSensitivity: visualizerSensitivity.value, visualizerSmoothing: visualizerSmoothing.value, visualizerIntensity: visualizerIntensity.value, visualizerMotion: visualizerMotion.value, mascotBassSensitivity: mascotBassSensitivity.value, mascotBassDistance: mascotBassDistance.value, bassMinHz: bassMinHz.value, bassMaxHz: bassMaxHz.value, energyMinHz: energyMinHz.value, energyMaxHz: energyMaxHz.value, voiceMinHz: voiceMinHz.value, voiceMaxHz: voiceMaxHz.value, motionMinHz: motionMinHz.value, motionMaxHz: motionMaxHz.value }));
+  localStorage.setItem(userSettingsKey, JSON.stringify({ darkMode: darkMode.value, developerMode: developerMode.value, visualizer: selectedVisualizer.value, serpentDensity: serpentDensity.value, serpentDetail: serpentDetail.value, serpentGlow: serpentGlow.value, serpentResolution: serpentResolution.value, volume: volume.value, isMuted: isMuted.value, repeatMode: repeatMode.value, lastPlaylistId: rememberedPlaylistId.value, visualizerSensitivity: visualizerSensitivity.value, visualizerSmoothing: visualizerSmoothing.value, visualizerIntensity: visualizerIntensity.value, visualizerMotion: visualizerMotion.value, mascotBassSensitivity: mascotBassSensitivity.value, mascotBassDistance: mascotBassDistance.value, bassMinHz: bassMinHz.value, bassMaxHz: bassMaxHz.value, energyMinHz: energyMinHz.value, energyMaxHz: energyMaxHz.value, voiceMinHz: voiceMinHz.value, voiceMaxHz: voiceMaxHz.value, motionMinHz: motionMinHz.value, motionMaxHz: motionMaxHz.value }));
 }
 
 function applyLocalCatalog(catalog: LocalLibraryCatalog) {
@@ -614,6 +629,7 @@ async function openPlaylist(id: string) {
   const playlist = playlists.value.find((item) => item.id === id);
   logUi(`playlist open requested: id=${id}, found=${Boolean(playlist)}, source=${playlist?.source ?? 'unknown'}, tracks=${playlist?.tracks.length ?? 0}`);
   selectedPlaylistId.value = id;
+  rememberedPlaylistId.value = id;
   screen.value = 'playlist';
   query.value = '';
   if (playlist?.source === 'online' && playlist.id.startsWith('VLPL') && !fullyLoadedPlaylists.value.has(playlist.id)) {
@@ -1297,6 +1313,14 @@ function seek(event: Event) {
 function currentVolumeIntent(): VolumeIntent {
   return { volume: volume.value, muted: isMuted.value, sequence: ++nativeVolumeSequence };
 }
+async function sendSavedVolume() {
+  if (!isTauriRuntime()) return;
+  try {
+    await googleSyncService.setAudioVolume(currentVolumeIntent());
+  } catch {
+    // The player's own state is read next; a failure here must not block that.
+  }
+}
 async function syncNativeVolume() {
   const intent = nativeVolumePending.value;
   if (!intent || !usingNativeAudio.value) return;
@@ -1354,10 +1378,8 @@ async function refreshVisualizerLevels() {
   try {
      const levels = await googleSyncService.getAudioLevels();
      if (!usingNativeAudio.value || requestGeneration !== visualizerRequestGeneration) return;
-     const compensation = isMuted.value || volume.value <= 0
-       ? 0
-       : Math.min(6, Math.max(1, 0.8 / Math.max(volume.value, 0.08)));
-     visualizerLevels.value = levels.map((level) => Math.min(1, level * compensation));
+     // The levels come from the output, already at the volume the user set: a quieter track draws smaller bars.
+     visualizerLevels.value = levels.map((level) => Math.min(1, level));
   } catch {
     // Visualizer data is best-effort and must not interrupt playback.
   } finally {
@@ -1672,7 +1694,9 @@ onMounted(async () => {
     });
   }
   void loadLocalLibrary();
-   void restoreNativePlayerReference();
+  // The saved volume reaches the backend before its state is read back: the backend starts at full
+  // volume, and reading that first would overwrite the saved setting with it.
+  void sendSavedVolume().then(restoreNativePlayerReference);
     void restoreGoogleSession().then(restoreNativePlayerReference);
   if (mediaSessionEnabled) {
     void onMediaCommand(handleMediaCommand).then((unlisten) => { unlistenMediaCommands = unlisten; });
@@ -1705,11 +1729,19 @@ watch([screen, selectedPlaylistId, () => activePlaylist.value?.tracks.length], (
   });
 });
 watch([currentTrack, isPlaying, filteredTracks], () => void nextTick(updateCurrentTrackHighlight));
-watch([darkMode, developerMode, selectedVisualizer, serpentDensity, serpentDetail, serpentGlow, serpentResolution, volume, isMuted, visualizerSensitivity, visualizerSmoothing, visualizerIntensity, visualizerMotion, mascotBassSensitivity, mascotBassDistance, bassMinHz, bassMaxHz, energyMinHz, energyMaxHz, voiceMinHz, voiceMaxHz, motionMinHz, motionMaxHz], saveUserSettings);
+watch([darkMode, developerMode, selectedVisualizer, serpentDensity, serpentDetail, serpentGlow, serpentResolution, volume, isMuted, repeatMode, rememberedPlaylistId, visualizerSensitivity, visualizerSmoothing, visualizerIntensity, visualizerMotion, mascotBassSensitivity, mascotBassDistance, bassMinHz, bassMaxHz, energyMinHz, energyMaxHz, voiceMinHz, voiceMaxHz, motionMinHz, motionMaxHz], saveUserSettings);
 watch(canRevealActivePlaylistTracks, (revealed) => document.body.classList.toggle('playlist-is-loading', !revealed), { immediate: true });
 watch(developerMode, (enabled) => document.body.classList.toggle('developer-mode', enabled), { immediate: true });
 watch([logsOpen, developerMode], updateLogsPolling);
 watch(screen, (value) => { if (value === 'libraries') void refreshOrphans(); });
+// Back on the playlist that was open last time, once the playlists are known (only from the start screen).
+let startupPlaylistChecked = false;
+watch(() => playlists.value.map((item) => item.id).join('|'), () => {
+  if (startupPlaylistChecked || !rememberedPlaylistId.value || screen.value !== 'libraries') return;
+  if (!playlists.value.some((item) => item.id === rememberedPlaylistId.value)) return;
+  startupPlaylistChecked = true;
+  void openPlaylist(rememberedPlaylistId.value);
+});
 // Once the account is connected, warm the playback path so the first track of the session does not pay for it.
 watch(googleConnected, (connected) => { if (connected) void googleSyncService.warmPlayback(); });
 
@@ -1769,13 +1801,14 @@ onBeforeUnmount(() => {
   <div :class="['app-shell', { 'light-theme': !darkMode }]">
     <aside :class="['sidebar', { open: navOpen }]" :role="narrow ? 'dialog' : undefined" :aria-modal="narrow && navOpen ? 'true' : undefined" :aria-label="narrow ? 'Menu principal' : undefined" :inert="narrow && !navOpen ? true : undefined" @click="closeDrawerOnNavigate" @keydown.esc="navOpen = false">
        <div class="brand"><img class="brand-logo" src="/vibedeck-logo.png" alt="VibeDeck" /></div>
+      <div class="sidebar-header-slot"></div>
       <nav class="main-nav" aria-label="Navegacao principal"><button :class="['nav-item', { active: screen === 'home' }]" @click="screen = 'home'"><span>⌂</span> Inicio</button><button :class="['nav-item', { active: screen === 'libraries' }]" @click="screen = 'libraries'"><span>▱</span> Fontes</button></nav>
       <div v-for="section in sidebarSections" v-show="section.items.length" :key="section.label" class="playlist-section"><div class="section-label">{{ section.label }}</div><button v-for="playlist in section.items" :key="playlist.id" :class="['playlist-item', { active: screen === 'playlist' && selectedPlaylistId === playlist.id, 'drop-target-item': dropTarget === playlist.id }]" @click="openPlaylist(playlist.id)" @dragenter.prevent="dropTarget = playlist.id" @dragover.prevent="dropTarget = playlist.id" @dragleave.prevent="dropTarget = null" @drop.prevent="handleDrop($event, playlist.id)"><span><Heart v-if="section.icon === 'heart'" :size="14" :stroke-width="2" fill="currentColor" style="color: #ff6b6b" aria-hidden="true" /><template v-else>{{ section.icon }}</template></span>{{ playlist.name }}<span v-if="section.gear" class="playlist-gear" aria-label="Configurar playlist" @click.stop="openPlaylistSettings(playlist)">⚙</span></button></div>
       <div class="sidebar-footer"><button class="nav-item drawer-only" type="button" @click="settingsOpen = true; navOpen = false"><span>⚙</span> Configurações</button><button v-if="developerMode" class="nav-item drawer-only" type="button" @click="navOpen = false; openLogs()"><span>≣</span> Logs</button></div>
     </aside>
     <div v-if="navOpen" class="nav-backdrop" aria-hidden="true" @click="navOpen = false"></div>
 
-      <main class="content" :inert="narrow && navOpen ? true : undefined"><header class="topbar"><button class="nav-toggle" type="button" aria-label="Abrir menu" :aria-expanded="navOpen" @click="navOpen = !navOpen">☰</button><label class="search-box"><span>⌕</span><input v-model="query" :placeholder="screen === 'playlist' ? 'Buscar nesta playlist' : 'Buscar em suas bibliotecas'" @keydown.enter="searchLibrary" /></label><button v-if="developerMode" class="settings header-settings header-logs" @click="openLogs" aria-label="Logs">≣<span class="btn-label"> Logs</span></button><button class="settings header-settings" @click="settingsOpen = true" aria-label="Configurações">⚙<span class="btn-label"> Configurações</span></button><ConnectivityBadge /><SyncIndicator :snapshot="sync" @connect="void syncGoogle()" @refresh="void refreshProviderListing($event)" @retry="void retryPlaylistLoad($event)" @prefetch="setPrefetchPreference" /><AccountMenu :connected="googleConnected" @connect="void syncGoogle()" @disconnect="void disconnectGoogle()" /></header>
+      <main class="content" :inert="narrow && navOpen ? true : undefined"><Teleport to=".sidebar-header-slot" :disabled="!tvLayout"><header class="topbar"><button class="nav-toggle" type="button" aria-label="Abrir menu" :aria-expanded="navOpen" @click="navOpen = !navOpen">☰</button><label class="search-box"><span>⌕</span><input v-model="query" :placeholder="screen === 'playlist' ? 'Buscar nesta playlist' : 'Buscar em suas bibliotecas'" @keydown.enter="searchLibrary" /></label><button v-if="developerMode" class="settings header-settings header-logs" @click="openLogs" aria-label="Logs">≣<span class="btn-label"> Logs</span></button><button class="settings header-settings" @click="settingsOpen = true" aria-label="Configurações">⚙<span class="btn-label"> Configurações</span></button><ConnectivityBadge /><SyncIndicator :snapshot="sync" @connect="void syncGoogle()" @refresh="void refreshProviderListing($event)" @retry="void retryPlaylistLoad($event)" @prefetch="setPrefetchPreference" /><AccountMenu :connected="googleConnected" @connect="void syncGoogle()" @disconnect="void disconnectGoogle()" /></header></Teleport>
       <template v-if="screen === 'libraries'">
         <section class="hero"><div><p class="eyebrow">SEU ACERVO</p><h1>Fontes</h1><p class="hero-copy">Gerencie bibliotecas locais, favoritos e a conta do YouTube Music.</p></div><div class="hero-orbit"><span></span><span></span><span></span></div></section>
         
@@ -1795,15 +1828,15 @@ onBeforeUnmount(() => {
        <LibraryManager ref="libraryManager" :hub="screen === 'libraries'" :libraries="librarySummaries" :favorites="favoriteSummaries" :youtube="youtubeSummary" :youtube-playlists="youtubePlaylistSummaries" :orphans="orphanReport" :busy="libraryBusy" :playing-playlist-id="playingPlaylistId" :busy-playlist-id="directPlayPlaylistId" @open="openPlaylist" @play="playPlaylistDirect($event)" @shuffle="playPlaylistDirect($event, true)" @retry="retryPlaylistLoad($event)" @create="createLibrary" @rename="renameLibrary" @delete="deleteLibrary" @import-files="hubImportFiles" @import-folder="hubImportFolder" @purge="purgeOrphans" @connect="void syncGoogle()" @disconnect="void disconnectGoogle()" />
        <button v-if="currentTrack" class="repeat-control" :class="repeatMode" :title="repeatMode === 'off' ? 'Sem repetição' : repeatMode === 'playlist' ? 'Repetir playlist' : 'Repetir faixa'" @click="cycleRepeatMode"><Repeat :size="16" :stroke-width="1.8" /><span v-if="repeatMode === 'track'" class="repeat-badge">1</span></button></main>
 
-     <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><div class="now-playing"><span class="mini-cover" :style="{ background: currentTrack?.accent || '#2a2f3a' }">{{ currentTrack?.title.slice(0, 1) || '♪' }}</span><div><strong>{{ currentTrack?.title || 'Nenhuma música selecionada' }}</strong><small>{{ currentTrack?.artist || 'Abra uma playlist para começar' }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><button :disabled="!currentTrack" aria-label="Faixa anterior" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button class="play-button" :disabled="!currentTrack" :aria-label="isPlaying ? 'Pausar' : 'Reproduzir'" @click="togglePlayback"><Pause v-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :disabled="!currentTrack" aria-label="Próxima faixa" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button></div><div class="progress"><input aria-label="Posição da música" :aria-valuetext="`${formatTime(currentTime)} de ${formatTime(duration)}`" type="range" min="0" max="100" :value="progressPercent" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? 'Seek nativo ainda não está disponível' : undefined" @input="seek" /></div><div class="time-label"><span>{{ formatTime(currentTime) }}</span><span>{{ formatTime(duration) }}</span></div></div><div class="player-tools"><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : 'Local' }}</span><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? 'Ativar som' : 'Silenciar'" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" aria-label="Volume" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></div></footer>
-     <img v-if="currentTrack?.coverUrl" class="player-thumbnail-overlay" :src="currentTrack.coverUrl" alt="" aria-hidden="true" /><div class="toast-stack" aria-live="polite"><div v-for="toast in toasts" :key="toast.id" :class="['toast', toast.tone]">{{ toast.message }}</div></div>
+     <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><div class="now-playing"><span class="mini-cover" :style="{ background: currentTrack?.coverUrl ? '#b9f36b' : currentTrack?.accent || '#2a2f3a' }"><img v-if="currentTrack?.coverUrl" :src="currentTrack.coverUrl" alt="" /><template v-else>{{ currentTrack?.title.slice(0, 1) || '♪' }}</template></span><div><strong>{{ currentTrack?.title || 'Nenhuma música selecionada' }}</strong><small>{{ currentTrack?.artist || 'Abra uma playlist para começar' }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><button :disabled="!currentTrack" aria-label="Faixa anterior" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button class="play-button" :disabled="!currentTrack" :aria-label="isPlaying ? 'Pausar' : 'Reproduzir'" @click="togglePlayback"><Pause v-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :disabled="!currentTrack" aria-label="Próxima faixa" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button></div><div class="progress"><input aria-label="Posição da música" :aria-valuetext="`${formatTime(currentTime)} de ${formatTime(duration)}`" type="range" min="0" max="100" :value="progressPercent" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? 'Seek nativo ainda não está disponível' : undefined" @input="seek" /></div><div class="time-label"><span>{{ formatTime(currentTime) }}</span><span>{{ formatTime(duration) }}</span></div></div><div class="player-tools"><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : 'Local' }}</span><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? 'Ativar som' : 'Silenciar'" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" aria-label="Volume" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></div></footer>
+     <div class="toast-stack" aria-live="polite"><div v-for="toast in toasts" :key="toast.id" :class="['toast', toast.tone]">{{ toast.message }}</div></div>
        <input ref="fileInput" class="hidden-input" type="file" accept="audio/*" multiple @change="importFromInput" />
        <input ref="folderInput" class="hidden-input" type="file" accept="audio/*" webkitdirectory multiple @change="importFromInput" />
 <audio ref="audio" @loadedmetadata="handleMetadata" @ended="handleEnded" @timeupdate="handleTimeUpdate" @error="handleAudioError" />
-       <Transition name="visualizer-drawer"><div v-if="visualizerOpen" class="visualizer-drawer"><section class="visualizer-drawer-content"><div class="visualizer-drawer-heading"><div><p class="eyebrow">VISUALIZADOR</p><h2>{{ currentTrack?.title || 'VibeDeck' }}</h2><small>{{ currentTrack?.artist || 'Selecione uma faixa para começar' }}</small></div><button class="visualizer-close" type="button" aria-label="Fechar visualizador" @click="visualizerOpen = false">×</button></div><VisualizerControls v-model:sensitivity="visualizerSensitivity" v-model:smoothing="visualizerSmoothing" v-model:intensity="visualizerIntensity" v-model:motion="visualizerMotion" v-model:bass-sensitivity="mascotBassSensitivity" v-model:bass-distance="mascotBassDistance" v-model:bass-min-hz="bassMinHz" v-model:bass-max-hz="bassMaxHz" v-model:energy-min-hz="energyMinHz" v-model:energy-max-hz="energyMaxHz" v-model:voice-min-hz="voiceMinHz" v-model:voice-max-hz="voiceMaxHz" v-model:motion-min-hz="motionMinHz" v-model:motion-max-hz="motionMaxHz" :kind="selectedVisualizer" :visible="developerMode" /><Serpents3D v-if="selectedVisualizer === 'serpents'" :levels="visualizerLevels" :active="isPlaying" :density="serpentDensity" :detail="serpentDetail" :glow="serpentGlow" :resolution="serpentResolution" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" /><VisualizerCanvas v-else :kind="selectedVisualizer" :levels="visualizerLevels" :active="isPlaying" :serpent-density="serpentDensity" :serpent-detail="serpentDetail" :serpent-glow="serpentGlow" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" :bass-sensitivity="mascotBassSensitivity" :bass-distance="mascotBassDistance" :bass-min-hz="bassMinHz" :bass-max-hz="bassMaxHz" :energy-min-hz="energyMinHz" :energy-max-hz="energyMaxHz" :voice-min-hz="voiceMinHz" :voice-max-hz="voiceMaxHz" :motion-min-hz="motionMinHz" :motion-max-hz="motionMaxHz" /><div class="visualizer-drawer-status">{{ isPlaying ? 'Reagindo ao áudio em reprodução' : 'Dê play para ativar o movimento' }}</div></section></div></Transition>
+       <Transition name="visualizer-drawer"><div v-if="visualizerOpen" class="visualizer-drawer"><section class="visualizer-drawer-content"><div class="visualizer-drawer-heading"><div><p class="eyebrow">VISUALIZADOR</p><h2>{{ currentTrack?.title || 'VibeDeck' }}</h2><small>{{ currentTrack?.artist || 'Selecione uma faixa para começar' }}</small></div><button class="visualizer-close" type="button" aria-label="Fechar visualizador" @click="visualizerOpen = false">×</button></div><VisualizerControls v-model:sensitivity="visualizerSensitivity" v-model:smoothing="visualizerSmoothing" v-model:intensity="visualizerIntensity" v-model:motion="visualizerMotion" v-model:bass-sensitivity="mascotBassSensitivity" v-model:bass-distance="mascotBassDistance" v-model:bass-min-hz="bassMinHz" v-model:bass-max-hz="bassMaxHz" v-model:energy-min-hz="energyMinHz" v-model:energy-max-hz="energyMaxHz" v-model:voice-min-hz="voiceMinHz" v-model:voice-max-hz="voiceMaxHz" v-model:motion-min-hz="motionMinHz" v-model:motion-max-hz="motionMaxHz" :kind="selectedVisualizer" :visible="developerMode" /><Serpents3D v-if="selectedVisualizer === 'serpents'" :levels="visualizerLevels" :active="isPlaying" :density="serpentDensity" :detail="serpentDetail" :glow="serpentGlow" :resolution="serpentResolution" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" /><VisualizerCanvas v-else :kind="selectedVisualizer" :levels="visualizerLevels" :active="isPlaying" :serpent-density="serpentDensity" :serpent-detail="serpentDetail" :serpent-glow="serpentGlow" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" :bass-sensitivity="mascotBassSensitivity" :bass-distance="mascotBassDistance" :bass-min-hz="bassMinHz" :bass-max-hz="bassMaxHz" :energy-min-hz="energyMinHz" :energy-max-hz="energyMaxHz" :voice-min-hz="voiceMinHz" :voice-max-hz="voiceMaxHz" :motion-min-hz="motionMinHz" :motion-max-hz="motionMaxHz" /><div v-if="!isPlaying" class="visualizer-drawer-status">Dê play para ativar o movimento</div></section></div></Transition>
      <div v-if="settingsOpen" class="settings-overlay" @click.self="settingsOpen = false"><section class="settings-panel settings-shell" role="dialog" aria-modal="true" aria-label="Preferências" @keydown.esc="settingsOpen = false"><button class="close-settings" type="button" aria-label="Fechar preferências" @click="settingsOpen = false">×</button><aside class="settings-nav"><p class="eyebrow">PREFERÊNCIAS</p><h2>Configurações</h2><button :class="{ selected: settingsSection === 'general' }" @click="settingsSection = 'general'">Geral<small>Tema e comportamento</small></button><button :class="{ selected: settingsSection === 'visualizer' }" @click="settingsSection = 'visualizer'">Visualizador<small>Estilo e qualidade</small></button><button :class="{ selected: settingsSection === 'developer' }" @click="settingsSection = 'developer'">Desenvolvedor<small>Ferramentas internas</small></button></aside><div class="settings-content"><template v-if="settingsSection === 'general'"><p class="eyebrow">GERAL</p><h2>Aparência e comportamento</h2><label class="setting-row"><span><strong>Tema</strong><small>Escolha a aparência do VibeDeck.</small></span><span class="theme-switch"><button :class="{ selected: darkMode }" @click="darkMode = true">Escuro</button><button :class="{ selected: !darkMode }" @click="darkMode = false">Claro</button></span></label><label v-if="isAndroidDevice()" class="setting-row"><span><strong>Baixar só no Wi-Fi</strong><small>Os downloads esperam quando você estiver em dados móveis ou em uma rede com limite de uso.</small></span><span class="switch-control"><input type="checkbox" :checked="wifiOnly" @change="setWifiOnly(($event.target as HTMLInputElement).checked)" /><i></i></span></label></template><template v-else-if="settingsSection === 'developer'"><p class="eyebrow">DESENVOLVEDOR</p><h2>Ferramentas internas</h2><label class="setting-row"><span><strong>Modo desenvolvedor</strong><small>Exibe ferramentas internas, como o painel de logs em tempo real.</small></span><span class="switch-control"><input type="checkbox" :checked="developerMode" @change="setDeveloperMode(($event.target as HTMLInputElement).checked)" /><i></i></span></label><PlayerSandboxFrame v-if="developerMode" :connected="googleConnected && nativePlayerConnection === 'connected'" :busy="sandboxPlaybackBusy" :status="sandboxPlaybackStatus" @play="playSandboxVideo" /></template><template v-else><p class="eyebrow">VISUALIZADOR</p><h2>Escolha como o som aparece</h2><div class="visualizer-options"><button :class="{ selected: selectedVisualizer === 'mascot' }" @click="setVisualizer('mascot')"><span class="visualizer-preview mascot-preview"><VisualizerCanvas kind="mascot" compact /></span><span class="visualizer-card-title"><b>Mascote</b><em>2D</em></span><small>Órbitas e partículas</small></button><button :class="{ selected: selectedVisualizer === 'bars' }" @click="setVisualizer('bars')"><span class="visualizer-preview"><VisualizerCanvas kind="bars" compact /></span><span class="visualizer-card-title"><b>Barras</b><em>2D</em></span><small>Espectro minimalista</small></button><button :class="{ selected: selectedVisualizer === 'serpents' }" @click="setVisualizer('serpents')"><span class="visualizer-preview serpents-preview"><Serpents3D :density="serpentDensity" :detail="serpentDetail" :glow="serpentGlow" :resolution="serpentResolution" compact /></span><span class="visualizer-card-title"><b>Serpentes</b><em>3D</em></span><small>Escamas, volume e bloom</small></button></div><div v-if="selectedVisualizer === 'serpents'" class="serpent-controls"><label><span>Densidade <b>{{ serpentDensity.toFixed(1) }}</b></span><input v-model.number="serpentDensity" type="range" min="0.6" max="1.6" step="0.1" /></label><label><span>Detalhe das escamas <b>{{ serpentDetail.toFixed(1) }}</b></span><input v-model.number="serpentDetail" type="range" min="0.6" max="1.8" step="0.1" /></label><label><span>Glow vermelho <b>{{ serpentGlow.toFixed(1) }}</b></span><input v-model.number="serpentGlow" type="range" min="0" max="1.8" step="0.1" /></label><label><span>Resolução 3D <b>{{ serpentResolution.toFixed(1) }}x</b></span><input v-model.number="serpentResolution" type="range" min="0.5" max="2" step="0.1" /></label></div></template></div></section></div><div v-if="playlistSettingsOpen" class="settings-overlay" @click.self="playlistSettingsOpen = false"><section class="settings-panel"><button class="close-settings" @click="playlistSettingsOpen = false">×</button><p class="eyebrow">PLAYLIST</p><h2>Configurar playlist</h2><p class="settings-description">Defina quais tipos de música podem entrar nesta playlist.</p><div class="playlist-mode-options"><label v-for="mode in (['local', 'online', 'mixed'] as PlaylistMode[])" :key="mode" :class="['mode-option', { selected: playlistSettingsMode === mode }]" @click="playlistSettingsMode = mode"><input v-model="playlistSettingsMode" type="radio" :value="mode" /><span><strong>{{ mode === 'local' ? 'Somente local' : mode === 'online' ? 'Somente online' : 'Online e local' }}</strong><small>{{ mode === 'local' ? 'Aceita arquivos deste dispositivo.' : mode === 'online' ? 'Aceita apenas faixas sincronizadas.' : 'Mistura as duas bibliotecas.' }}</small></span></label></div><button class="save-settings" @click="savePlaylistSettings">Salvar configuração</button></section></div>
      <PlaylistShuffleButton v-if="screen === 'playlist' && activePlaylist?.tracks.length" />
-      <QueuePanel v-model:open="queuePanelOpen" :tracks="queuePanelTracks" :current-track-id="currentTrack?.id ?? null" :current-track-index="queueIndex" :is-playing="isPlaying" @select-track="playQueueTrack" />
+      <QueuePanel v-model:open="queuePanelOpen" :tracks="queuePanelTracks" :current-track-id="queueMarkTrackId" :current-track-index="queueMarkIndex" :is-playing="isPlaying" @select-track="playQueueTrack" />
      <PlaylistLoadingOverlay v-if="isActivePlaylistLoading" />
     <VisualizerTrackArtwork v-if="visualizerOpen" :track="currentTrack" /><TrackArtworkViewer :track="artworkViewerTrack" :origin="artworkViewerOrigin" @close="artworkViewerTrack = null" />
     <VisualizerPicker v-if="settingsOpen && settingsSection === 'visualizer'" v-model="selectedVisualizer" />

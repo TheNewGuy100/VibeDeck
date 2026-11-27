@@ -98,7 +98,6 @@
   /* The developer controls move to the bottom so they do not sit on top of the close button */
   .visualizer-drawer-content .visualizer-general-controls { top: auto; right: 16px; bottom: 44px; }
   .visualizer-close { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: #151923; font-size: 24px; line-height: 1; }
-  .player-thumbnail-overlay { display: none; }
 
   /* Symbols used as icons stay monochrome (Android would draw them as colour emoji) */
   .playlist-item > span:first-child, .favorite-button, .nav-item > span { font-variant-emoji: text; }

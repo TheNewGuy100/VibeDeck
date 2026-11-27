@@ -25,6 +25,7 @@ const emit = defineEmits<{
 
 const closeButton = ref<HTMLButtonElement | null>(null);
 const triggerButton = ref<HTMLButtonElement | null>(null);
+const listElement = ref<HTMLElement | null>(null);
 const countLabel = computed(() => `${props.tracks.length} ${props.tracks.length === 1 ? 'faixa' : 'faixas'}`);
 function isCurrent(track: QueueTrack, index: number) {
   return props.currentTrackId ? track.id === props.currentTrackId : index === props.currentTrackIndex;
@@ -42,9 +43,17 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
+// Opening the queue shows the track that is playing, and a track change while it is open follows it.
+function revealCurrent() {
+  nextTick(() => listElement.value?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView?.({ block: 'center' }));
+}
 watch(() => props.open, (isOpen) => {
-  if (isOpen) nextTick(() => closeButton.value?.focus());
+  if (isOpen) {
+    nextTick(() => closeButton.value?.focus());
+    revealCurrent();
+  }
 });
+watch(() => [props.currentTrackId, props.currentTrackIndex], () => { if (props.open) revealCurrent(); });
 </script>
 
 <template>
@@ -87,7 +96,7 @@ watch(() => props.open, (isOpen) => {
         <button ref="closeButton" class="queue-close" type="button" aria-label="Fechar fila" @click="closePanel">×</button>
       </header>
 
-      <div v-if="tracks.length" class="queue-list" role="list" aria-label="Faixas na fila">
+      <div v-if="tracks.length" ref="listElement" class="queue-list" role="list" aria-label="Faixas na fila">
         <button
           v-for="(track, index) in tracks"
           :key="track.id"

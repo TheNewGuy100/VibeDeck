@@ -980,6 +980,12 @@ async fn open_youtube_login(app: tauri::AppHandle) -> Result<(), String> {
                 return Err("youtube_login_build_failed".into());
             }
         };
+    // A sign-in starts with no account: the Google cookies left in the profile would sign the previous
+    // account in at once. A failure is logged and the sign-in still goes on.
+    #[cfg(windows)]
+    if let Err(code) = youtube_cookie_bridge::forget_account(&window).await {
+        write_native_log(&app, &format!("YouTube login could not clear the previous account: {code}"));
+    }
     write_native_log(&app, "Navigating YouTube login webview");
     window
         .navigate(url)
@@ -1038,6 +1044,17 @@ async fn logout_youtube_music(app: tauri::AppHandle) -> Result<(), String> {
             .map_err(|error| error.to_string())?;
         if let Some(window) = app.get_webview_window("youtube-auth") {
             window.close().map_err(|error| error.to_string())?;
+        }
+    }
+    // The account's cookies go too, even when the login window was already closed: they are in the
+    // profile the main window shares, and left there they would sign the next login in (see
+    // open_youtube_login).
+    let profile_window = app
+        .get_webview_window("youtube-auth")
+        .or_else(|| app.get_webview_window("main"));
+    if let Some(window) = profile_window {
+        if let Err(code) = youtube_cookie_bridge::forget_account(&window).await {
+            write_native_log(&app, &format!("YouTube logout could not clear the account cookies: {code}"));
         }
     }
     let data_dir = app

@@ -143,16 +143,17 @@ function drawMascot(context: CanvasRenderingContext2D, width: number, height: nu
   });
   const depthPulse = audioResponse.depth;
   const orbitResponses = getMascotArcResponses(audioResponse);
-  const mascotScale = 1 + depthPulse * 0.14 * props.bassSensitivity * props.bassDistance;
+  const mascotScale = 1 + depthPulse * 0.22 * props.bassSensitivity * props.bassDistance;
   context.lineWidth = Math.max(1.5, size * 0.004);
   context.fillStyle = '#b9f36b';
   const elapsed = Math.min(50, Math.max(0, time - lastOrbitTime));
   lastOrbitTime = time;
-  const orbitSpeed = 0.00028 + depthPulse * 0.0008;
+  // The energy of the track speeds the orbits up as well, not only the bass beats.
+  const orbitSpeed = 0.00028 + depthPulse * 0.0008 + audioResponse.energy * 0.0005;
   orbitPhase += elapsed * orbitSpeed * props.motion;
   const orbitRotation = orbitPhase;
   const orbitColors = [[255, 95, 85], [193, 166, 255], [185, 243, 107]];
-  const sharedDepthScale = 1 + depthPulse * 0.45;
+  const sharedDepthScale = 1 + depthPulse * 0.7;
   const orbitRadii = [
     [size * 0.27 * sharedDepthScale, size * 0.15 * sharedDepthScale],
     [size * 0.34 * sharedDepthScale, size * 0.2 * sharedDepthScale],
@@ -187,7 +188,7 @@ function drawMascot(context: CanvasRenderingContext2D, width: number, height: nu
     const angle = orbitPhase * (index === 0 ? 2.1 : 1.45 + index * 0.12) + index * 2.1;
     const orientation = orbitRotation + index * (Math.PI / 3);
     const depth = (Math.sin(angle) + 1) * 0.5;
-    const depthScale = 0.72 + depth * depthPulse * 0.5;
+    const depthScale = 0.72 + depth * depthPulse * 0.8;
     const localX = Math.cos(angle) * orbitRadii[index][0];
     const localY = Math.sin(angle) * orbitRadii[index][1];
     const x = centerX + localX * Math.cos(orientation) - localY * Math.sin(orientation);
@@ -207,8 +208,11 @@ function drawMascot(context: CanvasRenderingContext2D, width: number, height: nu
 
 function drawBars(context: CanvasRenderingContext2D, width: number, height: number, time: number) {
   const count = props.compact ? 28 : 48;
-  const gap = Math.max(2, width * 0.008);
-  const barWidth = Math.max(2, (width - gap * (count - 1)) / count);
+  // A margin on each side: the first and last bars do not touch the edges of the area.
+  const inset = Math.round(Math.max(16, width * 0.025));
+  const usable = width - inset * 2;
+  const gap = Math.max(2, usable * 0.008);
+  const barWidth = Math.max(2, (usable - gap * (count - 1)) / count);
   const baseline = height * 0.8;
   if (barsGradientHeight !== height) {
     barsGradientCache.clear();
@@ -225,7 +229,7 @@ function drawBars(context: CanvasRenderingContext2D, width: number, height: numb
     const normalizedLevel = Math.min(1, Math.max(0, level));
     const adjustedLevel = Math.max(0.12, normalizedLevel) * (props.active ? 1 : 0.45);
     const barHeight = Math.min(height * 0.76, height * (0.12 + adjustedLevel * 0.62 * props.intensity));
-    const x = index * (barWidth + gap);
+    const x = inset + index * (barWidth + gap);
     context.fillStyle = getBarsGradient(context, baseline, barHeight, normalizedLevel);
     context.beginPath();
     context.roundRect(x, baseline - barHeight, barWidth, barHeight, barWidth * 0.5);

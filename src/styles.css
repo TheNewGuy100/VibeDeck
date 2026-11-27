@@ -111,8 +111,11 @@ button { color: inherit; border: 0; cursor: pointer; }
 .visualizer-drawer-heading { display: flex; justify-content: space-between; align-items: start; }
 .visualizer-drawer-heading h2 { margin: 8px 0 4px; font: 600 28px 'Space Grotesk'; }
 .visualizer-drawer-heading small { color: #849193; font-size: 11px; }
+/* The picture lives in the middle row, inside the drawer's padding, and is clipped to it: it used to
+   cover the whole drawer, so the bars ran over the heading and to the window's edges. Its sides reach
+   20 px from the window edge, so the bars use the width of the drawer. */
 .visualizer-drawer-content > .visualizer-canvas-shell,
-.visualizer-drawer-content > .serpents-3d-shell { min-height: 0; position: absolute; inset: 0; z-index: 1; width: auto; height: auto; }
+.visualizer-drawer-content > .serpents-3d-shell { grid-row: 2; min-height: 0; position: relative; z-index: 1; width: auto; height: 100%; margin: 0 calc(20px - 7vw); overflow: hidden; }
 .visualizer-drawer-status { grid-row: 3; color: #849193; font-size: 11px; text-align: center; }
 .visualizer-drawer-enter-active, .visualizer-drawer-leave-active { transition: transform .28s cubic-bezier(.22, .8, .25, 1), opacity .2s ease; }
 .visualizer-drawer-enter-from, .visualizer-drawer-leave-to { opacity: 0; transform: translateY(100%); }
@@ -144,7 +147,6 @@ button { color: inherit; border: 0; cursor: pointer; }
 .content::-webkit-scrollbar-thumb, .track-list::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: #343c4a; background-clip: padding-box; }
 .content::-webkit-scrollbar-thumb:hover, .track-list::-webkit-scrollbar-thumb:hover { background: #596477; background-clip: padding-box; }
 .toast-stack { position: fixed; top: 84px; left: 50%; z-index: 10; width: min(460px, calc(100vw - 40px)); display: grid; gap: 10px; transform: translateX(-50%); pointer-events: none; }.toast { padding: 12px 16px; border: 1px solid #323947; border-radius: 12px; color: #eef2f7; background: #151923ee; box-shadow: 0 16px 50px #0007; backdrop-filter: blur(14px); font-size: 12px; text-align: center; }.toast.success { border-color: #4a6f36; color: #eaffd0; background: #182515ee; }.toast.error { border-color: #6f3936; color: #ffe0dc; background: #241819ee; }
-.player-thumbnail-overlay { width: 42px; height: 42px; position: fixed; bottom: 25px; left: 28px; z-index: 5; border-radius: 6px; object-fit: cover; pointer-events: none; }
 .track-list { position: relative; }
 .sidebar { background: #080d12; }
 .brand { background: linear-gradient(180deg, #080d12 76%, #080d1200); }
@@ -233,9 +235,14 @@ body.playlist-is-loading .track-list > .playlist-drop-hint { display: none; }
 .unavailable-badge { margin-left: 8px; padding: 2px 7px; border-radius: 999px; color: #f3c96b; background: #2b2412; font-size: 9px; font-style: normal; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; vertical-align: middle; opacity: 1; }
 .heading-actions { display: flex; align-items: center; gap: 6px; }
 .section-heading .heading-actions .playlist-shuffle-button { margin-left: 0; }
-/* The visualizer behind the track list follows the list's own column (the content is centred and
-   capped at 1080 px with 56 px of padding), not the whole area next to the sidebar. */
-.playlist-visualizer.visualizer-canvas-shell, .serpents-3d-shell.playlist-visualizer {
-  left: calc(244px + max(0px, (100vw - 244px - 1080px) / 2) + 56px);
-  right: calc(max(0px, (100vw - 244px - 1080px) / 2) + 56px + 12px);
-}
+/* The visualizer fills the whole area beside the sidebar, between the top bar and the player (the base rule). */
+
+/* TV layout only (html.tv-layout): the header (search, settings, sync, account) sits at the top of the
+   sidebar, so the page gets the whole height. Desktop and phone keep the header above the page. */
+.sidebar-header-slot { display: none; }
+.tv-layout .sidebar-header-slot { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+.tv-layout .sidebar .topbar { position: static; width: 100%; height: auto; padding: 0; flex-direction: column; align-items: stretch; gap: 10px; background: transparent; border: 0; }
+.tv-layout .sidebar .topbar .search-box { width: 100%; }
+.tv-layout .sidebar .topbar .header-settings { margin-left: 0; width: 100%; justify-content: center; }
+.tv-layout .content { padding-top: 28px; }
+.tv-layout .playlist-visualizer, .tv-layout .visualizer-drawer { top: 0; }

@@ -68,11 +68,13 @@ describe('TrackArtworkViewer', () => {
     expect(document.querySelector('.artwork-viewer-fallback')?.textContent).toBe('G');
     expect(document.querySelector('.artwork-viewer-image')).toBeNull();
     const card = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 200, height: 200 } as DOMRect);
+    const backdrop = document.querySelector<HTMLElement>('.artwork-viewer-backdrop')!;
+    // The tilt follows the whole window: a pointer over the card, measured against the backdrop.
+    vi.spyOn(backdrop, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 200, height: 200 } as DOMRect);
     card.dispatchEvent(new MouseEvent('pointermove', { clientX: 200, clientY: 100, bubbles: true }));
     await wrapper.vm.$nextTick();
     expect(card.getAttribute('data-direction')).toBe('right');
-    card.dispatchEvent(new MouseEvent('pointerleave'));
+    backdrop.dispatchEvent(new MouseEvent('pointerleave'));
     await wrapper.vm.$nextTick();
     expect(card.getAttribute('data-direction')).toBe('center');
     wrapper.unmount();

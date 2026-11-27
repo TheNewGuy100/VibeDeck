@@ -219,9 +219,118 @@ pub(super) async fn restore(
     .map_err(|_| "youtube_cookie_restore_timeout")?
 }
 
+/// The Google and YouTube sign-in: the account lives in these cookies.
+fn is_account_domain(raw_domain: &str) -> bool {
+    let domain = raw_domain.strip_prefix('.').unwrap_or(raw_domain).to_ascii_lowercase();
+    ["google.com", "youtube.com"].iter().any(|base| {
+        domain == *base || domain.strip_suffix(base).is_some_and(|prefix| prefix.ends_with('.'))
+    })
+}
+
+/// Removes the Google and YouTube cookies from the profile `window` uses. The profile is shared by
+/// every window of the app, so nothing else is touched: the app's own storage stays. Without this,
+/// the cookies of the last account signed in the profile signed the next sign-in in at once, and the
+/// login window closed by itself before the user did anything (a logout whose window was already
+/// closed left them there too).
+pub(super) async fn forget_account(window: &tauri::WebviewWindow) -> Result<usize, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    window
+        .with_webview(move |webview| {
+            let callback_tx = tx.clone();
+            let result = (|| unsafe {
+                let core = webview
+                    .controller()
+                    .CoreWebView2()?
+                    .cast::<ICoreWebView2_2>()?;
+                core.CookieManager()?.GetCookies(
+                    PCWSTR::null(),
+                    &GetCookiesCompletedHandler::create(Box::new(move |status, cookies| {
+                        let result = (|| {
+                            status?;
+                            let cookies = cookies.ok_or_else(|| {
+                                windows_core::Error::from_hresult(windows_core::HRESULT(
+                                    0x80004005u32 as i32,
+                                ))
+                            })?;
+                            let mut count = 0;
+                            cookies.Count(&mut count)?;
+                            let mut found = Vec::new();
+                            for index in 0..count {
+                                let cookie = cookies.GetValueAtIndex(index)?;
+                                let domain = read_string(|out| cookie.Domain(out))?;
+                                if is_account_domain(&domain) {
+                                    let name = read_string(|out| cookie.Name(out))?;
+                                    let path = read_string(|out| cookie.Path(out))?;
+                                    found.push((name, domain, path));
+                                }
+                            }
+                            Ok::<_, windows_core::Error>(found)
+                        })()
+                        .map_err(|_| "youtube_cookie_forget_failed".to_string());
+                        let _ = callback_tx.send(result);
+                        Ok(())
+                    })),
+                )
+            })();
+            if result.is_err() {
+                let _ = tx.send(Err("youtube_cookie_forget_failed".into()));
+            }
+        })
+        .map_err(|_| "youtube_cookie_dispatch_failed")?;
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+    })
+    .await
+    .map_err(|_| "youtube_cookie_forget_failed")?
+    .map_err(|_| "youtube_cookie_forget_timeout")??;
+    let removed = found.len();
+    if removed == 0 {
+        return Ok(0);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    window
+        .with_webview(move |webview| {
+            let result = (|| unsafe {
+                let core = webview
+                    .controller()
+                    .CoreWebView2()?
+                    .cast::<ICoreWebView2_2>()?;
+                let manager = core.CookieManager()?;
+                for (name, domain, path) in found {
+                    manager.DeleteCookiesWithDomainAndPath(
+                        &HSTRING::from(name),
+                        &HSTRING::from(domain),
+                        &HSTRING::from(path),
+                    )?;
+                }
+                Ok::<_, windows_core::Error>(())
+            })()
+            .map_err(|_| "youtube_cookie_forget_failed".to_string());
+            let _ = tx.send(result);
+        })
+        .map_err(|_| "youtube_cookie_dispatch_failed")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+    })
+    .await
+    .map_err(|_| "youtube_cookie_forget_failed")?
+    .map_err(|_| "youtube_cookie_forget_timeout")??;
+    Ok(removed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_domains_are_google_and_youtube_and_their_subdomains_only() {
+        for domain in [".google.com", "accounts.google.com", "youtube.com", ".music.youtube.com"] {
+            assert!(is_account_domain(domain), "{domain} is the account");
+        }
+        for domain in ["notgoogle.com", "google.com.evil.test", "example.com", "youtube.com.evil.test"] {
+            assert!(!is_account_domain(domain), "{domain} is not the account");
+        }
+    }
 
     #[test]
     fn raw_webview_domain_preserves_host_only_semantics() {

@@ -1126,3 +1126,10 @@ Procedimento: abrir uma playlist com 4+ faixas tocaveis, ligar o modo desenvolve
 - O arquivo tem teto: ao passar de 1 MiB, mantém só as últimas 512 KiB, a partir do início de uma linha. Antes ele crescia sem limite. O corte acontece na próxima escrita, então um `vibedeck.log` já grande encolhe sozinho quando o app grava de novo.
 - A exportação do painel de logs (`vibedeck-logs-<tempo>.log`) continua sendo uma ação do usuário que gera uma cópia; não é gravada automaticamente.
 - Testes: `app_log_file` (uma linha por escrita; corte com linha inteira e sem a linha parcial). Ainda não medido no aparelho nem no desktop com uso longo.
+
+## Login do YouTube no desktop: conta anterior reaproveitada (2026-11-27)
+
+- **Sintoma:** ao entrar, a janela de login fechava sozinha em cerca de 2 s, sem interação. O log mostrava `checks=1`, com a captura feita logo na primeira tentativa.
+- **Causa:** o perfil do WebView2 é compartilhado pelo app inteiro e guarda os cookies do Google e do YouTube. `capture` lê todos os cookies do perfil; se o `SAPISID` da última conta ainda estava lá, a sessão era salva na hora. O logout só limpava o perfil se a janela `youtube-auth` estivesse aberta, então sem ela os cookies ficavam.
+- **Correção:** `youtube_cookie_bridge::forget_account` remove só os cookies de `google.com` e `youtube.com` (com subdomínios). Ela roda ao iniciar um login (antes de abrir a página) e no logout, mesmo com a janela fechada.
+- **Testes:** `account_domains_are_google_and_youtube_and_their_subdomains_only`. A remoção no WebView2 ainda não foi testada na tela: é preciso entrar, sair e entrar de novo, numa build do Windows.
