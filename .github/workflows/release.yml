@@ -96,7 +96,8 @@ jobs:
           NDK: ${{ steps.ndk.outputs.ndk-path }}
         run: |
           LLVM="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
-          RESOURCE="$(ls -d "$LLVM"/lib/clang/*/include | sort -V | tail -n1)"
+          # No -isystem for clang's own headers here: the runner's libclang brings its set, and a second one in
+          # front shadows the NDK's stdint.h (both use the same include guard), losing uint32_t and friends.
           {
             echo "NDK_HOME=$NDK"
             echo "ANDROID_NDK_HOME=$NDK"
@@ -105,7 +106,7 @@ jobs:
               echo "CC_$KEY=$LLVM/bin/${TRIPLE}24-clang"
               echo "CXX_$KEY=$LLVM/bin/${TRIPLE}24-clang++"
               echo "AR_$KEY=$LLVM/bin/llvm-ar"
-              echo "BINDGEN_EXTRA_CLANG_ARGS_$KEY=--sysroot=$LLVM/sysroot --target=${TRIPLE}24 -isystem $RESOURCE"
+              echo "BINDGEN_EXTRA_CLANG_ARGS_$KEY=--sysroot=$LLVM/sysroot --target=${TRIPLE}24"
             done
           } >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
