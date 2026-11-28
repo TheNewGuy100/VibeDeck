@@ -84,8 +84,30 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
       - uses: nttld/setup-ndk@v1
+        id: ndk
         with:
           ndk-version: r27c
+      # rquickjs has no prebuilt bindings for these targets: bindgen has to read the NDK's headers, not the
+      # runner's (the same variables scripts/android-env.ps1 sets locally). NDK_HOME keeps the build on this
+      # NDK instead of the newest one preinstalled on the runner.
+      - name: Point the build at the NDK
+        shell: bash
+        env:
+          NDK: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          LLVM="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          RESOURCE="$(ls -d "$LLVM"/lib/clang/*/include | sort -V | tail -n1)"
+          {
+            echo "NDK_HOME=$NDK"
+            echo "ANDROID_NDK_HOME=$NDK"
+            for TARGET in aarch64-linux-android:aarch64-linux-android armv7-linux-androideabi:armv7a-linux-androideabi; do
+              KEY="${TARGET%%:*}"; KEY="${KEY//-/_}"; TRIPLE="${TARGET##*:}"
+              echo "CC_$KEY=$LLVM/bin/${TRIPLE}24-clang"
+              echo "CXX_$KEY=$LLVM/bin/${TRIPLE}24-clang++"
+              echo "AR_$KEY=$LLVM/bin/llvm-ar"
+              echo "BINDGEN_EXTRA_CLANG_ARGS_$KEY=--sysroot=$LLVM/sysroot --target=${TRIPLE}24 -isystem $RESOURCE"
+            done
+          } >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
