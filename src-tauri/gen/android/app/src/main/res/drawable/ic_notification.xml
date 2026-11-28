@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: white on transparent, simplified from the app's mark so it reads at 24 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:rotation="-28">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:pathData="M2,12a10,5.8 0 1,0 20,0a10,5.8 0 1,0 -20,0z" />
+    </group>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="58">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:pathData="M2,12a10,5.8 0 1,0 20,0a10,5.8 0 1,0 -20,0z" />
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M9.93,3.83a1.8,1.8 0 1,0 3.6,0a1.8,1.8 0 1,0 -3.6,0z M19.43,9.34a1.8,1.8 0 1,0 3.6,0a1.8,1.8 0 1,0 -3.6,0z M6.61,18.94a1.8,1.8 0 1,0 3.6,0a1.8,1.8 0 1,0 -3.6,0z" />
+</vector>

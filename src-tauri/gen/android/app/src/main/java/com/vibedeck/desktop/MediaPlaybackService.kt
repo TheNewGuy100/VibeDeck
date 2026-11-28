@@ -179,7 +179,7 @@ class MediaPlaybackService : Service() {
       .setMediaSession(session.sessionToken)
       .setShowActionsInCompactView(0, 1, 2)
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(android.R.drawable.ic_media_play)
+      .setSmallIcon(R.drawable.ic_notification)
       .setContentTitle(state.title)
       .setContentText(state.artist)
       .setLargeIcon(artwork)
