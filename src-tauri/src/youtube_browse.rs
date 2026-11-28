@@ -105,13 +105,23 @@ impl BrowseSession {
         if let Some(params) = params {
             if params.is_empty()
                 || params.len() > 128
-                || !params.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'%' || b == b'=')
+                || !params.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'%' | b'=' | b'-' | b'_'))
             {
                 return Err("search_params_rejected".into());
             }
             body["params"] = Value::String(params.to_string());
         }
         self.post_to("search", body, None, "https://music.youtube.com/search").await
+    }
+
+    /// One `next` POST: the "up next" panel of a video, whose first line links the video's artists.
+    pub async fn next(&self, video_id: &str) -> Result<Value, String> {
+        if !valid_id(video_id) {
+            return Err("next_video_rejected".into());
+        }
+        let mut body = self.context_body();
+        body["videoId"] = Value::String(video_id.to_string());
+        self.post_to("next", body, None, "https://music.youtube.com/watch").await
     }
 
     /// One `browse` POST that also carries a `params` token (mood and genre categories).
@@ -131,7 +141,7 @@ impl BrowseSession {
     /// Creates a PRIVATE playlist and returns its id. Privacy is not a parameter on purpose.
     pub async fn create_playlist(&self, title: &str) -> Result<String, String> {
         let title = title.trim();
-        if title.is_empty() || title.len() > 150 {
+        if !valid_title(title) {
             return Err("playlist_title_rejected".into());
         }
         let mut body = self.context_body();
@@ -147,7 +157,7 @@ impl BrowseSession {
             .ok_or_else(|| "playlist_create_no_id".to_string())
     }
 
-    /// Adds one video; a duplicate already in the playlist is skipped by the service.
+    /// Adds one video, even when the playlist already has it (see `add_videos`).
     pub async fn add_video(&self, playlist_id: &str, video_id: &str) -> Result<Value, String> {
         if !valid_id(video_id) {
             return Err("playlist_video_rejected".into());
@@ -161,6 +171,19 @@ impl BrowseSession {
             }]),
         )
         .await
+    }
+
+    /// Adds several videos in one request. `DEDUPE_OPTION_SKIP` skips the duplicate *check*: a video already in
+    /// the playlist is added again, so the interface asks before sending one.
+    pub async fn add_videos(&self, playlist_id: &str, video_ids: &[String]) -> Result<Value, String> {
+        if video_ids.is_empty() || video_ids.len() > ADD_BATCH || video_ids.iter().any(|id| !valid_id(id)) {
+            return Err("playlist_video_rejected".into());
+        }
+        let actions = video_ids
+            .iter()
+            .map(|id| serde_json::json!({ "action": "ACTION_ADD_VIDEO", "addedVideoId": id, "dedupeOption": "DEDUPE_OPTION_SKIP" }))
+            .collect::<Vec<_>>();
+        self.edit_playlist(playlist_id, Value::Array(actions)).await
     }
 
     /// Removes one entry; `set_video_id` is the entry id from the playlist page, not the video id.
@@ -186,7 +209,12 @@ impl BrowseSession {
         let mut body = self.context_body();
         body["playlistId"] = Value::String(playlist_id.to_string());
         let payload = self.post_to("playlist/delete", body, None, "https://music.youtube.com/library/playlists").await?;
-        succeeded(&payload, "playlist_delete_not_succeeded")
+        if deletion_confirmed(&payload) {
+            Ok(())
+        } else {
+            // Field names only: enough to learn a new answer shape from the log.
+            Err(format!("{DELETE_UNCONFIRMED}: fields={}", field_names(&payload)))
+        }
     }
 
     async fn edit_playlist(&self, playlist_id: &str, actions: Value) -> Result<Value, String> {
@@ -208,7 +236,7 @@ impl BrowseSession {
     }
 
     async fn post_to(&self, path: &str, body: Value, token: Option<&str>, referer: &str) -> Result<Value, String> {
-        if !matches!(path, "browse" | "search" | "playlist/create" | "playlist/delete" | "browse/edit_playlist") {
+        if !matches!(path, "browse" | "search" | "next" | "playlist/create" | "playlist/delete" | "browse/edit_playlist") {
             return Err("browse_path_rejected".into());
         }
         let mut endpoint = url::Url::parse(&format!("https://music.youtube.com/youtubei/v1/{path}"))
@@ -248,11 +276,192 @@ impl BrowseSession {
     }
 }
 
+/// What the service accepts as a playlist name: up to 150 characters, without `<` or `>`.
+fn valid_title(title: &str) -> bool {
+    !title.is_empty() && title.chars().count() <= 150 && !title.contains(['<', '>'])
+}
+
+/// Creates a private playlist in the user's account and returns the id the interface uses (`VL<id>`).
+#[tauri::command]
+pub async fn create_youtube_playlist(app: tauri::AppHandle, title: String) -> Result<String, String> {
+    if !valid_title(title.trim()) {
+        return Err("Use um nome com até 150 caracteres, sem < ou >.".into());
+    }
+    let session = BrowseSession::open(&app).await.map_err(|code| {
+        crate::write_native_log(&app, &format!("Create playlist failed: session ({code})"));
+        "Não foi possível falar com o YouTube Music. Conecte a conta de novo.".to_string()
+    })?;
+    let id = session.create_playlist(&title).await.map_err(|code| {
+        crate::write_native_log(&app, &format!("Create playlist failed ({code})"));
+        "Não foi possível criar a playlist. Tente de novo.".to_string()
+    })?;
+    crate::write_native_log(&app, &format!("Created playlist {id}"));
+    Ok(format!("VL{id}"))
+}
+
+/// Deletes a playlist of the user's account (`VL<id>` or the bare list id). It cannot be undone: the interface
+/// asks first. The service itself refuses playlists the user does not own.
+#[tauri::command]
+pub async fn delete_youtube_playlist(app: tauri::AppHandle, playlist_id: String) -> Result<(), String> {
+    let list = playlist_id.strip_prefix("VL").unwrap_or(&playlist_id).to_string();
+    if !valid_id(&list) || list == "LM" {
+        return Err("Esta playlist não pode ser excluída.".into());
+    }
+    let session = BrowseSession::open(&app).await.map_err(|code| {
+        crate::write_native_log(&app, &format!("Delete playlist failed: session ({code})"));
+        "Não foi possível falar com o YouTube Music. Conecte a conta de novo.".to_string()
+    })?;
+    if let Err(code) = session.delete_playlist(&list).await {
+        let unconfirmed = code.starts_with(DELETE_UNCONFIRMED);
+        if !(unconfirmed && gone_from_library(&app, &list).await) {
+            crate::write_native_log(&app, &format!("Delete playlist failed ({code}): playlist={list}"));
+            return Err(if unconfirmed {
+                "O YouTube Music não confirmou a exclusão. Confira a lista antes de tentar de novo.".to_string()
+            } else {
+                "Não foi possível excluir a playlist. Tente de novo.".to_string()
+            });
+        }
+        crate::write_native_log(&app, &format!("Delete playlist confirmed by the library ({code})"));
+    }
+    crate::write_native_log(&app, &format!("Deleted playlist {list}"));
+    Ok(())
+}
+
+/// Videos sent in one "add to playlist" request.
+const ADD_BATCH: usize = 100;
+/// Videos one "add to playlist" call accepts in all (a whole playlist added to another).
+const ADD_LIMIT: usize = 1000;
+
+/// Adds YouTube videos to a playlist the user owns (`VL<id>` or the bare list id), in batches. Returns how
+/// many were sent. Ones already there are added again: the interface decides what to send.
+#[tauri::command]
+pub async fn add_to_youtube_playlist(app: tauri::AppHandle, playlist_id: String, video_ids: Vec<String>) -> Result<usize, String> {
+    let list = playlist_id.strip_prefix("VL").unwrap_or(&playlist_id).to_string();
+    if !valid_id(&list) || list == "LM" {
+        return Err("Esta playlist não aceita músicas.".into());
+    }
+    let mut ids: Vec<String> = Vec::new();
+    for id in video_ids {
+        if valid_id(&id) && !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    if ids.is_empty() {
+        return Err("Nenhuma música do YouTube para adicionar.".into());
+    }
+    if ids.len() > ADD_LIMIT {
+        return Err(format!("Dá para adicionar até {ADD_LIMIT} músicas de uma vez."));
+    }
+    let session = BrowseSession::open(&app).await.map_err(|code| {
+        crate::write_native_log(&app, &format!("Add to playlist failed: session ({code})"));
+        "Não foi possível falar com o YouTube Music. Conecte a conta de novo.".to_string()
+    })?;
+    for batch in ids.chunks(ADD_BATCH) {
+        if let Err(code) = session.add_videos(&list, batch).await {
+            crate::write_native_log(&app, &format!("Add to playlist failed ({code}): playlist={list}, batch={}", batch.len()));
+            return Err(if code == "playlist_edit_not_succeeded" {
+                "O YouTube Music não aceitou: só dá para adicionar em playlists que são suas.".to_string()
+            } else {
+                "Não foi possível adicionar à playlist. Tente de novo.".to_string()
+            });
+        }
+    }
+    crate::write_native_log(&app, &format!("Added {} videos to playlist {list}", ids.len()));
+    Ok(ids.len())
+}
+
+/// Playlist pages read while looking for the entry to remove (100 tracks each).
+const REMOVE_PAGES: usize = 40;
+
+/// The entry id (`playlistSetVideoId`) of a video on one playlist page, if it is there.
+pub fn entry_of(payload: &Value, video_id: &str) -> Option<String> {
+    playlist_entries(payload).into_iter().find(|(video, _)| video == video_id).map(|(_, set)| set)
+}
+
+/// Removes a video from a playlist the user owns. Removal needs the entry id: the row that was picked brings it;
+/// without it, the playlist pages are read in order until the video turns up (its first occurrence).
+#[tauri::command]
+pub async fn remove_from_youtube_playlist(app: tauri::AppHandle, playlist_id: String, video_id: String, entry_id: Option<String>) -> Result<(), String> {
+    let list = playlist_id.strip_prefix("VL").unwrap_or(&playlist_id).to_string();
+    if !valid_id(&list) || list == "LM" || !valid_id(&video_id) {
+        return Err("Esta música não pode ser removida daqui.".into());
+    }
+    let session = BrowseSession::open(&app).await.map_err(|code| {
+        crate::write_native_log(&app, &format!("Remove from playlist failed: session ({code})"));
+        "Não foi possível falar com o YouTube Music. Conecte a conta de novo.".to_string()
+    })?;
+    let referer = format!("https://music.youtube.com/playlist?list={list}");
+    let mut payload = session.browse(&format!("VL{list}"), &referer).await.map_err(|code| {
+        crate::write_native_log(&app, &format!("Remove from playlist failed: page ({code})"));
+        "Não foi possível abrir a playlist no YouTube Music.".to_string()
+    })?;
+    for _ in 0..REMOVE_PAGES {
+        if let Some(set) = entry_id.clone().filter(|id| valid_id(id)).or_else(|| entry_of(&payload, &video_id)) {
+            return match session.remove_video(&list, &video_id, &set).await {
+                Ok(_) => {
+                    crate::write_native_log(&app, &format!("Removed a video from playlist {list}"));
+                    Ok(())
+                }
+                Err(code) => {
+                    crate::write_native_log(&app, &format!("Remove from playlist failed ({code}): playlist={list}"));
+                    Err(if code == "playlist_edit_not_succeeded" {
+                        "O YouTube Music não aceitou: só dá para remover de playlists que são suas.".to_string()
+                    } else {
+                        "Não foi possível remover da playlist. Tente de novo.".to_string()
+                    })
+                }
+            };
+        }
+        let Some(token) = next_token(&payload) else { break };
+        payload = session.continuation(&token, &referer).await.map_err(|_| "Não foi possível ler a playlist inteira. Tente de novo.".to_string())?;
+    }
+    Err("Essa música não está mais na playlist.".into())
+}
+
 /// `params` token of the "songs" filter of the YouTube Music search (public reference value).
 pub const SONGS_FILTER: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+/// The same token for the "artists" filter.
+pub const ARTISTS_FILTER: &str = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
 
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 128 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+const DELETE_UNCONFIRMED: &str = "playlist_delete_not_succeeded";
+
+/// Deleting does not answer like editing: there may be no `status`, only the command that tells the
+/// page to drop the playlist.
+fn deletion_confirmed(payload: &Value) -> bool {
+    fn has_command(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map.iter().any(|(key, child)| key == "handlePlaylistDeletionCommand" || has_command(child)),
+            Value::Array(items) => items.iter().any(has_command),
+            _ => false,
+        }
+    }
+    payload.get("error").is_none() && (succeeded(payload, DELETE_UNCONFIRMED).is_ok() || has_command(payload))
+}
+
+fn field_names(payload: &Value) -> String {
+    payload.as_object().map(|map| map.keys().cloned().collect::<Vec<_>>().join(",")).unwrap_or_default()
+}
+
+/// Time the service gets before the library is read to see whether a deleted playlist is gone.
+const DELETE_CHECKS: usize = 3;
+const DELETE_CHECK_DELAY: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// The last word on an unconfirmed deletion: the library no longer lists the playlist. An empty or failed
+/// reading proves nothing.
+async fn gone_from_library(app: &tauri::AppHandle, list: &str) -> bool {
+    let id = format!("VL{list}");
+    for _ in 0..DELETE_CHECKS {
+        tokio::time::sleep(DELETE_CHECK_DELAY).await;
+        let listed = load_library_playlists(app).await;
+        if listed.is_ok_and(|playlists| !playlists.is_empty() && !playlists.iter().any(|p| p.get("id").and_then(Value::as_str) == Some(id.as_str()))) {
+            return true;
+        }
+    }
+    false
 }
 
 fn succeeded(payload: &Value, code: &str) -> Result<(), String> {
@@ -349,7 +558,7 @@ pub fn playlists_from_payload(payload: &Value) -> Vec<Value> {
                         if !out.iter().any(|p| p.get("id").and_then(|v| v.as_str()) == Some(id)) {
                             out.push(serde_json::json!({
                                 "id": id, "name": name, "source": "online", "mode": "online",
-                                "tracks": [], "allowLocal": false
+                                "tracks": [], "allowLocal": false, "owned": is_owned_card(item)
                             }));
                         }
                     }
@@ -363,6 +572,22 @@ pub fn playlists_from_payload(payload: &Value) -> Vec<Value> {
     let mut out = Vec::new();
     visit(payload, &mut out);
     out
+}
+
+/// Whether a library card is a playlist the user owns: only those offer editing or deleting in their
+/// menu (`playlistEditorEndpoint` / `deletePlaylistEndpoint`). Saved playlists of other people offer
+/// "save to library" instead, and "Liked music" offers neither. Only owned playlists accept new tracks.
+pub fn is_owned_card(card: &Value) -> bool {
+    fn has_edit(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map
+                .iter()
+                .any(|(key, child)| key == "playlistEditorEndpoint" || key == "deletePlaylistEndpoint" || has_edit(child)),
+            Value::Array(items) => items.iter().any(has_edit),
+            _ => false,
+        }
+    }
+    card.get("menu").is_some_and(has_edit)
 }
 
 /// The next continuation token of a library/grid payload, if any.
@@ -725,11 +950,30 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_deletion_is_confirmed_by_status_or_by_the_drop_command() {
+        assert!(deletion_confirmed(&json!({"status": "STATUS_SUCCEEDED"})));
+        assert!(deletion_confirmed(&json!({"command": {"handlePlaylistDeletionCommand": {"playlistId": "PL1"}}})));
+        assert!(!deletion_confirmed(&json!({"responseContext": {}})));
+        assert!(!deletion_confirmed(&json!({"error": {"code": 403}, "command": {"handlePlaylistDeletionCommand": {}}})));
+    }
+
+    #[test]
     fn playlist_entries_pair_the_video_with_its_set_video_id() {
         let page = json!({"a": [{"playlistItemData": {"videoId": "vid00000001", "playlistSetVideoId": "SET1"}},
             {"playlistItemData": {"videoId": "vid00000002"}}]});
         assert_eq!(playlist_entries(&page), vec![("vid00000001".to_string(), "SET1".to_string())]);
         assert_eq!(video_ids(&page), vec!["vid00000001".to_string(), "vid00000002".to_string()]);
+    }
+
+    #[test]
+    fn the_entry_to_remove_is_the_first_one_of_that_video() {
+        let page = json!({"a": [
+            {"playlistItemData": {"videoId": "vid00000001", "playlistSetVideoId": "SET1"}},
+            {"playlistItemData": {"videoId": "vid00000002", "playlistSetVideoId": "SET2"}},
+            {"playlistItemData": {"videoId": "vid00000002", "playlistSetVideoId": "SET3"}}
+        ]});
+        assert_eq!(entry_of(&page, "vid00000002").as_deref(), Some("SET2"));
+        assert_eq!(entry_of(&page, "vid00000009"), None);
     }
 
     #[test]
@@ -781,8 +1025,25 @@ mod tests {
         assert_eq!(playlists.len(), 1);
         assert_eq!(
             playlists[0],
-            json!({"id": "VLPLabc123", "name": "Favoritas", "source": "online", "mode": "online", "tracks": [], "allowLocal": false})
+            json!({"id": "VLPLabc123", "name": "Favoritas", "source": "online", "mode": "online", "tracks": [], "allowLocal": false, "owned": false})
         );
+    }
+
+    #[test]
+    fn only_playlists_with_edit_or_delete_in_their_menu_are_owned() {
+        let card = |menu: Value| json!({"musicTwoRowItemRenderer": {
+            "title": {"runs": [{"text": "P"}]},
+            "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPL1"}},
+            "menu": menu
+        }});
+        let owned = card(json!({"menuRenderer": {"items": [{"menuNavigationItemRenderer": {"navigationEndpoint": {"playlistEditorEndpoint": {}}}}]}}));
+        let deletable = card(json!({"menuRenderer": {"items": [{"x": {"confirmDialogEndpoint": {"content": {"deletePlaylistEndpoint": {}}}}}]}}));
+        let saved = card(json!({"menuRenderer": {"items": [{"toggleMenuServiceItemRenderer": {"defaultServiceEndpoint": {"likeEndpoint": {}}}}]}}));
+        let owned_flag = |payload: &Value| playlists_from_payload(payload)[0]["owned"].as_bool();
+        assert_eq!(owned_flag(&owned), Some(true));
+        assert_eq!(owned_flag(&deletable), Some(true));
+        assert_eq!(owned_flag(&saved), Some(false));
+        assert!(!is_owned_card(&json!({"title": {}})));
     }
 
     #[test]

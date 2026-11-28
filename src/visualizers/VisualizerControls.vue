@@ -122,7 +122,7 @@ function onControlsToggle(event: Event) {
 </template>
 
 <style scoped>
-.visualizer-general-controls { position: absolute; top: 14px; right: 14px; z-index: 4; width: 148px; height: 38px; max-height: calc(100% - 28px); padding: 10px 12px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; color: rgba(255, 255, 255, .82); background: rgba(5, 8, 12, .78); backdrop-filter: blur(10px); font-size: 11px; transition: width .24s ease, height .24s ease, background .24s ease; scrollbar-width: thin; scrollbar-color: rgba(185, 243, 107, .65) transparent; }
+.visualizer-general-controls { position: absolute; top: 14px; right: 14px; z-index: 4; width: 148px; height: 38px; max-height: calc(100% - 28px); padding: 10px 12px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; color: rgba(255, 255, 255, .82); background: rgba(5, 8, 12, .78); backdrop-filter: blur(10px); font-size: 11px; transition: width .24s ease, height .24s ease, background .24s ease; }
 .visualizer-general-controls[open] { width: 330px; height: calc(100% - 28px); overflow-y: auto; }
 .visualizer-general-controls[open]:has(.serpent-control-group) { width: min(380px, calc(100vw - 28px)); }
 .serpent-control-group { display: grid; gap: 5px; min-width: 0; margin: 10px 0; padding: 8px; border: 1px solid rgba(255,255,255,.16); border-radius: 7px; }

@@ -8,7 +8,7 @@
 .sync-chip.error { color: #ff9a92; border-color: #5a2a27; }
 .sync-chip.off { color: #7f8797; }
 .sync-spin { animation: sync-rotate 1s linear infinite; }
-.sync-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: min(380px, calc(100vw - 24px)); display: grid; gap: 12px; padding: 14px; border: 1px solid #2c3341; border-radius: 14px; color: #d8dde8; background: #11141c; box-shadow: 0 24px 60px #000a; }
+.sync-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: var(--z-popover); width: min(380px, calc(100vw - 24px)); display: grid; gap: 12px; padding: 14px; border: 1px solid #2c3341; border-radius: 14px; color: #d8dde8; background: #11141c; box-shadow: 0 24px 60px #000a; }
 .sync-panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sync-panel header strong { font: 600 14px 'Space Grotesk'; }
 .sync-tone { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; }

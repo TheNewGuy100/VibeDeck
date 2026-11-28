@@ -419,6 +419,7 @@ mod tests {
             cover_url: None,
             file_name: None,
             duration_seconds: None,
+            entry_id: None,
             youtube_id: (source == "youtube").then(|| format!("yt-{id}")),
             managed_path: None,
             available: None,

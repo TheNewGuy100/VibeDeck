@@ -262,7 +262,7 @@ fn merge_page(
         if let Some(existing) = entry
             .tracks
             .iter_mut()
-            .find(|item| item.get("id").and_then(Value::as_str) == Some(id))
+            .find(|item| same_entry(item, &track, id))
         {
             *existing = track;
         } else {
@@ -284,6 +284,15 @@ fn merge_page(
     Ok(())
 }
 
+/// The same row of a playlist: the same entry when both say which one they are (a video can be in it twice),
+/// otherwise the same track.
+fn same_entry(stored: &Value, incoming: &Value, id: &str) -> bool {
+    match (stored.get("entryId").and_then(Value::as_str), incoming.get("entryId").and_then(Value::as_str)) {
+        (Some(stored), Some(incoming)) => stored == incoming,
+        _ => stored.get("id").and_then(Value::as_str) == Some(id),
+    }
+}
+
 fn sanitize_track(track: Value) -> Value {
     let Some(object) = track.as_object() else {
         return Value::Null;
@@ -299,6 +308,7 @@ fn sanitize_track(track: Value) -> Value {
         "coverUrl",
         "durationSeconds",
         "youtubeId",
+        "entryId",
         "managedPath",
         "fileName",
         "available",

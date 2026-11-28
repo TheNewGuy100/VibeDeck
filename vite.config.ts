@@ -14,7 +14,9 @@ export default defineConfig({
     host: devHost || false,
     hmr: devHost ? { protocol: 'ws', host: devHost, port: 1421 } : undefined,
     watch: {
-      ignored: ['**/src-tauri/target/**'],
+      // The whole Rust side (build output, Android Gradle intermediates) is not frontend source; watching
+      // it makes Vite fail with EBUSY while a build holds a file.
+      ignored: ['**/src-tauri/**'],
     },
   },
 });

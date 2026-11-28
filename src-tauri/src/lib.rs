@@ -53,6 +53,11 @@ mod native_range_session;
 mod youtube_cookie_bridge;
 mod youtube_http;
 mod youtube_browse;
+mod youtube_artist;
+mod youtube_home;
+mod youtube_search;
+mod touch_emulation;
+mod phone_window;
 mod youtube_session;
 #[cfg(windows)]
 mod youtube_session_refresh;
@@ -469,9 +474,14 @@ fn playlist_tracks_from_payload(payload: &serde_json::Value) -> Vec<serde_json::
                 )
                 .and_then(|value| value.as_str());
             if let (Some(video_id), Some(title)) = (video_id, title) {
-                if !tracks.iter().any(|track| {
-                    track.get("youtubeId").and_then(|value| value.as_str()) == Some(&video_id)
-                }) {
+                // The entry's own id: the same video twice in a playlist is two entries. Without it (a list
+                // that is not the user's), rows of one video count as one row read twice.
+                let entry_id = row.pointer("/playlistItemData/playlistSetVideoId").and_then(|value| value.as_str());
+                let (field, wanted) = match entry_id {
+                    Some(entry) => ("entryId", entry),
+                    None => ("youtubeId", video_id.as_str()),
+                };
+                if !tracks.iter().any(|track| track.get(field).and_then(|value| value.as_str()) == Some(wanted)) {
                     let artist = row.pointer("/flexColumns/1/musicResponsiveListItemFlexColumnRenderer/text/runs/0/text").and_then(|value| value.as_str()).unwrap_or("YouTube");
                     let duration = row.pointer("/fixedColumns/0/musicResponsiveListItemFixedColumnRenderer/text/runs/0/text").and_then(|value| value.as_str()).unwrap_or("--:--");
                     let cover = row
@@ -483,6 +493,9 @@ fn playlist_tracks_from_payload(payload: &serde_json::Value) -> Vec<serde_json::
                     let mut track = serde_json::json!({ "id": format!("youtube-{video_id}"), "youtubeId": video_id, "title": title, "artist": artist, "album": "YouTube Music", "duration": duration, "coverUrl": cover, "source": "youtube", "accent": "#ff5f55" });
                     // YouTube Music itself greys out a track that left its catalog (it can no longer be
                     // played or saved): the row keeps its place in the playlist but is marked removed.
+                    if let Some(entry) = entry_id {
+                        track["entryId"] = serde_json::Value::from(entry);
+                    }
                     if row_is_greyed_out(row) {
                         track["unavailableReason"] = serde_json::Value::from("removed");
                     }
@@ -4025,10 +4038,21 @@ fn set_audio_repeat_mode(
 }
 
 #[tauri::command]
+fn set_audio_equalizer(request: audio::EqualizerRequest) {
+    audio::AudioEngine::set_equalizer(&request);
+}
+
+#[tauri::command]
 fn set_audio_volume(app: tauri::AppHandle, request: audio::VolumeRequest) -> audio::PlayerSnapshot {
     audio::AudioEngine::set_volume(request);
     emit_player_event(&app, "stateChanged");
     audio::AudioEngine::snapshot()
+}
+
+#[tauri::command]
+fn set_volume_policy(app: tauri::AppHandle, fixed: bool) {
+    audio::AudioEngine::set_volume_fixed(fixed);
+    emit_player_event(&app, "stateChanged");
 }
 
 #[tauri::command]
@@ -4520,6 +4544,16 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         debug_youtube_playlist_probe_status,
         debug_youtube_sabr_probe,
         load_youtube_playlist_tracks,
+        youtube_home::cached_youtube_home,
+        youtube_home::load_youtube_home,
+        youtube_browse::add_to_youtube_playlist,
+        youtube_browse::remove_from_youtube_playlist,
+        youtube_browse::create_youtube_playlist,
+        youtube_browse::delete_youtube_playlist,
+        youtube_search::search_youtube_sections,
+        youtube_search::search_youtube_more,
+        youtube_artist::load_youtube_artist,
+        youtube_artist::youtube_track_artists,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4532,7 +4566,12 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         stop_audio,
         set_audio_paused,
         set_audio_repeat_mode,
+        touch_emulation::touch_emulation_available,
+        touch_emulation::set_touch_emulation,
+        phone_window::set_phone_window,
+        set_audio_equalizer,
         set_audio_volume,
+        set_volume_policy,
         seek_audio,
         get_audio_position,
         get_audio_duration,
@@ -4596,6 +4635,16 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_music_healthcheck,
         load_youtube_playlists,
         load_youtube_playlist_tracks,
+        youtube_home::cached_youtube_home,
+        youtube_home::load_youtube_home,
+        youtube_browse::add_to_youtube_playlist,
+        youtube_browse::remove_from_youtube_playlist,
+        youtube_browse::create_youtube_playlist,
+        youtube_browse::delete_youtube_playlist,
+        youtube_search::search_youtube_sections,
+        youtube_search::search_youtube_more,
+        youtube_artist::load_youtube_artist,
+        youtube_artist::youtube_track_artists,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4608,7 +4657,12 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         stop_audio,
         set_audio_paused,
         set_audio_repeat_mode,
+        touch_emulation::touch_emulation_available,
+        touch_emulation::set_touch_emulation,
+        phone_window::set_phone_window,
+        set_audio_equalizer,
         set_audio_volume,
+        set_volume_policy,
         seek_audio,
         get_audio_position,
         get_audio_duration,
@@ -4670,7 +4724,12 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         stop_audio,
         set_audio_paused,
         set_audio_repeat_mode,
+        touch_emulation::touch_emulation_available,
+        touch_emulation::set_touch_emulation,
+        phone_window::set_phone_window,
+        set_audio_equalizer,
         set_audio_volume,
+        set_volume_policy,
         seek_audio,
         get_audio_position,
         get_audio_duration,
@@ -4714,6 +4773,16 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         account::capture_youtube_session,
         load_youtube_playlists,
         load_youtube_playlist_tracks,
+        youtube_home::cached_youtube_home,
+        youtube_home::load_youtube_home,
+        youtube_browse::add_to_youtube_playlist,
+        youtube_browse::remove_from_youtube_playlist,
+        youtube_browse::create_youtube_playlist,
+        youtube_browse::delete_youtube_playlist,
+        youtube_search::search_youtube_sections,
+        youtube_search::search_youtube_more,
+        youtube_artist::load_youtube_artist,
+        youtube_artist::youtube_track_artists,
         load_youtube_playlist_more_tracks,
         search_youtube_music,
         stub::youtube_music_healthcheck,
@@ -4780,4 +4849,29 @@ pub fn run() {
         .invoke_handler(app_invoke_handler())
         .run(tauri::generate_context!())
         .expect("error while running VibeDeck");
+}
+
+#[cfg(test)]
+mod repeated_entry_tests {
+    use serde_json::{json, Value};
+
+    fn row(video: &str, entry: Option<&str>) -> Value {
+        let mut data = json!({"videoId": video});
+        if let Some(entry) = entry {
+            data["playlistSetVideoId"] = json!(entry);
+        }
+        json!({"musicResponsiveListItemRenderer": {
+            "playlistItemData": data,
+            "flexColumns": [{"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Faixa"}]}}}]
+        }})
+    }
+
+    #[test]
+    fn the_same_video_twice_in_a_playlist_is_two_rows() {
+        let page = json!([row("vid00000001", Some("SET1")), row("vid00000001", Some("SET2")), row("vid00000001", Some("SET2"))]);
+        let tracks = super::playlist_tracks_from_payload(&page);
+        assert_eq!(tracks.iter().map(|t| t["entryId"].as_str().unwrap()).collect::<Vec<_>>(), vec!["SET1", "SET2"]);
+        // Without entry ids there is no telling them apart.
+        assert_eq!(super::playlist_tracks_from_payload(&json!([row("vid00000001", None), row("vid00000001", None)])).len(), 1);
+    }
 }

@@ -1,4 +1,7 @@
 mod engine;
+mod equalizer;
+
+pub use equalizer::EqualizerRequest;
 
 pub use engine::AudioEngine;
 pub(crate) use engine::{

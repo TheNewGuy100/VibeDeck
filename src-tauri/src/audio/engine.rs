@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 
+use super::equalizer::{self, Equalizer, EqualizerRequest};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rustfft::{num_complex::Complex, FftPlanner};
 use serde::{Deserialize, Serialize};
@@ -1042,7 +1043,34 @@ enum AudioSource {
 static CURRENT_SOURCE: OnceLock<Mutex<Option<AudioSource>>> = OnceLock::new();
 static PAUSED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The gain the output applies. Derived: see `apply_output_volume`.
 static VOLUME_BITS: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+/// What the listener chose, kept apart from what comes out: a fixed policy never overwrites it.
+static CHOSEN_VOLUME_BITS: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+static CHOSEN_MUTED: AtomicBool = AtomicBool::new(false);
+/// The interface shows no volume control (TV and phone layouts), so the output stays full.
+static FIXED_VOLUME: AtomicBool = AtomicBool::new(false);
+
+/// The output gain for a choice under the current policy. On Android the device owns the volume (its keys and
+/// panel act on the media stream), so the policy there is always fixed.
+fn output_volume(chosen: f32, muted: bool, fixed: bool) -> f32 {
+    if fixed || cfg!(target_os = "android") {
+        1.0
+    } else if muted {
+        0.0
+    } else {
+        chosen.clamp(0.0, 1.0)
+    }
+}
+
+fn apply_output_volume() {
+    let gain = output_volume(
+        f32::from_bits(CHOSEN_VOLUME_BITS.load(Ordering::Acquire)),
+        CHOSEN_MUTED.load(Ordering::Acquire),
+        FIXED_VOLUME.load(Ordering::Acquire),
+    );
+    VOLUME_BITS.store(gain.to_bits(), Ordering::Release);
+}
 static VOLUME_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static POSITION_MICROS: AtomicU64 = AtomicU64::new(0);
 static DURATION_MICROS: AtomicU64 = AtomicU64::new(0);
@@ -1173,6 +1201,10 @@ pub struct NativeTrackSnapshot {
     pub duration_seconds: Option<f64>,
     #[serde(default)]
     pub youtube_id: Option<String>,
+    /// The row's id in a playlist of the user. The player does not use it: it hands it back, so the page can
+    /// tell which of two copies of a video is the one playing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<String>,
     #[serde(default)]
     pub managed_path: Option<String>,
     #[serde(default)]
@@ -2157,6 +2189,17 @@ impl AudioEngine {
         PAUSED.load(Ordering::Acquire)
     }
 
+    pub fn set_equalizer(request: &EqualizerRequest) {
+        equalizer::SETTINGS.set(request);
+    }
+
+    /// Whether the output ignores the chosen volume and stays full. The choice is kept for when it counts again.
+    pub fn set_volume_fixed(fixed: bool) {
+        FIXED_VOLUME.store(fixed, Ordering::Release);
+        apply_output_volume();
+        REVISION.fetch_add(1, Ordering::AcqRel);
+    }
+
     pub fn set_volume(request: VolumeRequest) {
         let mut current = VOLUME_SEQUENCE.load(Ordering::Acquire);
         while request.sequence >= current {
@@ -2167,12 +2210,9 @@ impl AudioEngine {
                 Ordering::Acquire,
             ) {
                 Ok(_) => {
-                    let volume = if request.muted {
-                        0.0
-                    } else {
-                        request.volume.clamp(0.0, 1.0)
-                    };
-                    VOLUME_BITS.store(volume.to_bits(), Ordering::Release);
+                    CHOSEN_VOLUME_BITS.store(request.volume.clamp(0.0, 1.0).to_bits(), Ordering::Release);
+                    CHOSEN_MUTED.store(request.muted, Ordering::Release);
+                    apply_output_volume();
                     REVISION.fetch_add(1, Ordering::AcqRel);
                     break;
                 }
@@ -2291,8 +2331,8 @@ impl AudioEngine {
             is_playing: active && !Self::is_paused(),
             position: if active { Self::position() } else { 0.0 },
             duration: if active { Self::duration() } else { 0.0 },
-            volume: f32::from_bits(VOLUME_BITS.load(Ordering::Acquire)),
-            muted: f32::from_bits(VOLUME_BITS.load(Ordering::Acquire)) <= 0.0,
+            volume: f32::from_bits(CHOSEN_VOLUME_BITS.load(Ordering::Acquire)),
+            muted: CHOSEN_MUTED.load(Ordering::Acquire) || f32::from_bits(CHOSEN_VOLUME_BITS.load(Ordering::Acquire)) <= 0.0,
             volume_sequence: VOLUME_SEQUENCE.load(Ordering::Acquire),
             source,
             native_mode: has_activation,
@@ -3283,6 +3323,7 @@ mod queue_contract_tests {
                 cover_url: None,
                 file_name: None,
                 duration_seconds: None,
+                entry_id: None,
                 youtube_id: None,
                 managed_path: None,
                 available: None,
@@ -4421,22 +4462,24 @@ fn open_output_stream(
         eprintln!("VibeDeck output error: {error}");
         lost.store(true, Ordering::Release);
     };
+    // Each stream has its own: the filters keep a memory of what went through them. Only one arm below runs.
+    let mut equalizer = Equalizer::new(sample_rate as f32, channels as usize);
     let stream = match config.sample_format() {
         cpal::SampleFormat::F32 => device.build_output_stream(
             &config.config(),
-            move |data: &mut [f32], _| fill_output(data, &queue, &stop, sample_rate, channels),
+            move |data: &mut [f32], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut equalizer),
             error_callback,
             None,
         ),
         cpal::SampleFormat::I16 => device.build_output_stream(
             &config.config(),
-            move |data: &mut [i16], _| fill_output(data, &queue, &stop, sample_rate, channels),
+            move |data: &mut [i16], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut equalizer),
             error_callback,
             None,
         ),
         cpal::SampleFormat::U16 => device.build_output_stream(
             &config.config(),
-            move |data: &mut [u16], _| fill_output(data, &queue, &stop, sample_rate, channels),
+            move |data: &mut [u16], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut equalizer),
             error_callback,
             None,
         ),
@@ -4487,7 +4530,9 @@ fn fill_output<T: cpal::Sample + cpal::FromSample<f32>>(
     stop: &Arc<AtomicBool>,
     sample_rate: f64,
     channels: f64,
+    equalizer: &mut Equalizer,
 ) {
+    equalizer.sync(&equalizer::SETTINGS);
     let mut samples = queue.samples.lock().expect("PCM queue poisoned");
     let paused = PAUSED.load(Ordering::Acquire);
     let volume = f32::from_bits(VOLUME_BITS.load(Ordering::Acquire));
@@ -4501,7 +4546,8 @@ fn fill_output<T: cpal::Sample + cpal::FromSample<f32>>(
         // The levels describe the music, not the output: they are read before the volume, so 20% and 100%
         // draw the same bars for the same track.
         let raw = if paused { 0.0 } else { samples.pop_front().unwrap_or(0.0) };
-        let value = raw * volume;
+        // Equalizer and gain come before the volume. A pause feeds silence, which lets the filters die down.
+        let value = equalizer.process(raw, index % channel_count) * volume;
         if analyze {
             frame_sum += raw;
             if (index + 1) % channel_count == 0 {
@@ -4582,5 +4628,24 @@ mod local_decoding_tests {
                 assert!(AudioEngine::validate_file(&path).is_ok(), "an imported mp3 did not decode");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod volume_policy_tests {
+    use super::output_volume;
+
+    #[test]
+    fn a_fixed_policy_is_full_and_unmuted_whatever_was_chosen() {
+        assert_eq!(output_volume(0.4, false, true), 1.0);
+        assert_eq!(output_volume(0.0, true, true), 1.0);
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn otherwise_the_choice_comes_out() {
+        assert_eq!(output_volume(0.4, false, false), 0.4);
+        assert_eq!(output_volume(0.4, true, false), 0.0);
+        assert_eq!(output_volume(3.0, false, false), 1.0);
     }
 }

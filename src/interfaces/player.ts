@@ -52,6 +52,8 @@ export interface PlayerQueueTrack {
   cover: string;
   accent: string;
   source: string;
+  /** Put there by "Tocar a seguir" and not played yet. */
+  upNext?: boolean;
 }
 
 export interface PlayerQueuePanelProps {

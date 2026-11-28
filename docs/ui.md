@@ -159,3 +159,192 @@ Estado: **proposta para revisão**, nada disto está implementado. Alvos: deskto
 - O visualizador de espectro e o mascote devem existir em TV, ou só em celular e desktop?
 - O controle remoto deve ter atalhos próprios (por exemplo, botão de canal para próxima faixa)?
 - Cabeçalho no menu lateral, só TV (2026-11-27): no layout de TV (`html.tv-layout`, detectado pelo user agent do Android TV ou pela chave de teste `vibedeck:layout-mode` = `tv`), a barra com busca, configurações, sincronização, conexão e conta vai para o topo do menu lateral (teleport para `.sidebar-header-slot`). Desktop e celular mantêm o cabeçalho acima da página.
+
+## Estilos por ambiente (2026-11-27)
+
+- `src/styles/shared/tokens.css`: fontes e a escala de `z-index` (`--z-*`). Igual em todos os designs.
+- `src/styles/shared/components.css`: a aparência dos componentes (cores, bordas, tipografia, estados), igual em desktop, celular e TV.
+- `src/styles/desktop.css`: só a geometria do desktop (onde ficam sidebar, conteúdo, barra superior, player, visualizador e fila), escopada em `:where(html:not(.layout-mobile):not(.tv-layout))`.
+- `src/styles/mobile.css`: a geometria do celular, sob `html.layout-mobile`. Começa com a própria cópia da geometria-base e depois os ajustes do celular. A classe é posta pelo app quando a janela é estreita (até 760 px, no modo automático) ou quando Layout de tela força Celular.
+- `src/styles/tv.css`: a geometria da TV, sob `html.tv-layout`, no mesmo formato (base própria, depois os ajustes).
+- Ordem em `src/main.ts`: tokens → components → desktop → mobile → tv.
+- O escopo usa `:where()`, que não soma especificidade: a cascata ficou igual à de antes da separação, mas mudar a geometria de um ambiente não afeta os outros.
+- Regra para mudanças: aparência que vale para todos vai em `shared/components.css`; posição, tamanho e grade vão no arquivo do ambiente.
+
+## Navegação por controle na TV (2026-11-27)
+
+- Três zonas, da esquerda para a direita: **menu** (trilho lateral) → **conteúdo** → **player** (tela que entra pela direita). Diálogos (configurações, biblioteca, capa, logs) são uma zona fechada, de onde as setas não saem.
+- As setas andam só dentro da zona atual, pelo item mais próximo na direção. Na borda, passam para a zona vizinha e caem no último item focado nela (ou no item ativo do menu, ou no mais próximo).
+- Linhas de lista (`data-tv-row`) são um grupo: Esquerda/Direita percorrem os controles da linha; Cima/Baixo vão para a linha vizinha.
+- Conteúdo → Direita na borda abre o player (foco no play). Player → Esquerda na borda fecha e volta ao item de antes. Voltar fecha o que estiver aberto e, no Início, sai do app.
+- Tela do player: capa, título e autor no alto à esquerda (como o visualizador do desktop), visualizador ao fundo, controles embaixo. A fila fica recuada na borda direita e desliza para dentro quando o foco chega nela, entrando na faixa que está tocando.
+- Simular o controle: no desktop, setas, Enter e Backspace (Voltar), com Layout de tela em TV; na TV, `scripts/tv-remote.ps1`.
+- Menu da TV em três grupos, na ordem de uso: navegação (busca, Início, Fontes) no topo, biblioteca (playlists) no meio, sistema (sincronização, conta, configurações, logs) embaixo. O botão ☰ não aparece na TV (o menu abre quando o foco entra). Playlists mostram a capa da primeira faixa (ou uma letra); a da fila tem anel verde e, tocando, o equalizador. Seções longas mostram 6 playlists e "Ver todas", que leva a Fontes. Com o menu aberto, o conteúdo fica em 45% de opacidade.
+- Modo só visualizador da tela do player: 15 s sem entrada fazem os controles sumirem (fade) e a fila sair toda pela direita; ficam o visualizador, a capa e o título. A primeira entrada depois disso (tecla, toque, clique ou o Voltar do controle) só traz tudo de volta e não age; as seguintes funcionam normalmente. Movimento do mouse também acorda, sem ser descartado.
+- Configurações e logs pelo controle (TV): ao abrir as configurações, o foco vai para a seção atual; Cima/Baixo passam pelas seções, Direita entra nas opções, e Voltar fecha e devolve o foco ao botão que abriu. Nos logs, a primeira seta entra no painel (que foca o próprio contêiner ao abrir); na lista de eventos, Cima/Baixo rolam a lista até a ponta e só então o foco segue. Na TV, as configurações aparecem ampliadas (zoom 1,35) e todo controle desses painéis mostra contorno branco no foco.
+
+## Início (2026-11-27)
+
+- É a tela de abertura do app. No alto, um destaque que muda com o estado: **Tocando agora/Pausado** (capa nítida, título, artista e de onde toca; Pausar/Tocar e Abrir o player na TV, Abrir playlist no desktop), **Continuar ouvindo** (a última playlist aberta; Tocar e Abrir playlist) ou **boas-vindas** (saudação pela hora; Ir para Fontes e Conectar).
+- Abaixo, fileiras horizontais de cards. **Suas playlists** vem primeiro, com as tocadas mais recentemente na frente (ordem guardada só neste aparelho) e a da fila marcada com anel verde e equalizador. Depois vêm as fileiras da home do YouTube Music, com os títulos que o serviço dá (Ouvir de novo, Mixes, Álbuns, Lançamentos...).
+- Feed do YouTube Music: o comando `load_youtube_home` (`youtube_home.rs`) pede `FEmusic_home` com a sessão da conta, mais até 2 continuações, e guarda até 10 fileiras de 20 itens em `youtube-home.json`. O cache vale 3 horas: a Início mostra o salvo na hora e só busca de novo quando ele passou disso (ou pelo botão Atualizar). Sem rede, fica o salvo; se a busca falha, mostra o salvo marcado como "Recomendações salvas". Sem conta, um aviso com Conectar no lugar das fileiras.
+- O parser só aceita o que entende: cards com lista viram playlist (`VL…`) ou álbum (lista `OLAK5uy_` do botão de play); cards e linhas de música viram música; artistas e itens sem id são descartados.
+- Abrir: playlist da biblioteca abre como sempre. Lista que não está na biblioteca (mix, álbum, playlist da comunidade) abre como lista temporária `home:<id>`, carregada pelo mesmo comando das playlists (até 9 páginas); faixas de álbum herdam capa e artista do card. Música toca na hora, com as outras músicas da fileira na fila. Ficam guardadas só a lista aberta e a que a fila está tocando; elas não aparecem na lateral nem têm download ou configuração.
+- No YouTube Music, um card de música toca a faixa seguida de um rádio (`RDAMVM…`); aqui, por enquanto, a fila é a própria fileira. O rádio precisa do endpoint `next` do serviço (não é uma página de playlist); a inserção na fila sem reiniciar a música já existe (menu de contexto, abaixo).
+- Na TV, os cards ficam maiores (200 px) e crescem no foco; as setas andam pelos cards pela posição na tela (Esquerda/Direita na fileira, Cima/Baixo entre fileiras e o destaque).
+
+## Menu de contexto e "Tocar a seguir" (2026-11-27)
+
+- Abre com clique direito (desktop), toque longo (celular) e OK segurado por meio segundo (controle da TV; OK curto age como antes). Vale para as playlists da lateral, as faixas de uma playlist e os cards da Início. Componente `ContextMenu.vue`: setas andam pelos itens, Enter escolhe, Esc/Voltar ou clique fora fecham, e o foco volta ao item que abriu. Na TV aparece como painel à direita, com itens grandes.
+- Itens: Tocar, Tocar em aleatório (listas), **Tocar a seguir**, **Adicionar ao fim da fila**, Adicionar/Remover dos favoritos (músicas), Abrir (listas), Configurar playlist, Renomear e Excluir (bibliotecas locais), Abrir no YouTube Music (fora do Android).
+- Tocar a seguir põe as faixas logo depois da que está tocando; vários seguidos entram em ordem, um depois do outro. Adicionar ao fim põe no fim. Uma faixa que já está na fila muda de lugar em vez de repetir, e a que está tocando nunca sai do lugar (`services/queue-edit.ts`). Uma playlist online é carregada inteira antes. Sem nada tocando, as faixas simplesmente começam a tocar.
+- A fila editada vai para o player nativo pelo mesmo comando da troca de repetição (`set_audio_repeat_mode`, numa nova geração da fila): a música continua sem cortar, e a próxima faixa (botão, fim da música ou controles de mídia do Android) já é a inserida. Na fila, as faixas de "Tocar a seguir" levam a etiqueta "A seguir" até tocarem.
+- **Adicionar à playlist** (com a conta conectada): abre um segundo menu só com as playlists do YouTube Music que são suas. Vale para uma música e para uma lista inteira (vão todas as músicas do YouTube dela; locais ficam de fora, porque uma playlist do YouTube só aceita vídeos do YouTube). O comando `add_to_youtube_playlist` manda tudo em lotes de 100 numa só edição da playlist. O serviço **não** pula repetidas (`DEDUPE_OPTION_SKIP` pula a verificação), então o app confere antes: com repetidas, pergunta se adiciona de novo, só as novas ou nada (o foco começa na opção segura). A mesma música duas vezes aparece como duas linhas: elas se distinguem pelo `entryId` (o `playlistSetVideoId`), usado na leitura da página, na paginação, no catálogo salvo e na remoção. Depois, a playlist é recarregada para as novas faixas aparecerem aqui.
+- **Remover desta playlist** (item em vermelho): só nas faixas do YouTube dentro de uma playlist sua. A remoção precisa do id da entrada na playlist (`playlistSetVideoId`), que o app não guarda junto da faixa; o comando `remove_from_youtube_playlist` lê as páginas da playlist até achar a música (até 40 páginas), remove a primeira ocorrência e a playlist é recarregada.
+- **Playlists suas:** o YouTube só oferece editar/excluir no menu das playlists do dono (`playlistEditorEndpoint`/`deletePlaylistEndpoint`); as salvas de outras pessoas oferecem "salvar na biblioteca", e "Músicas que gostei" nenhum dos dois. Daí sai o campo `owned` de cada playlist da biblioteca (`is_owned_card`). Marca: ícone de pessoa na lateral (desktop), "Sua ·" antes da contagem na TV, nos cards de Fontes e da Início, e a dica "Playlist sua: aceita músicas novas". O campo chega com a lista de playlists de cada abertura do app (offline, só depois da primeira sincronização).
+- Limite conhecido: trocar o modo de repetição pode remontar a fila a partir da playlist de origem e tirar as faixas inseridas.
+- Testar na TV: `scripts/tv-remote.ps1 hold` faz o OK segurado.
+
+## Busca (2026-11-27)
+
+- Digitar na caixa de busca abre a tela de resultados (em qualquer tela menos numa playlist). **Na sua biblioteca** atualiza a cada letra, offline: playlists cujo nome bate e músicas de tudo o que já foi carregado (título primeiro, depois artista/álbum; sem diferença de maiúsculas e acentos; todas as palavras precisam aparecer; cada música uma vez). O YouTube Music é buscado no Enter ou depois de 0,6 s sem digitar.
+- Seções do YouTube: **Melhor resultado** (quando é música, álbum ou playlist; artista ainda não, porque não há página de artista), **Músicas** (lista; mostra 6 e "Ver mais" busca mais pelo filtro da seção), **Álbuns** e **Playlists** (fileiras de cards). Tudo usa o menu de contexto e abre como as listas da Início; tocar uma música enfileira as outras da seção.
+- Backend `search_youtube_sections` (`youtube_search.rs`): uma busca sem filtro (melhor resultado, álbuns, playlists) e uma com o filtro de músicas (a sem filtro traz poucas). O serviço já mostrou os resultados de dois jeitos e o parser aceita os dois: estantes com título ou, como hoje, uma lista única misturando tudo, agrupada aqui por tipo; os chips de filtro do topo dão o "Ver mais" de cada grupo (`search_youtube_more`). Os campos da segunda linha são separados só pelo " • ", porque vários artistas vêm como partes do mesmo campo ("Starley", " e ", "Ryan Riback").
+- Numa playlist, a caixa continua filtrando a playlist e aparece "Buscar “X” em tudo"; Enter também leva para a busca completa. Apagar o texto volta para a tela de antes. Na TV, Voltar numa lista aberta pelos resultados volta para eles (sem buscar de novo); Voltar nos resultados vai para a Início.
+- A antiga playlist temporária "Busca: X" saiu. O comando antigo `search_youtube_music` não é mais usado pela interface.
+
+## Playlist e player vazio na TV (2026-11-27)
+
+- **Cabeçalho em uma linha** na playlist (`.hero-tracks`): nome, quantidade de faixas e ações; sem o rótulo, o título repetido e a decoração. A lista ocupa o resto da tela (6 faixas inteiras em 960×540).
+- **Player sem música não abre** (todos os controles ficam desabilitados e o foco do controle não teria para onde ir): mostra o aviso para abrir uma playlist. Se a faixa sumir com o player aberto, a seta para a esquerda sempre sai dele.
+
+## Tela do player na TV: caixa da faixa, título e repetição (2026-11-27)
+
+- Capa, título, artista e controles dividem a mesma caixa: recuo `--tv-player-inset` (96 px) e largura máxima de 920 px.
+- O título fica em **uma linha** (`components/MarqueeText.vue`): se não couber, desliza devagar (32 px/s) até o fim e volta, parando nas duas pontas. Anima só `transform`, pausa com o player fechado e vira reticências com movimento reduzido. O artista usa reticências.
+- O botão de repetição é movido (`Teleport`) para a linha de controles do player (`.repeat-slot`), então entra, sai e some junto com ela. No desktop e no celular ele continua no lugar de antes.
+
+## Gestos no celular (2026-11-27)
+
+Valem no layout de celular com a janela estreita (até 760 px), onde o menu é uma gaveta. A regra fica em `services/gestures.ts`.
+
+- **Quatro lugares lado a lado:** menu ↔ seção (Início, Fontes ou Busca) ↔ playlist (a última aberta, ou a que toca) ↔ **fila**. O que não existe é pulado e fica apagado no **indicador**, que fica **abaixo do player** (num espaço reservado) e aceita toque.
+- **Fila no celular** é uma tela, não um botão flutuante: ocupa a área acima do player. No player expandido, uma marca discreta na borda direita avisa que um arrasto lateral (qualquer sentido) ou um toque abre a fila.
+- **Carrossel** (`services/carousel.ts`): o conteúdo acompanha o dedo e desliza para dar lugar ao próximo (o cabeçalho e o visualizador ficam parados). Passa de lugar com um movimento rápido ou arrastando 30% da largura; sem destino, resiste e volta. Só `transform`, direto nos elementos, sem passar pelo Vue; sem animação com movimento reduzido.
+- O player expandido carrega a **capa em resolução maior**, como a TV.
+- **A fila é uma camada sobre a página**, que continua montada embaixo: entre ela e a página, as duas se movem **lado a lado**. Devolver a página ao lugar no meio do movimento faz ela piscar (foi um defeito: a playlist reaparecia antes de a fila entrar e entrava de novo na saída).
+- **Player seguindo o dedo:** puxar para cima traz o expandido de baixo; empurrar para baixo o leva embora. Passa com um movimento rápido ou 22% da altura; senão volta. No player expandido, a fila entra e sai pela direita.
+- **Player:** arrastar para cima (ou tocar nele) abre o **expandido**, com capa grande, controles, fila e o visualizador ao fundo; arrastar para baixo, o puxador no topo ou o voltar fecham. É o mesmo player da barra (`styles/mobile-player.css`), no lugar da antiga gaveta do visualizador no celular.
+- **Não são gestos:** arrasto que começa em controle deslizante ou em linha que rola para o lado, com algo aberto por cima, lento (mais de 0,7 s) ou na diagonal.
+- Não usar a borda da tela para gesto: no Android ela é o voltar do sistema.
+
+- **Só visualizador:** no player expandido, **dois toques rápidos** fora dos botões entram e saem. Ficam o visualizador (mais forte), a capa, o título e o artista; um aviso no canto ensina a sair, fica nítido por 3,5 s e depois discreto (um toque o destaca). Ali o arrasto lateral não abre a fila; arrastar para baixo continua fechando o player, e o voltar sai primeiro do modo.
+
+## Carrossel de capas, barras de rolagem e playlists (2026-11-28)
+
+- **Carrossel:** no player expandido do celular, as capas anterior e próxima aparecem nas laterais. São as mesmas faixas que os botões tocariam, e a versão nítida delas carrega antes. Arrastar a capa (ou tocar numa lateral) troca de música; arrastar fora dela continua abrindo a fila. Sem vizinha, o arrasto resiste. No modo só visualizador as laterais somem.
+- **Barras de rolagem:** só em `styles/shared/scrollbars.css`. Não use `scrollbar-width` nem `scrollbar-color`: com elas o Chromium ignora o estilo do app. No layout Celular a barra vertical é fina e as fileiras da Início não têm barra.
+- **Criar e excluir playlist (YouTube Music):** "+ Nova playlist" em Fontes e "Nova playlist…" dentro de "Adicionar à playlist" (já com as músicas). A playlist nasce **privada**. "Excluir" existe só nas playlists do usuário (cartão em Fontes e menu de contexto), pede confirmação e abre com o foco em Cancelar.
+
+## Volume por modo (2026-11-28)
+
+- **Escolha e saída são separadas.** O volume e o mudo escolhidos no layout Desktop são a preferência; o que sai depende da política.
+- **Política fixa (100%, sem mudo):** sempre que o controle de volume não aparece (layouts TV e Celular, inclusive Auto com janela estreita, e Android). A interface avisa com `set_volume_policy`; no Android o backend é fixo por conta própria.
+- O player nativo aplica a política e o estado dele devolve a **preferência**, nunca o 100% forçado. Ao voltar ao Desktop, o volume anterior vale de novo. O `<audio>` da página segue a mesma regra.
+
+## Artistas (2026-11-28)
+
+- **Busca:** o YouTube Music traz uma seção **Artistas** (fotos redondas), com uma busca própria de artistas depois das músicas; o melhor resultado também pode ser um artista.
+- **Página do artista:** foto, ouvintes, Tocar e Aleatório (todas as músicas quando há essa lista), as principais músicas, "Ver todas", as fileiras do serviço (álbuns, singles, vídeos, playlists, artistas parecidos) e "Sobre". "Voltar" refaz o caminho entre artistas e depois volta à tela de origem; de um álbum aberto ali, volta ao artista.
+- **Menu da música → "Ir para o artista":** usa os artistas ligados àquele vídeo (`youtube_track_artists`), não uma busca por nome; com mais de um, pergunta qual. Sem ligação (envio simples ou arquivo local), abre a busca pelo nome.
+
+## Faixa tocando em listas (2026-11-28)
+
+- **Uma linha só** por lista mostra "tocando" (barras, faixa lateral e fundo): a entrada que está tocando (`entryId`, preservado pelo player nativo); em outra lista, a primeira com a mesma faixa ou o mesmo título e artista (`playingRowIndex`).
+- As **outras linhas da mesma música** só têm o título em verde. Na fila vale o mesmo, pela posição do player.
+
+## Ícones, banner e abertura no Android (2026-11-28)
+
+- **Artes de origem:** `src-tauri/icons/android-source/` (frente transparente, fundo e banner). Para refazer os PNGs: `.scriptsandroid-icons.ps1` (símbolo a 70%; o fundo é achatado sobre `#0B0D12`).
+- **Vetores** (editados direto em `res/drawable`): `ic_launcher_monochrome` (tema do Android 13+) e `ic_notification` (versão simplificada: duas órbitas e três bolinhas; só na notificação de música).
+- **Abertura:** Android 12+ mostra o ícone sobre `#0B0D12`; antes disso, só o fundo escuro. O desktop continua com o ícone anterior.
+
+## Botão voltar no Android (2026-11-27)
+
+O `MainActivity` pergunta à página (`window.__vibedeckBack`) antes de sair do app, no celular e na TV. Ela fecha uma coisa por vez, a de cima primeiro (menu de contexto, janela das Fontes, fila, configurações, logs, visualizador, capa, player da TV, menu lateral), depois volta para a Início. Só na Início, sem nada aberto, o app é fechado. **Janela ou painel novo precisa entrar nessa lista** (`registerTvBack` no App.vue).
+
+## Janela de celular no desktop (ferramenta de desenvolvimento, 2026-11-27)
+
+- Num build de **debug no desktop**, escolher o layout **Celular** em Configurações → Geral deixa a janela com formato de telefone (390 × 844, ou a altura que couber na tela), redimensionável de 360 a **760 px** de largura (onde terminam os estilos de celular). A janela normal não passa de 960 px para baixo (`tauri.conf.json`).
+- Ao sair do layout Celular, voltam o tamanho, os limites e o estado maximizado de antes. O layout **Automático** não mexe na janela.
+
+## Simular toque (ferramenta de desenvolvimento, 2026-11-27)
+
+Três perguntas separadas: **onde roda** (`isAndroidDevice()`), **que layout mostra** (a opção de layout) e **se o toque é simulado**. A simulação não muda as outras duas e não finge ser Android.
+
+Liga só quando as quatro valem: build de **debug no Windows** (no release o código nativo não existe), **fora do Android**, layout **Celular escolhido à mão** (no automático não liga) e a opção **Configurações → Desenvolvedor → Simular toque** marcada (desligada por padrão).
+
+- Reproduz: CSS `hover: none` e `pointer: coarse`, eventos de toque, tocar, segurar (menu de contexto) e arrastar para rolar.
+- Não reproduz: tamanho e imprecisão do dedo, vários dedos, teclado virtual, bordas da tela, botão voltar, recursos do Android nem o desempenho. `ontouchstart` em `window` só aparece depois de recarregar.
+- Para telas que dependem de hover, perguntar pela capacidade (`@media (hover: none)`), não pelo aparelho.
+
+## Equalizador e ganho (2026-11-27)
+
+- Configurações → **Áudio**: ganho (−12 a +12 dB, vale também com o equalizador desligado), equalizador de 10 faixas (31 Hz a 16 kHz, ±12 dB), predefinições e restaurar. Guardado no aparelho (`vibedeck:audio-settings`).
+- Aplicado no motor nativo (`src-tauri/src/audio/equalizer.rs`), entre a leitura do visualizador e o volume: as barras continuam descrevendo a música original.
+- Desligado (ou plano) e com ganho em 0 dB, as amostras passam intactas e sem custo; só as faixas alteradas são calculadas.
+- Reforços que passariam do limite são suavizados perto do topo, em vez de cortados.
+- No controle da TV: cima e baixo mudam de linha; esquerda e direita ajustam.
+
+## Anel de foco (2026-11-27)
+
+- **Um só anel**, para controle e teclado, em `src/styles/shared/focus.css`: duas **meias-luas**, **verde** em cima e à esquerda e **branca** embaixo e à direita, que afinam nos cantos **sem se encostar**. As cores guardam a memória da época em que o app tinha dois anéis; as pontas abertas surgiram como falha durante a construção e viraram parte do desenho.
+- São duas sombras deslocadas em sentidos opostos, sem expansão. O formato vem dos cantos arredondados: elemento sem canto próprio recebe um nesse arquivo.
+- Componente novo **não** define `outline` ou sombra própria para foco. Linhas de caixas com rolagem entram na lista do anel interno.
+- Ao receber o foco, as meias-luas **se abrem** a partir do elemento em 0,16 s (só na entrada; sem movimento quando o sistema pede movimento reduzido). Anima-se apenas `--focus-open`, para não apagar as transições de cada componente.
+- Mais grosso na TV; no tema claro, a metade branca vira escura. O realce de passar o mouse não é o anel e não mudou.
+
+## Desempenho na TV (2026-11-27)
+
+- Medido numa TV TCL (armv7, 2 GB, WebView a 960×540 com DPR 2) na playlist de 632 faixas, tocando: de **10,7 FPS** (quadro típico de 100 ms, picos de 250 ms) para **47 FPS** (16,7 ms típico, 34 ms no p95).
+- **Causa 1 — App inteiro re-renderizando:** os níveis do visualizador (a cada 16 ms) e a posição da música (a cada 250 ms) eram `ref`s usados no template do App.vue, então cada atualização refazia o template todo (inclusive centenas de linhas de faixas): 68% do JS. Agora chegam por um "canal" que só quem desenha lê (`visualizers/levels-feed.ts`: `:feed` no visualizador, `PlayerProgress.vue` para a barra e os tempos). Regra: valor que muda várias vezes por segundo não entra no template do App.
+- **Causa 2 — variável CSS em `<html>`:** mudar um custom property no elemento raiz faz o navegador recalcular o estilo da página inteira (~340 ms por vez na TV). O anel de progresso da aba "Tocando" agora recebe `--progress` no próprio elemento. Regra: nada que muda com frequência em `document.documentElement.style`; trocas de classe no `<html>` (abrir o player, modo ocioso) custam um recálculo cada, aceitável só por serem raras.
+- **Animações contínuas:** só `transform` e `opacity` (animar `height` ou `box-shadow` repinta a cada quadro). Mesmo assim, barras animadas dentro do menu que rola derrubavam a Início de 59 para 30 FPS: na miniatura da playlist elas são paradas. Medir na TV antes de criar outra animação contínua.
+- **Foco do controle:** o brilho da borda mede todos os alvos, então só é calculado quando o foco para (150 ms), e é aplicado direto nos dois elementos (`data-hint`), sem passar pelo template do App.
+- Como medir: `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` e usar o DevTools (ou CDP) no WebView da TV; `top -H` no aparelho mostra a thread `CrRendererMain` (o JS e o estilo). A build é a de debug (o Rust sem otimização pesa no áudio, não na interface).
+- Próximo ganho possível: desenhar o visualizador a 30 FPS na TV.
+
+## Listas longas: `VirtualList` (2026-11-27)
+
+Toda lista que pode passar de algumas dezenas de itens usa `components/VirtualList.vue` (a conta fica em `services/virtual-window.ts`, sem DOM). Hoje: faixas da playlist e fila do player.
+
+```vue
+<VirtualList ref="list" :items="tracks" :item-key="trackKey" :estimated-height="64" :keep="[currentIndex]">
+  <template #default="{ item, index }">
+    <button class="row">{{ index + 1 }} {{ item.title }}</button>
+  </template>
+</VirtualList>
+```
+
+- **Um elemento por item** no slot. Ele é medido, então linhas podem ter alturas diferentes; `estimatedHeight` vale até a medição.
+- **Sem margem vertical** nas linhas (use padding ou borda), senão a posição calculada se desalinha.
+- **Estado por binding**, nunca mexendo no DOM: linhas nascem durante a rolagem.
+- **Para mostrar um item distante**, `list.scrollToIndex(index, 'center')`; não procurar a linha com `querySelector`.
+- A linha com foco e as de `keep` continuam renderizadas fora da tela (o controle da TV e o menu de contexto voltam para elas).
+- `overscan` (8) é o que o controle da TV tem para andar além da borda; `threshold` (60): abaixo disso a lista é renderizada inteira.
+- Quem rola pode ser qualquer ancestral (a caixa da lista no desktop e na TV, a página no celular).
+- Seletores CSS não podem contar com as linhas como filhas diretas da caixa, nem com `:nth-child`.
+- Limite: a busca do navegador (Ctrl+F) e leitores de tela só enxergam as linhas renderizadas (a fila informa `aria-posinset`/`aria-setsize`).
+
+## Ideias futuras (planejado, nada implementado)
+
+### Modo comércio (2026-11-27)
+
+Para estabelecimentos (bar, loja, academia) com o VibeDeck numa TV: no modo só visualizador da tela do player, além do visualizador e da faixa atual, aparecem anúncios do próprio estabelecimento.
+
+- **Sem tocar na música:** os anúncios são só imagem (ou vídeo sem som). Não pausam, não abaixam o volume, não mudam a fila nem a ordem das faixas.
+- **Quando aparecem:** só no modo ocioso (15 s sem entrada). Qualquer entrada do controle volta aos controles, como hoje.
+- **Onde ficam:** numa área reservada da tela ocioso, sem cobrir a capa e o título da faixa, e dentro da margem de segurança da TV.
+- **Conteúdo:** imagens escolhidas pelo dono, com tempo de exibição e rotação configuráveis. A primeira versão pode usar arquivos locais, sem depender de rede.
+- **Ativação:** desligado por padrão, numa opção própria das configurações. Fora do modo comércio, nada muda.
+- **A decidir:** formato aceito (imagem, vídeo mudo), proporção da área, se os anúncios dividem a tela com o visualizador ou se alternam com ele, e se há agendamento por horário.

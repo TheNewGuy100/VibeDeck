@@ -181,6 +181,21 @@ export function sameTrackByTitleAndArtist(left: Pick<LibraryItem, 'title' | 'art
     && left.artist.trim().toLocaleLowerCase() === right.artist.trim().toLocaleLowerCase();
 }
 
+/**
+ * The one row of a list that shows as playing, when the song may be in it more than once: the very entry that is
+ * playing when the list has it (the queue's own playlist), otherwise the first row with that track, otherwise
+ * the first row with the same title and artist. -1 when the song is not in the list. The other rows of the
+ * same song get a quieter mark.
+ */
+export function playingRowIndex<T extends Pick<LibraryItem, 'id' | 'title' | 'artist' | 'entryId'>>(rows: readonly T[], current: T | null | undefined): number {
+  if (!current) return -1;
+  const first = (matches: (row: T) => boolean) => rows.findIndex(matches);
+  const entry = current.entryId ? first((row) => row.entryId === current.entryId) : -1;
+  if (entry >= 0) return entry;
+  const same = first((row) => row.id === current.id);
+  return same >= 0 ? same : first((row) => sameTrackByTitleAndArtist(row, current));
+}
+
 export function shuffleTracks<T>(tracks: T[], random = Math.random) {
   const shuffled = [...tracks];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {

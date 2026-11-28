@@ -16,6 +16,8 @@ export interface LibraryItem {
   fileName?: string;
   durationSeconds?: number;
   youtubeId?: string;
+  /** The row's own id in a YouTube Music playlist of the user: tells two copies of one video apart. */
+  entryId?: string;
   managedPath?: string;
   /** Legacy local-file flag: `false` means the managed file is gone. Prefer `unavailableReason`. */
   available?: boolean;
@@ -31,4 +33,6 @@ export interface Playlist {
   allowLocal?: boolean;
   continuation?: string | null;
   terminal?: boolean;
+  /** A YouTube Music playlist the user owns: the only kind that accepts new tracks. */
+  owned?: boolean;
 }

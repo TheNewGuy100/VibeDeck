@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isCurrentPlayerEndEvent } from '../interfaces/player';
-import { advanceQueueContext, firstAllowedIndex, createQueueContext, nextPreparableTrack, preparationTargets, upcomingPreparableTracks, createQueueMoveIntent, createSelectedTrackQueue, isCurrentPlayerRequest, manualQueueIndex, nextQueueIndex, nextRepeatMode, parsePersistedPlayerState, queueForRepeatTransition, queueIndexForTrack, sameTrackByTitleAndArtist, freshShuffledContext, shuffleQueueContext, shuffleTracks } from './player-state';
+import { advanceQueueContext, firstAllowedIndex, createQueueContext, nextPreparableTrack, preparationTargets, upcomingPreparableTracks, createQueueMoveIntent, createSelectedTrackQueue, isCurrentPlayerRequest, manualQueueIndex, nextQueueIndex, nextRepeatMode, parsePersistedPlayerState, queueForRepeatTransition, queueIndexForTrack, sameTrackByTitleAndArtist, freshShuffledContext, shuffleQueueContext, shuffleTracks , playingRowIndex } from './player-state';
 
 const track = { id: '1', title: 'Song', artist: 'Artist', album: 'Album', duration: '1:00', source: 'youtube' as const, accent: '#000' };
 
@@ -387,5 +387,20 @@ describe('queue movement over blocked tracks', () => {
     expect(createQueueMoveIntent(3, 5, -1, 'off', 7, allowed)?.toIndex).toBe(1);
     expect(createQueueMoveIntent(4, 5, 1, 'off', 7, allowed)).toBeNull();
     expect(createQueueMoveIntent(1, 5, 1, 'off', 7)?.toIndex).toBe(2);
+  });
+});
+
+describe('playingRowIndex', () => {
+  const row = (id: string, entryId?: string, title = id) => ({ id, entryId, title, artist: 'a' });
+  const list = [row('x', 'e1'), row('y', 'e2'), row('x', 'e3'), row('z', 'e4', 'y')];
+  it('marks the very entry that plays, not the first copy', () => {
+    expect(playingRowIndex(list, row('x', 'e3'))).toBe(2);
+  });
+  it('in another list marks the first copy, then the first with the same name', () => {
+    expect(playingRowIndex(list, row('x', 'other'))).toBe(0);
+    expect(playingRowIndex(list, row('nowhere', undefined, 'y'))).toBe(1);
+  });
+  it('marks nothing for a song that is not there', () => {
+    expect([playingRowIndex(list, row('q')), playingRowIndex(list, null)]).toEqual([-1, -1]);
   });
 });

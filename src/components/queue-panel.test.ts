@@ -18,7 +18,7 @@ const mountQueue = (overrides: Partial<{
 
 describe('QueuePanel', () => {
   it('keeps the requested trigger, badge, panel offset, and responsive sizing rules', () => {
-    const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const styles = ['src/styles/shared/components.css', 'src/styles/desktop.css'].map((file) => readFileSync(resolve(process.cwd(), file), 'utf8')).join('\n');
     expect(styles).toMatch(/\.queue-trigger\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s);
     expect(styles).toMatch(/\.queue-trigger-count\s*\{[^}]*top:\s*-7px;[^}]*right:\s*-16px;/s);
     expect(styles).toMatch(/\.queue-panel\s*\{[^}]*bottom:\s*43px;/s);

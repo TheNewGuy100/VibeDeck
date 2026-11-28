@@ -1,0 +1,20 @@
+/*
+ * The app's scrollbars, vertical and horizontal, in one place. Do not set `scrollbar-width` or
+ * `scrollbar-color` anywhere (`none` aside): Chromium then ignores these rules and draws the system bar.
+ * A new scrolling area needs nothing.
+ */
+:root { --scroll-size: 10px; --scroll-gap: 3px; --scroll-thumb: #343c4a; --scroll-thumb-hover: #596477; --scroll-thumb-active: #b9f36b; }
+.light-theme { --scroll-thumb: #bcc3b4; --scroll-thumb-hover: #98a18e; --scroll-thumb-active: #67963d; }
+
+::-webkit-scrollbar { width: var(--scroll-size); height: var(--scroll-size); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; }
+/* The transparent border keeps the thumb slim and rounded while the area to grab stays comfortable. */
+::-webkit-scrollbar-thumb { min-width: 40px; min-height: 40px; border: var(--scroll-gap) solid transparent; border-radius: 999px; background: var(--scroll-thumb); background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-active); }
+
+/* Touch: a finger scrolls the content itself. Vertical bars become a thin hint, and rows swiped sideways have none
+   (the card cut off at the edge already says there is more). */
+html.layout-mobile { --scroll-size: 4px; --scroll-gap: 0px; }
+html.phone-gestures .home-row-cards::-webkit-scrollbar { display: none; }

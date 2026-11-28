@@ -1,10 +1,16 @@
 package com.vibedeck.desktop
 
+import android.app.UiModeManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -19,6 +25,22 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     page = webView
+    webView.addJavascriptInterface(DeviceBridge(this), "VibeDeckDevice")
+  }
+
+  /** Hands Back to the system's own handling, with our callback switched off so it is not asked again. */
+  private fun fallBack(callback: OnBackPressedCallback) {
+    callback.isEnabled = false
+    onBackPressedDispatcher.onBackPressed()
+    callback.isEnabled = true
+  }
+
+  /** Tells the page what kind of device it runs on (the system knows; the user agent does not say). */
+  class DeviceBridge(private val activity: MainActivity) {
+    @JavascriptInterface
+    fun isTelevision(): Boolean =
+      activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        (activity.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
   }
 
   // The page is stopped in the background: the queue, the media buttons and the seek are all
@@ -52,6 +74,17 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
+
+    // Back goes to the page first (the TV closes overlays and returns home there). Only when the page does
+    // not handle it does the system take over, which leaves the app from the home screen.
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        val view = page ?: return fallBack(this)
+        view.evaluateJavascript("(function(){ return !!(window.__vibedeckBack && window.__vibedeckBack()); })()") { handled ->
+          if (handled != "true") fallBack(this)
+        }
+      }
+    })
 
     // Edge-to-edge is enforced on recent Android versions, which would draw the page under the
     // status bar, the camera cutout and the navigation bar. The page is kept inside the safe area

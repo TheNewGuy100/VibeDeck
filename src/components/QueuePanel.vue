@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { sameTrackByTitleAndArtist } from '../services/player-state';
+import { Music } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
+import VirtualList from './VirtualList.vue';
 
 export interface QueueTrack {
   id: string;
@@ -8,6 +11,8 @@ export interface QueueTrack {
   cover: string;
   accent: string;
   source: string;
+  /** Put there by "Tocar a seguir" and not played yet. */
+  upNext?: boolean;
 }
 
 const props = defineProps<{
@@ -16,6 +21,10 @@ const props = defineProps<{
   currentTrackId: string | null;
   currentTrackIndex: number;
   isPlaying: boolean;
+  /** Focus the close button on opening (off on TV, where the player screen decides the focus). */
+  autoFocus?: boolean;
+  /** Slide in and out (the phone's expanded player; the styles are in mobile-player.css). */
+  slide?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -25,10 +34,25 @@ const emit = defineEmits<{
 
 const closeButton = ref<HTMLButtonElement | null>(null);
 const triggerButton = ref<HTMLButtonElement | null>(null);
-const listElement = ref<HTMLElement | null>(null);
+const list = ref<{ scrollToIndex: (index: number, block?: ScrollLogicalPosition) => Promise<void> } | null>(null);
+// With its place: the same track can be in the queue twice.
+const queueKey = (track: QueueTrack, index: number) => `${track.id}-${index}`;
 const countLabel = computed(() => `${props.tracks.length} ${props.tracks.length === 1 ? 'faixa' : 'faixas'}`);
+const currentIndex = computed(() => props.tracks.findIndex((track, index) => isCurrent(track, index)));
+// The playing row stays rendered: the TV remote lands on it when it enters the queue.
+const keptRows = computed(() => [currentIndex.value]);
+const nowTrack = computed(() => props.tracks[currentIndex.value] ?? null);
+/** One row only, even with the track twice in the queue: the player's own position when it names the track. */
 function isCurrent(track: QueueTrack, index: number) {
-  return props.currentTrackId ? track.id === props.currentTrackId : index === props.currentTrackIndex;
+  const at = props.currentTrackIndex;
+  if (!props.currentTrackId) return index === at;
+  if (at !== undefined && at !== null && props.tracks[at]?.id === props.currentTrackId) return index === at;
+  return track.id === props.currentTrackId && index === props.tracks.findIndex((other) => other.id === props.currentTrackId);
+}
+/** Another row of the song that is playing: marked, quietly. */
+function isEcho(track: QueueTrack, index: number) {
+  const playing = nowTrack.value;
+  return Boolean(playing) && index !== currentIndex.value && sameTrackByTitleAndArtist(track, playing!);
 }
 
 function closePanel() {
@@ -45,11 +69,11 @@ function handleKeydown(event: KeyboardEvent) {
 
 // Opening the queue shows the track that is playing, and a track change while it is open follows it.
 function revealCurrent() {
-  nextTick(() => listElement.value?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView?.({ block: 'center' }));
+  nextTick(() => void list.value?.scrollToIndex(currentIndex.value, 'center'));
 }
 watch(() => props.open, (isOpen) => {
   if (isOpen) {
-    nextTick(() => closeButton.value?.focus());
+    if (props.autoFocus !== false) nextTick(() => closeButton.value?.focus());
     revealCurrent();
   }
 });
@@ -80,6 +104,7 @@ watch(() => [props.currentTrackId, props.currentTrackIndex], () => { if (props.o
       <span class="queue-trigger-count" aria-hidden="true">{{ tracks.length }}</span>
     </button>
 
+    <Transition name="queue-slide" :css="Boolean(slide)">
     <section
       v-if="open"
       id="player-queue-panel"
@@ -88,6 +113,18 @@ watch(() => [props.currentTrackId, props.currentTrackIndex], () => { if (props.o
       aria-modal="false"
       aria-labelledby="player-queue-title"
     >
+      <!-- TV: the playing track in large, above the queue (the visualizer shows through the panel behind). -->
+      <div v-if="nowTrack" class="queue-now" aria-live="polite">
+        <span class="queue-now-cover" :style="{ backgroundColor: nowTrack.accent }">
+          <img v-if="nowTrack.cover" :src="nowTrack.cover" alt="" />
+        </span>
+        <div>
+          <small>TOCANDO AGORA</small>
+          <strong>{{ nowTrack.title }}</strong>
+          <span>{{ nowTrack.artist }}</span>
+        </div>
+      </div>
+
       <header class="queue-header">
         <div>
           <span class="queue-eyebrow">TOCANDO A SEGUIR</span>
@@ -96,18 +133,21 @@ watch(() => [props.currentTrackId, props.currentTrackIndex], () => { if (props.o
         <button ref="closeButton" class="queue-close" type="button" aria-label="Fechar fila" @click="closePanel">×</button>
       </header>
 
-      <div v-if="tracks.length" ref="listElement" class="queue-list" role="list" aria-label="Faixas na fila">
+      <div v-if="tracks.length" class="queue-list" role="list" aria-label="Faixas na fila">
+        <VirtualList ref="list" :items="tracks" :item-key="queueKey" :estimated-height="64" :keep="keptRows">
+          <template #default="{ item: track, index }">
         <button
-          v-for="(track, index) in tracks"
-          :key="track.id"
           class="queue-row track-row"
           :class="{
             'current-track-match': isCurrent(track, index),
             'current-track-playing': isCurrent(track, index) && isPlaying,
+            'current-track-echo': isEcho(track, index),
           }"
           type="button"
           role="listitem"
           :aria-current="isCurrent(track, index) ? 'true' : undefined"
+          :aria-setsize="tracks.length"
+          :aria-posinset="index + 1"
           :aria-label="`${index + 1}. ${track.title} — ${track.artist}${isCurrent(track, index) ? (isPlaying ? ', tocando' : ', pausada') : ''}`"
       @click="emit('select-track', { queueIndex: index, trackId: track.id })"
         >
@@ -119,15 +159,19 @@ watch(() => [props.currentTrackId, props.currentTrackIndex], () => { if (props.o
           <span class="queue-track-info">
             <strong>{{ track.title }}</strong>
             <small>{{ track.artist }}</small>
+            <em v-if="track.upNext" class="queue-upnext">A seguir</em>
           </span>
           <span class="queue-source">{{ track.source }}</span>
         </button>
+          </template>
+        </VirtualList>
       </div>
       <div v-else class="queue-empty" role="status">
-        <span class="queue-empty-icon" aria-hidden="true">♫</span>
+        <span class="queue-empty-icon" aria-hidden="true"><Music :size="22" :stroke-width="1.8" /></span>
         <strong>Sua fila está vazia</strong>
         <span>Adicione uma faixa para continuar ouvindo.</span>
       </div>
     </section>
+    </Transition>
   </div>
 </template>

@@ -7,14 +7,16 @@ import { buildSourceCards, formatBytes, isSourceId, normalizeLibraryName, plural
 
 export interface FavoriteSummary { id: string; name: string; count: number; playable: number; covers: string[] }
 export interface YoutubeSummary { connected: boolean; playlists: number; tracks: number; ready: number }
-export interface YoutubePlaylistSummary { id: string; name: string; count: number; covers: string[]; /** Every track is loaded. */ ready: boolean; loading: boolean; progressText: string | null; progressPercent: number | null; error: string | null }
+export interface YoutubePlaylistSummary { id: string; name: string; count: number; covers: string[]; /** Every track is loaded. */ ready: boolean; loading: boolean; progressText: string | null; progressPercent: number | null; error: string | null; /** The user owns it (it accepts new tracks). */ owned?: boolean }
 
 type Dialog =
   | { kind: 'create' }
   | { kind: 'rename'; id: string }
   | { kind: 'delete'; id: string }
   | { kind: 'folder'; libraryId: string | null }
-  | { kind: 'purge' };
+  | { kind: 'purge' }
+  | { kind: 'newPlaylist' }
+  | { kind: 'deletePlaylist'; id: string };
 
 const SOURCE_STORAGE_KEY = 'vibedeck.sources.selected';
 
@@ -42,6 +44,8 @@ const emit = defineEmits<{
   importFiles: [libraryId: string | null];
   importFolder: [libraryId: string | null, subfoldersAsLibraries: boolean];
   purge: [];
+  createPlaylist: [name: string];
+  deletePlaylist: [id: string];
   connect: [];
   disconnect: [];
 }>();
@@ -84,6 +88,21 @@ const folderTarget = computed(() => {
   const current = dialog.value;
   return current?.kind === 'folder' ? props.libraries.find((library) => library.id === current.libraryId) ?? null : null;
 });
+const playlistTarget = computed(() => {
+  const current = dialog.value;
+  return current?.kind === 'deletePlaylist' ? props.youtubePlaylists.find((playlist) => playlist.id === current.id) ?? null : null;
+});
+/** The YouTube Music limit on playlist names. */
+const playlistNameError = computed(() => (dialog.value?.kind === 'newPlaylist' && /[<>]/.test(name.value) ? 'O nome não pode ter < ou >.' : null));
+const canSubmitPlaylist = computed(() => name.value.trim() !== '' && !playlistNameError.value);
+const dialogTitles: Record<Dialog['kind'], string> = { create: 'Nova biblioteca', rename: 'Renomear biblioteca', delete: 'Excluir biblioteca', folder: 'Importar pasta', purge: 'Limpar arquivos sem uso', newPlaylist: 'Nova playlist no YouTube Music', deletePlaylist: 'Excluir playlist do YouTube Music' };
+const submitLabels: Record<Dialog['kind'], string> = { create: 'Criar', rename: 'Salvar', delete: 'Excluir biblioteca', folder: 'Escolher pasta…', purge: 'Apagar arquivos', newPlaylist: 'Criar playlist', deletePlaylist: 'Excluir playlist' };
+const destructive = computed(() => dialog.value?.kind === 'delete' || dialog.value?.kind === 'purge' || dialog.value?.kind === 'deletePlaylist');
+const submitBlocked = computed(() => {
+  const kind = dialog.value?.kind;
+  if (kind === 'newPlaylist') return !canSubmitPlaylist.value;
+  return (kind === 'create' || kind === 'rename') && !canSubmitName.value;
+});
 const totalBytes = computed(() => props.libraries.reduce((total, library) => total + library.bytes, 0));
 
 function selectSource(id: SourceId) {
@@ -118,6 +137,8 @@ function openRename(id: string) {
 function openDelete(id: string) { if (props.libraries.some((item) => item.id === id)) show({ kind: 'delete', id }); }
 function openFolderImport(libraryId: string | null = null) { show({ kind: 'folder', libraryId }); }
 function openPurge() { if (props.orphans?.count) show({ kind: 'purge' }); }
+function openNewPlaylist() { show({ kind: 'newPlaylist' }); }
+function openDeletePlaylist(id: string) { if (props.youtubePlaylists.some((item) => item.id === id && item.owned)) show({ kind: 'deletePlaylist', id }); }
 
 function submit() {
   const current = dialog.value;
@@ -127,6 +148,8 @@ function submit() {
   else if (current.kind === 'delete') emit('delete', current.id);
   else if (current.kind === 'folder') emit('importFolder', current.libraryId, subfolders.value);
   else if (current.kind === 'purge') emit('purge');
+  else if (current.kind === 'newPlaylist' && canSubmitPlaylist.value) emit('createPlaylist', name.value.trim());
+  else if (current.kind === 'deletePlaylist' && playlistTarget.value) emit('deletePlaylist', current.id);
   else return;
   close();
 }
@@ -138,7 +161,9 @@ function onKeydown(event: KeyboardEvent) {
 watch(dialog, (value) => {
   if (value) {
     document.addEventListener('keydown', onKeydown, true);
-    void nextTick(() => (nameInput.value ?? panel.value?.querySelector<HTMLElement>('button.primary'))?.focus());
+    // Deleting from the account starts on Cancel: a single OK of the TV remote must not do it.
+    const first = value.kind === 'deletePlaylist' ? '.lib-dialog-actions button[type="button"]' : 'button.primary';
+    void nextTick(() => (nameInput.value ?? panel.value?.querySelector<HTMLElement>(first))?.focus());
   } else {
     document.removeEventListener('keydown', onKeydown, true);
     returnFocus?.focus();
@@ -147,7 +172,14 @@ watch(dialog, (value) => {
 });
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true));
 
-defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge });
+/** For Android's Back: closes the open dialog and says whether there was one. */
+function closeDialog(): boolean {
+  if (!dialog.value) return false;
+  dialog.value = null;
+  return true;
+}
+
+defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge, openNewPlaylist, openDeletePlaylist, closeDialog });
 </script>
 
 <template>
@@ -232,6 +264,7 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
           </div>
           <div class="lib-actions">
             <button v-if="youtube.connected" type="button" class="lib-btn" @click="emit('disconnect')">Desconectar</button>
+            <button v-if="youtube.connected" type="button" class="lib-btn primary" @click="openNewPlaylist">+ Nova playlist</button>
             <button v-else type="button" class="lib-btn primary" @click="emit('connect')">Conectar conta</button>
           </div>
         </div>
@@ -241,7 +274,7 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
               v-for="playlist in youtubePlaylists"
               :key="playlist.id"
               :name="playlist.name"
-              :meta="playlist.error ? 'Não carregada' : playlist.count ? pluralize(playlist.count, 'faixa', 'faixas') : playlist.ready ? 'Playlist vazia' : 'Carrega ao abrir ou tocar'"
+              :meta="(playlist.owned ? 'Sua · ' : '') + (playlist.error ? 'Não carregada' : playlist.count ? pluralize(playlist.count, 'faixa', 'faixas') : playlist.ready ? 'Playlist vazia' : 'Carrega ao abrir ou tocar')"
               :can-play="!(playlist.ready && playlist.count === 0)"
               disabled-reason="Playlist vazia"
               :covers="playlist.covers"
@@ -255,7 +288,11 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
               @play="emit('play', playlist.id)"
               @shuffle="emit('shuffle', playlist.id)"
               @retry="emit('retry', playlist.id)"
-            />
+            >
+              <template v-if="playlist.owned" #default>
+                <button type="button" class="lib-link danger" @click="openDeletePlaylist(playlist.id)">Excluir</button>
+              </template>
+            </PlaylistCard>
           </div>
           <div v-else class="lib-empty"><strong>Nenhuma playlist sincronizada</strong><span>As playlists da sua conta aparecem aqui depois da sincronização.</span></div>
         </template>
@@ -288,13 +325,27 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
     </div>
 
     <div v-if="dialog" class="lib-overlay" @click.self="close">
-      <form ref="panel" class="lib-dialog" role="dialog" aria-modal="true" :aria-label="dialog.kind === 'create' ? 'Nova biblioteca' : dialog.kind === 'rename' ? 'Renomear biblioteca' : dialog.kind === 'delete' ? 'Excluir biblioteca' : dialog.kind === 'folder' ? 'Importar pasta' : 'Limpar arquivos sem uso'" @submit.prevent="submit">
+      <form ref="panel" class="lib-dialog" role="dialog" aria-modal="true" :aria-label="dialogTitles[dialog.kind]" @submit.prevent="submit">
         <template v-if="dialog.kind === 'create' || dialog.kind === 'rename'">
           <h3>{{ dialog.kind === 'create' ? 'Nova biblioteca' : 'Renomear biblioteca' }}</h3>
           <label class="lib-field">Nome
             <input ref="nameInput" v-model="name" type="text" maxlength="120" autocomplete="off" :aria-invalid="Boolean(nameError)" aria-describedby="lib-name-error" />
           </label>
           <p id="lib-name-error" class="lib-error" role="alert">{{ nameError }}</p>
+        </template>
+
+        <template v-else-if="dialog.kind === 'newPlaylist'">
+          <h3>Nova playlist</h3>
+          <label class="lib-field">Nome
+            <input ref="nameInput" v-model="name" type="text" maxlength="150" autocomplete="off" :aria-invalid="Boolean(playlistNameError)" aria-describedby="lib-playlist-error" />
+          </label>
+          <p id="lib-playlist-error" class="lib-error" role="alert">{{ playlistNameError }}</p>
+          <p class="lib-note">Ela é criada na sua conta do YouTube Music como privada.</p>
+        </template>
+
+        <template v-else-if="dialog.kind === 'deletePlaylist' && playlistTarget">
+          <h3>Excluir “{{ playlistTarget.name }}”?</h3>
+          <p>A playlist é apagada da sua conta do YouTube Music, em todos os seus aparelhos. Isso não pode ser desfeito. As músicas continuam disponíveis no YouTube Music.</p>
         </template>
 
         <template v-else-if="dialog.kind === 'delete' && target">
@@ -316,8 +367,8 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge }
 
         <div class="lib-dialog-actions">
           <button type="button" class="lib-btn" @click="close">Cancelar</button>
-          <button type="submit" :class="['lib-btn', 'primary', { danger: dialog.kind === 'delete' || dialog.kind === 'purge' }]" :disabled="(dialog.kind === 'create' || dialog.kind === 'rename') && !canSubmitName">
-            {{ dialog.kind === 'create' ? 'Criar' : dialog.kind === 'rename' ? 'Salvar' : dialog.kind === 'delete' ? 'Excluir biblioteca' : dialog.kind === 'folder' ? 'Escolher pasta…' : 'Apagar arquivos' }}
+          <button type="submit" :class="['lib-btn', 'primary', { danger: destructive }]" :disabled="submitBlocked">
+            {{ submitLabels[dialog.kind] }}
           </button>
         </div>
       </form>

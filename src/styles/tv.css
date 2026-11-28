@@ -1,0 +1,366 @@
+/* TV layout base: the shell geometry this design starts from (its own copy, so desktop changes do not reach it). */
+:where(html.tv-layout) .app-shell { width: 100dvw; height: 100dvh; min-height: 100dvh; display: grid; grid-template-columns: 244px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+:where(html.tv-layout) .sidebar { width: 244px; height: calc(100dvh - 92px); min-height: 0; padding: 30px 16px; display: flex; flex-direction: column; overflow-y: auto; }
+:where(html.tv-layout) .brand { position: sticky; top: -30px; z-index: 3; display: flex; align-items: center; justify-content: center; margin: -30px -16px 0; padding: 8px 0 31px; }
+:where(html.tv-layout) .content { width: min(1080px, 100%); min-width: 0; height: calc(100dvh - 92px); margin: 0 auto; padding: 96px 56px 28px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+:where(html.tv-layout) .topbar { position: fixed; top: 0; right: 0; left: 244px; z-index: 4; height: 72px; padding: 0 56px; display: flex; align-items: center; gap: 22px; }
+:where(html.tv-layout) .player-bar { height: 92px; padding: 0 28px; position: fixed; right: 0; bottom: 0; left: 0; z-index: var(--z-player); display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; }
+:where(html.tv-layout) .repeat-control { position: fixed; right: 295px; bottom: 26px; z-index: var(--z-player); width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+:where(html.tv-layout) .playlist-visualizer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 244px; z-index: 0; }
+:where(html.tv-layout) .visualizer-drawer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 0; z-index: var(--z-panel); overflow: hidden; }
+:where(html.tv-layout) .queue-widget { position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); z-index: var(--z-panel); }
+:where(html.tv-layout) .queue-panel { width: min(390px, calc(100vw - 32px)); max-height: min(590px, calc(100dvh - 140px)); position: absolute; right: 0; bottom: 43px; display: flex; flex-direction: column; overflow: hidden; }
+:where(html.tv-layout) .repeat-control { right: 250px; }
+:where(html.tv-layout) .topbar { padding: 0 12px !important; }
+
+/* TV layout (html.tv-layout). Only loaded for the TV design; rules here override desktop and mobile. */
+/* TV layout only (html.tv-layout): the header (search, settings, sync, account) sits at the top of the
+   sidebar, so the page gets the whole height. Desktop and phone keep the header above the page. */
+.sidebar-header-slot { display: none; }
+.tv-layout .sidebar-header-slot { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+.tv-layout .sidebar .topbar { position: static; width: 100%; height: auto; padding: 0; flex-direction: column; align-items: stretch; gap: 10px; background: transparent; border: 0; }
+.tv-layout .sidebar .topbar .search-box { width: 100%; min-height: 56px; }
+.tv-layout .sidebar .topbar .search-box input { font-size: 20px; }
+.tv-layout .tv-recent-searches { display: flex; flex-wrap: wrap; gap: 8px; }
+.tv-recent-chip, .tv-recent-clear { min-height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: inherit; font: inherit; font-size: 18px; cursor: pointer; }
+.tv-recent-clear { opacity: .75; }
+.tv-recent-chip:focus-visible, .tv-recent-clear:focus-visible, .tv-layout .search-box:focus-within { outline: 3px solid #fff; outline-offset: 3px; }
+.tv-layout .sidebar .topbar .header-settings { margin-left: 0; width: 100%; justify-content: center; }
+.tv-layout .content { padding-top: 28px; }
+.tv-layout .playlist-visualizer, .tv-layout .visualizer-drawer { top: 0; }
+
+.setting-row > span:first-child { min-width: 0; }
+.setting-row > .theme-switch { flex: 0 0 auto; flex-wrap: nowrap; }
+.setting-row .theme-switch button { white-space: nowrap; }
+
+/* TV rail: the side menu is an icon rail until focus (or the menu toggle) opens it over the content. */
+.tv-layout .sidebar { width: 96px; overflow: hidden; transition: width 180ms ease; }
+.tv-layout .sidebar.open, .tv-layout .sidebar:focus-within { width: 380px; z-index: var(--z-panel); box-shadow: 14px 0 40px #000a; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item { font-size: 0; justify-content: center; padding-left: 0; padding-right: 0; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item > span { font-size: 24px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .section-label,
+.tv-layout .sidebar:not(.open):not(:focus-within) .sidebar-footer,
+.tv-layout .sidebar:not(.open):not(:focus-within) .btn-label,
+.tv-layout .sidebar:not(.open):not(:focus-within) .sidebar-header-slot small { display: none; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button { font-size: 0; justify-content: center; min-height: 48px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .brand-logo { max-width: 56px; }
+.tv-layout .app-shell { grid-template-columns: 96px minmax(0, 1fr); }
+.tv-layout .nav-toggle { display: grid; width: 56px; height: 56px; margin: 0 auto 8px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .brand-logo { width: 56px; height: 56px; object-fit: cover; object-position: left center; }
+.tv-layout .nav-toggle { background: #161b25; border: 1px solid #2a3140; border-radius: 14px; color: #d8dde6; font-size: 22px; }
+/* Collapsed rail: every item shares one 56px column, so icons, hearts and playlist dots line up on the same axis. */
+.tv-layout .sidebar:not(.open):not(:focus-within) { padding-left: 0; padding-right: 0; align-items: stretch; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .main-nav,
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section,
+.tv-layout .sidebar:not(.open):not(:focus-within) .sidebar-footer { padding-left: 0; padding-right: 0; margin-left: 0; margin-right: 0; align-items: center; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item,
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button { width: 56px; min-width: 56px; margin: 0 auto; padding: 0; justify-content: center; gap: 0; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item > span { width: 24px; text-align: center; display: inline-block; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button { display: flex; align-items: center; justify-content: center; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button > * { display: none; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #7c8493; }
+
+/* TV now-playing panel: the right side, full height above the player. The visualizer shows through it. */
+.tv-layout .queue-widget { position: fixed; top: 0; right: 0; bottom: 92px; width: min(480px, 36vw); pointer-events: none; }
+.tv-layout .queue-trigger { display: none; }
+.tv-layout .queue-backdrop { background: #05060966; }
+.tv-layout .queue-panel { pointer-events: auto; position: absolute; inset: 0; width: auto; max-height: none; border-radius: 0; border: 0; border-left: 1px solid #303744; background: #0b0e14b3; }
+.tv-layout .queue-now { display: flex; gap: 18px; align-items: center; padding: 28px 28px 22px; border-bottom: 1px solid #2a3140; }
+.queue-now-cover { width: 150px; height: 150px; flex: 0 0 auto; border-radius: 16px; overflow: hidden; box-shadow: 0 16px 40px #000a; }
+.queue-now-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.queue-now small { display: block; color: #b9f36b; font-size: 12px; letter-spacing: .12em; }
+.queue-now strong { display: block; margin-top: 6px; font-size: 22px; line-height: 1.25; }
+.queue-now span { display: block; margin-top: 4px; color: #9aa3b2; font-size: 16px; }
+
+:root { --z-player-screen: 45; }
+html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 44; visibility: visible; }
+/* While the TV player screen is open, the content and the side menu step back: the visualizer is the background. */
+.tv-layout.tv-player-open .content, .tv-layout.tv-player-open .sidebar { visibility: hidden; }
+
+/* The footer player is gone on TV: the side menu and the content take the whole height. */
+.tv-layout .sidebar, .tv-layout .content { height: 100dvh; }
+
+
+/* TV player screen: slides in from the right over the whole window. Like the desktop visualizer: the visualizer fills
+   the screen, the cover with the title and artist sit at the top left, and the controls at the bottom. The queue waits
+   at the right edge, only a sliver showing, and slides in when focus reaches it (to pick another track). */
+:root { --z-player-screen: 45; --tv-queue-peek: 72px; --tv-queue-width: 520px; --tv-player-inset: 96px; }
+.tv-layout .tv-player-screen { position: fixed; inset: 0; z-index: var(--z-player-screen); display: block; transform: translateX(100%); transition: transform 260ms ease; background: linear-gradient(180deg, #05070cc7 0%, #05070c40 38%, #05070c40 62%, #05070cd9 100%); }
+.tv-layout .tv-player-screen.open { transform: none; }
+.tv-layout.tv-player-open .content, .tv-layout.tv-player-open .sidebar { visibility: hidden; }
+.tv-layout .tv-player-screen .queue-backdrop, .tv-layout .tv-player-screen .queue-now, .tv-layout .tv-player-screen .player-tools { display: none; }
+
+.tv-layout .tv-player-screen .player-bar { position: absolute; inset: 0; width: auto; height: auto; display: block; padding: 0; background: transparent; border: 0; }
+/* The track's block (cover, title, artist) and the controls share one box: inset from the edges, with a width limit. */
+.tv-layout .tv-player-screen .now-playing { position: absolute; top: 72px; left: var(--tv-player-inset); right: calc(var(--tv-queue-peek) + var(--tv-player-inset)); display: flex; flex-direction: row; align-items: center; gap: 32px; max-width: 920px; margin: 0 auto; text-align: left; }
+.tv-layout .tv-player-screen .mini-cover { width: 176px; height: 176px; flex: 0 0 auto; border-radius: 18px; font-size: 64px; box-shadow: 0 20px 52px #000b; }
+.tv-layout .tv-player-screen .now-playing > div { min-width: 0; }
+.tv-layout .tv-player-screen .now-playing strong { font-size: 46px; line-height: 1.2; }
+.tv-layout .tv-player-screen:not(.open) .marquee-text { animation-play-state: paused; }
+.tv-layout .tv-player-screen .now-playing small { margin-top: 12px; overflow: hidden; font-size: 24px; color: #b4bccb; white-space: nowrap; text-overflow: ellipsis; }
+.tv-layout .tv-player-screen .now-playing button { width: 56px; height: 56px; flex: 0 0 auto; }
+
+.tv-layout .tv-player-screen .player-controls { position: absolute; left: var(--tv-player-inset); right: calc(var(--tv-queue-peek) + var(--tv-player-inset)); bottom: 56px; display: grid; gap: 22px; justify-items: center; width: auto; }
+.tv-layout .tv-player-screen .control-buttons { gap: 40px; }
+.tv-layout .tv-player-screen .control-buttons button { width: 72px; height: 72px; }
+.tv-layout .tv-player-screen .control-buttons .play-button { width: 104px; height: 104px; }
+.tv-layout .tv-player-screen .control-buttons svg { width: 34px; height: 34px; }
+.tv-layout .tv-player-screen .progress, .tv-layout .tv-player-screen .time-label { width: 100%; }
+.tv-layout .tv-player-screen .time-label { font-size: 18px; }
+.tv-layout .tv-player-screen button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+/* Repeat is teleported into the transport row, so it slides and fades with the player. It hangs to the left of the
+   row, which keeps Play in the middle. */
+.tv-layout .tv-player-screen .repeat-slot { position: absolute; top: 50%; right: calc(100% + 40px); display: flex; transform: translateY(-50%); }
+.tv-layout .tv-player-screen .repeat-slot .repeat-control { position: relative; inset: auto; z-index: auto; width: 56px; height: 56px; }
+.tv-layout .tv-player-screen .repeat-slot .repeat-control:not(.playlist, .track) { color: #a4abba; background: #1a1e27; }
+.tv-layout .tv-player-screen .repeat-slot .repeat-control svg { width: 22px; height: 22px; }
+
+.tv-layout .tv-player-screen .queue-widget { position: absolute; top: 0; right: 0; bottom: 0; width: var(--tv-queue-width); transform: translateX(calc(100% - var(--tv-queue-peek))); transition: transform 240ms ease; pointer-events: auto; }
+.tv-layout .tv-player-screen .queue-widget:focus-within { transform: none; }
+.tv-layout .tv-player-screen .queue-panel { position: relative; inset: auto; width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0; border-left: 1px solid #303744; background: #0b0e14e6; animation: none; }
+.tv-layout .tv-player-screen .queue-widget:not(:focus-within) .queue-panel { background: linear-gradient(90deg, #0b0e14cc, #0b0e14f2 40%); }
+/* The queue is part of the player screen on TV: it is not closed on its own. */
+.tv-layout .tv-player-screen .queue-close { display: none; }
+.tv-layout .tv-player-screen .player-controls { justify-items: stretch; }
+.tv-layout .tv-player-screen .control-buttons { justify-self: center; }
+/* Shared rules center the player blocks; positioned absolutely here, they must stretch between left and right. */
+.tv-layout .tv-player-screen .player-controls, .tv-layout .tv-player-screen .now-playing { justify-self: stretch; }
+.tv-layout .tv-player-screen .player-controls { max-width: 920px; margin: 0 auto; }
+
+/* Collapsed rail header: every control stays reachable as an icon in the rail's 56px column. Focusing one opens the
+   menu (:focus-within), where the full controls show. */
+.tv-layout .sidebar:not(.open):not(:focus-within) .sidebar-header-slot .topbar { align-items: center; gap: 12px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .sidebar-header-slot .topbar > * { align-self: center; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .search-box { width: 56px; min-height: 56px; padding: 0; justify-content: center; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .search-box input { width: 0; min-width: 0; padding: 0; border: 0; opacity: 0; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .search-box > span { font-size: 22px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .tv-recent-searches { display: none; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .header-settings { width: 56px; height: 56px; padding: 0; justify-content: center; font-size: 20px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .sync-chip { width: 56px; height: 56px; padding: 0; justify-content: center; border-radius: 16px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .sync-chip svg { width: 22px; height: 22px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .sync-label,
+.tv-layout .sidebar:not(.open):not(:focus-within) .connectivity-text,
+.tv-layout .sidebar:not(.open):not(:focus-within) .account-text { display: none; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .connectivity-badge { width: 56px; height: 40px; padding: 0; justify-content: center; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .account-card { position: relative; width: 56px; height: 56px; min-height: 0; padding: 0; justify-content: center; border-radius: 16px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .account-card .avatar { width: 40px; height: 40px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .account-card .online-dot { position: absolute; right: 6px; bottom: 6px; margin: 0; }
+
+/* Open menu: the account and sync controls sized for the TV, full width of the menu. */
+.tv-layout .sidebar .sync-root, .tv-layout .sidebar .account-menu-root { width: 100%; position: relative; }
+.tv-layout .sidebar .sync-chip { width: 100%; min-height: 56px; padding: 0 18px; justify-content: flex-start; gap: 12px; border-radius: 16px; font-size: 17px; }
+.tv-layout .sidebar .sync-chip svg { width: 20px; height: 20px; flex: 0 0 auto; }
+.tv-layout .sidebar .account-card { width: 100%; min-height: 72px; padding: 12px 16px; gap: 14px; border-radius: 16px; }
+.tv-layout .sidebar .account-card .avatar { width: 46px; height: 46px; font-size: 18px; flex: 0 0 auto; }
+.tv-layout .sidebar .account-card strong { font-size: 17px; }
+.tv-layout .sidebar .account-card small { font-size: 14px; }
+.tv-layout .sidebar .account-card .online-dot { margin-left: auto; }
+.tv-layout .sidebar .account-popover, .tv-layout .sidebar .sync-panel { left: 0; right: 0; width: auto; }
+.tv-layout .sidebar .sync-chip:focus-visible, .tv-layout .sidebar .account-card:focus-visible, .tv-layout .sidebar .header-settings:focus-visible, .tv-layout .sidebar .nav-item:focus-visible, .tv-layout .sidebar .playlist-item:focus-visible, .tv-layout .sidebar .nav-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* The visualizer is back behind the content, filling the area right of the rail. */
+.tv-layout .playlist-visualizer.visualizer-canvas-shell { top: 0; left: 96px; bottom: 0; }
+/* On TV it renders on every screen (the player screen needs it), so the Fontes hub stays above it. Only the hub:
+   raising .lib-root would trap its fixed rename/delete dialogs below the sidebar and player. */
+.tv-layout .playlist-visualizer ~ .lib-root > .lib-hub { position: relative; z-index: 1; }
+/* Collapsed rail: the account and sync wrappers take the icon column too, so the avatar sits centered, not cut. */
+.tv-layout .sidebar:not(.open):not(:focus-within) .sync-root,
+.tv-layout .sidebar:not(.open):not(:focus-within) .account-menu-root { width: 56px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .account-card { min-width: 0; flex: 0 0 56px; gap: 0; }
+/* Open menu: Logs and Settings match the other controls. */
+.tv-layout .sidebar .header-settings { min-height: 56px; border-radius: 16px; font-size: 17px; }
+
+/* The track list: no top bar and no footer player on TV, so it runs down to near the bottom of the screen
+   (the shared rule subtracts the desktop's bars: 100dvh - 520px). */
+.tv-layout .track-list { max-height: calc(100dvh - 128px); }
+/* The playlist's header is one short line, so the list gets the screen (540px high on a TV): the name with the
+   track count beside it, and the actions on the right. The repeated section title and the decoration go. */
+.tv-layout .hero-tracks { min-height: 0; padding: 0 190px 14px 0; }
+.tv-layout .hero-tracks > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; min-height: 40px; }
+.tv-layout .hero-tracks :is(.eyebrow, .hero-orbit) { display: none; }
+.tv-layout .hero-tracks h1 { max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 28px; line-height: 40px; letter-spacing: -1px; }
+.tv-layout .hero-tracks .hero-copy { max-width: none; font-size: 14px; white-space: nowrap; }
+.tv-layout .hero-tracks .hero-actions { flex-basis: 100%; margin-top: 8px; }
+/* The actions are lifted beside the name, from the section right below the header. */
+.tv-layout .content > .library-section { position: relative; }
+.tv-layout .content > .library-section > .section-heading { position: absolute; top: -54px; right: 0; margin: 0; min-height: 40px; align-items: center; }
+.tv-layout .content > .library-section > .section-heading > div:first-child { display: none; }
+
+/* Collapsed rail: the nav items are buttons in the same 56px boxes as the controls above, the active one marked. */
+.tv-layout .sidebar:not(.open):not(:focus-within) .main-nav { gap: 10px; margin-top: 8px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item { height: 56px; border-radius: 16px; background: #161b25; border: 1px solid #2a3140; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item.active { background: #1f2a18; border-color: #b9f36b66; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item > span { font-size: 22px; line-height: 1; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section { margin-top: 18px; }
+/* The brand mark: only the planet, centered in the rail (the wordmark would be cut). */
+.tv-layout .sidebar:not(.open):not(:focus-within) .brand { justify-content: center; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .brand-logo { width: 46px; height: 46px; max-width: 46px; object-fit: cover; object-position: 0 50%; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .brand-logo { width: 40px; max-width: 40px; }
+
+/* The way into the player screen, at the right edge.
+   - A thin line along the whole edge: green and gently pulsing while music plays, grey when paused. It glows
+     brighter when the focus is on the last column of the content (one more Right opens the player).
+   - A tab with the current cover, a progress ring around it and equalizer bars while playing. With the edge hint
+     (or a mouse over it) it opens to the left with the title, the artist and an arrow.
+   The pulse is a CSS animation tied to playing, not to the audio, so it costs nothing per frame on a TV chip. */
+.tv-edge { display: none; }
+.tv-layout .tv-edge { display: block; position: fixed; top: 0; right: 0; bottom: 0; width: 3px; z-index: var(--z-panel); background: #3a4150; pointer-events: none; transition: background .3s ease; }
+.tv-layout .tv-edge::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 120px; background: linear-gradient(270deg, #b9f36b2e, transparent); opacity: 0; transition: opacity .3s ease; }
+/* Animations here move only transform and opacity: height or box-shadow would repaint on every frame. */
+.tv-layout .tv-edge.playing { background: #b9f36b; box-shadow: 0 0 14px #b9f36baa; animation: tv-edge-pulse 2.4s ease-in-out infinite; }
+.tv-layout .tv-edge.playing::before { animation: tv-edge-bleed 2.4s ease-in-out infinite; }
+.tv-layout .tv-edge[data-hint]::before { animation: none; opacity: 1; }
+@keyframes tv-edge-pulse { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
+@keyframes tv-edge-bleed { 0%, 100% { opacity: .3; } 50% { opacity: .7; } }
+
+.tv-player-tab { display: none; }
+.tv-layout .tv-player-tab { display: flex; align-items: center; position: fixed; right: 3px; top: 50%; transform: translateY(-50%); z-index: calc(var(--z-panel) + 1); padding: 8px; border: 1px solid #2a3140; border-right: 0; border-radius: 18px 0 0 18px; background: #11151df2; color: #e6e9ef; font: inherit; text-align: left; box-shadow: -12px 0 32px #0009; cursor: pointer; }
+.tv-tab-cover { position: relative; flex: 0 0 auto; width: 60px; height: 60px; padding: 3px; border-radius: 15px; background: conic-gradient(#b9f36b calc(var(--progress, 0) * 1turn), #ffffff1c 0); }
+.tv-tab-cover img, .tv-tab-fallback { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 12px; object-fit: cover; background: #1b2130; color: #9aa3b2; font-size: 24px; }
+.tv-tab-eq { position: absolute; left: 50%; bottom: 9px; display: flex; align-items: flex-end; gap: 3px; height: 16px; transform: translateX(-50%); opacity: 0; transition: opacity .25s ease; }
+.tv-tab-eq i { width: 4px; height: 16px; transform: scaleY(.31); transform-origin: bottom; border-radius: 2px; background: #b9f36b; box-shadow: 0 0 6px #000c; }
+.tv-player-tab.playing .tv-tab-eq { opacity: 1; }
+.tv-player-tab.playing .tv-tab-eq i { animation: tv-eq .9s ease-in-out infinite; }
+.tv-player-tab.playing .tv-tab-eq i:nth-child(2) { animation-delay: -.3s; }
+.tv-player-tab.playing .tv-tab-eq i:nth-child(3) { animation-delay: -.6s; }
+@keyframes tv-eq { 0%, 100% { transform: scaleY(.31); } 50% { transform: scaleY(1); } }
+.tv-tab-text, .tv-tab-arrow { max-width: 0; overflow: hidden; opacity: 0; white-space: nowrap; transition: max-width .25s ease, opacity .2s ease, margin .25s ease; }
+.tv-tab-text strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 17px; }
+.tv-tab-text small { display: block; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; color: #9aa3b2; font-size: 14px; }
+.tv-tab-arrow { color: #b9f36b; font-size: 32px; line-height: 1; }
+.tv-player-tab[data-hint] .tv-tab-text, .tv-player-tab:hover .tv-tab-text { max-width: 280px; margin-left: 14px; opacity: 1; }
+.tv-player-tab[data-hint] .tv-tab-arrow, .tv-player-tab:hover .tv-tab-arrow { max-width: 32px; margin: 0 8px 0 12px; opacity: 1; }
+.tv-player-tab[data-hint] { border-color: #b9f36b66; }
+@media (prefers-reduced-motion: reduce) {
+  .tv-layout .tv-edge.playing, .tv-layout .tv-edge.playing::before, .tv-player-tab.playing .tv-tab-eq i { animation: none; }
+}
+
+/* TV side menu, in three groups by use: navigation (search, Home, Sources) at the top, the library (playlists) in
+   the middle, and the system (sync, account, settings, logs) at the bottom. The header markup is flattened
+   (display: contents) so its controls can be ordered among the menu's own items. */
+.tv-layout .sidebar { gap: 10px; transition: width 150ms ease, box-shadow 150ms ease; }
+.tv-layout .sidebar.open, .tv-layout .sidebar:focus-within { width: 420px; }
+.tv-layout .sidebar-header-slot, .tv-layout .sidebar .topbar { display: contents; }
+.tv-layout .sidebar .nav-toggle, .tv-layout .sidebar .sidebar-footer { display: none; }
+.tv-layout .sidebar .brand { order: 0; }
+.tv-layout .sidebar .search-box { order: 1; }
+.tv-layout .sidebar .tv-recent-searches { order: 2; }
+.tv-layout .sidebar .main-nav { order: 3; margin-top: 0; }
+.tv-layout .sidebar .playlist-section { order: 4; margin-top: 0; padding-top: 14px; border-top: 1px solid #1f2430; }
+.tv-layout .sidebar .sync-root { order: 5; margin-top: auto; padding-top: 14px; border-top: 1px solid #1f2430; }
+.tv-layout .sidebar .connectivity-slot { order: 6; }
+.tv-layout .sidebar .account-menu-root { order: 7; }
+.tv-layout .sidebar .header-settings:not(.header-logs) { order: 8; }
+.tv-layout .sidebar .header-logs { order: 9; }
+
+/* Playlists show a cover (the first track's), or a letter tile. The one in the queue has a green ring, and while it
+   plays the same equalizer bars as the edge tab. */
+.playlist-thumb { display: none; }
+.tv-layout .playlist-thumb { position: relative; display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; overflow: hidden; border-radius: 10px; color: #dfe4ec; font-size: 16px; font-weight: 700; }
+.tv-layout .playlist-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.tv-layout .playlist-thumb.queued { box-shadow: 0 0 0 2px #b9f36b; }
+.tv-layout .playlist-thumb .tv-tab-eq { bottom: 6px; height: 12px; }
+.tv-layout .playlist-thumb.playing .tv-tab-eq { opacity: 1; }
+/* Still bars here: animated inside the scrolling menu, they alone took Home from 59 to 30 FPS on a TV. */
+.tv-layout .playlist-thumb.playing .tv-tab-eq i { transform: scaleY(.6); }
+.tv-layout .playlist-thumb.playing .tv-tab-eq i:nth-child(2) { transform: scaleY(1); }
+.tv-layout .playlist-thumb.playing .tv-tab-eq i:nth-child(3) { transform: scaleY(.45); }
+.tv-layout .playlist-item > span:not([class]) { display: none; }
+
+/* Collapsed rail: the covers replace the grey dots, centered in the 56px column. */
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button::before { content: none; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button > .playlist-thumb { display: grid; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button { min-height: 52px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-more,
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section,
+.tv-layout .sidebar:not(.open):not(:focus-within) .sync-root { border-top-color: #1a1e28; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-more { display: none; }
+
+/* Open menu: rows sized for the TV, with the playlist's name and how many tracks it has. */
+.tv-layout .sidebar .section-label { margin: 6px 0 10px; font-size: 13px; letter-spacing: .14em; }
+.tv-layout .sidebar .nav-item { min-height: 56px; border-radius: 14px; font-size: 18px; }
+.tv-layout .sidebar .playlist-item { min-height: 56px; padding: 8px 12px; gap: 14px; border-radius: 14px; font-size: 16px; }
+.tv-layout .playlist-name { display: grid; min-width: 0; gap: 2px; color: inherit; }
+.tv-layout .playlist-name strong { overflow: hidden; color: #e3e7ee; font-size: 16px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.tv-layout .playlist-name small { margin-left: 0; color: #7c8493; font-size: 13px; }
+.tv-layout .sidebar .playlist-gear { margin-left: auto; font-size: 16px; }
+.tv-layout .sidebar .playlist-more { min-height: 48px; justify-content: center; color: #b9f36b; font-size: 15px; }
+
+/* While the menu is open, the content steps back so the focus is obvious. (Opacity, not a filter: a filter would
+   become the containing block of the fixed visualizer inside the content and move it.) */
+.tv-layout .content { transition: opacity 150ms ease; }
+.tv-layout .sidebar:focus-within ~ .content, .tv-layout .sidebar.open ~ .content { opacity: .45; }
+
+/* Visualizer-only mode of the player screen (after 15s without input): the controls fade out and the queue slides
+   all the way out. The cover and the title stay, over the visualizer. */
+.tv-layout .tv-player-screen .player-controls,
+.tv-layout .tv-player-screen .now-playing button { transition: opacity .6s ease; }
+.tv-layout.tv-player-idle .tv-player-screen .player-controls,
+.tv-layout.tv-player-idle .tv-player-screen .now-playing button { opacity: 0; pointer-events: none; }
+.tv-layout.tv-player-idle .tv-player-screen .queue-widget,
+.tv-layout.tv-player-idle .tv-player-screen .queue-widget:focus-within { transform: translateX(100%); transition: transform .6s ease; }
+.tv-layout.tv-player-idle .tv-player-screen { cursor: none; background: linear-gradient(180deg, #05070ca6 0%, #05070c1f 40%, #05070c1f 70%, #05070c80 100%); transition: background .6s ease; }
+
+/* Side menu scrolling: the brand is sticky at the top of the menu, so items keep clear of it when scrolled into view. */
+.tv-layout .sidebar :is(button, input, a, [tabindex="0"]) { scroll-margin-top: 120px; scroll-margin-bottom: 24px; }
+
+/* Visualizer-only mode: no dark veil over the visualizer, and the visualizer at full opacity (it is 18% elsewhere,
+   behind the list). */
+html.tv-layout.tv-player-open .playlist-visualizer.visualizer-canvas-shell { transition: opacity .6s ease; }
+html.tv-layout.tv-player-open.tv-player-idle .playlist-visualizer.visualizer-canvas-shell { opacity: 1; }
+.tv-layout.tv-player-idle .tv-player-screen { background: transparent; }
+
+/* Rail icons: one size for all (they were 16, 17 and 22px), and the search icon centered (the hidden field's gap
+   pushed it 5px left). */
+.tv-layout .sidebar:not(.open):not(:focus-within) .search-box { gap: 0; }
+.tv-layout .sidebar:not(.open):not(:focus-within) :is(.search-box, .nav-item, .header-settings, .sync-chip) svg { width: 22px; height: 22px; }
+.tv-layout .sidebar :is(.nav-item, .header-settings, .search-box) svg { width: 20px; height: 20px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) :is(.search-box, .nav-item, .header-settings) svg { width: 22px; height: 22px; }
+/* The shared rule makes the icon box 16px wide; on TV it holds the 20/22px icons, with no gap pushing it off center. */
+.tv-layout .sidebar .nav-item > span { width: 22px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item { gap: 0; }
+/* An older rail rule made the icon box a 24px inline-block, leaving the 22px icon 1px left of center. */
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item > span { display: inline-flex; align-items: center; justify-content: center; width: 22px; }
+
+/* Settings and logs on TV: readable from the sofa, with a visible focus ring on every control. */
+.tv-layout .settings-shell { zoom: 1.35; width: min(820px, calc((100vw - 80px) / 1.35)); max-height: calc((100vh - 80px) / 1.35); min-height: 0; }
+.tv-layout :is(.settings-overlay, .logs-drawer) :is(button, input, select, textarea, [tabindex="0"]):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tv-layout .logs-drawer .logs-stream:focus-visible { outline-offset: -3px; }
+
+/* Home: bigger cards and hero for the distance; the focused card grows instead of only getting a ring. */
+.tv-layout .home-view { gap: 36px; }
+.tv-layout .home-hero-cover { width: 220px; height: 220px; }
+.tv-layout .home-hero-actions button { min-height: 50px; padding: 0 26px; font-size: 1.05rem; }
+.tv-layout .home-hero-actions button:focus-visible, .tv-layout .home-feed-callout button:focus-visible, .tv-layout .home-refresh:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.tv-layout .home-row-heading h2 { font-size: 1.45rem; }
+.tv-layout .home-row-cards { gap: 22px; padding: 12px 10px 14px; margin: -12px -10px 0; }
+.tv-layout .home-row-cards::-webkit-scrollbar { display: none; }
+.tv-layout .home-card { flex-basis: 200px; scroll-margin: 24px 96px; }
+.tv-layout .home-card strong { font-size: 1.02rem; }
+.tv-layout .home-card small { font-size: .9rem; }
+.tv-layout .home-card:focus-visible .home-card-cover { transform: scale(1.06); box-shadow: 0 14px 30px #000000aa; }
+.tv-layout .home-card .home-card-play { opacity: 1; transform: none; }
+
+/* Context menu on TV: a sheet on the right with large items, over a dimmed screen. */
+.tv-layout .context-menu-layer { background: #05070b99; }
+.tv-layout .context-menu { top: 50% !important; right: 48px; left: auto !important; min-width: 420px; max-height: calc(100vh - 96px); padding: 14px; border-radius: 18px; transform: translateY(-50%); animation: tv-context-in .16s ease-out; }
+.tv-layout .context-menu-heading { padding: 10px 14px 14px; }
+.tv-layout .context-menu-heading strong { font-size: 1.15rem; }
+.tv-layout .context-menu-heading small { font-size: .95rem; }
+.tv-layout .context-menu-item { min-height: 56px; padding: 0 16px; gap: 14px; font-size: 1.1rem; }
+.tv-layout .context-menu-item svg { width: 22px; height: 22px; }
+.tv-layout .context-menu-item:focus-visible { box-shadow: inset 0 0 0 3px #fff; background: #ffffff1a; }
+.tv-layout .queue-upnext { font-size: 11px; }
+@keyframes tv-context-in { from { opacity: 0; transform: translate(24px, -50%); } }
+
+/* Search results on TV: larger rows and cards, the focused one clearly marked. */
+.tv-layout .search-view { gap: 34px; }
+.tv-layout .search-top-card { max-width: 680px; padding: 20px; }
+.tv-layout .search-top-cover { width: 120px; height: 120px; }
+.tv-layout .search-top-text strong { font-size: 1.7rem; }
+.tv-layout .search-song { min-height: 72px; padding: 8px 14px; scroll-margin: 96px; }
+.tv-layout .search-song-cover { width: 56px; height: 56px; }
+.tv-layout .search-song-text strong { font-size: 1.1rem; }
+.tv-layout .search-song-text small, .tv-layout .search-song-duration { font-size: .95rem; }
+.tv-layout .search-song:focus-visible { box-shadow: inset 0 0 0 3px #fff; background: #ffffff14; }
+.tv-layout .search-more, .tv-layout .search-everywhere { min-height: 44px; padding: 0 20px; font-size: 1rem; }

@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createMascotAudioResponseState, updateMascotAudioResponse } from './mascot-audio-response';
 import { DEFAULT_SERPENT_RESOLUTION, shouldAnimateVisualizer } from './visualizer-performance';
 import type { SerpentLight, SerpentSnake } from './serpents-layout';
+import type { LevelsFeed } from './levels-feed';
 import { loadSharedSerpentsPreferences, serpentsLights as lights, serpentsSnakes as snakes } from '../services/serpents-preferences';
 // The downloaded prototype is intentionally isolated so it can be compared with the previous renderer.
 // @ts-ignore The prototype is plain JavaScript and exposes its own factory API.
@@ -14,6 +15,8 @@ const props = withDefaults(defineProps<{
   visible?: boolean;
   compact?: boolean;
   levels?: number[];
+  /** Live levels followed by this component alone (the parent does not re-render with them). */
+  feed?: LevelsFeed;
   density?: number;
   detail?: number;
   glow?: number;
@@ -22,7 +25,7 @@ const props = withDefaults(defineProps<{
   smoothing?: number;
   intensity?: number;
   motion?: number;
-}>(), { active: false, hasTrack: true, visible: true, compact: false, levels: undefined, density: 1, detail: 1, glow: 1, resolution: DEFAULT_SERPENT_RESOLUTION, sensitivity: 1, smoothing: 0.5, intensity: 1, motion: 1 });
+}>(), { active: false, hasTrack: true, visible: true, compact: false, levels: undefined, feed: undefined, density: 1, detail: 1, glow: 1, resolution: DEFAULT_SERPENT_RESOLUTION, sensitivity: 1, smoothing: 0.5, intensity: 1, motion: 1 });
 
 const host = ref<HTMLDivElement>();
 let visualizer: { updateAudioAnalysis: (data: Record<string, number>) => void; setRunning: (running: boolean) => void; setNormalMapRepeat: (repeatX: number, repeatY: number) => void; setNormalMapTransform: (rotation: number, movement: number) => void; setGeometryShape: (curveAngle: number, centerGap: number, amplitude: number, thickness: number) => void; setSnakeLayout: (layout: SerpentSnake[]) => void; setUserLights: (layout: SerpentLight[]) => void; getStats: () => Record<string, unknown>; dispose: () => void } | undefined;
@@ -48,7 +51,7 @@ function average(values: number[], start: number, end: number) {
 }
 
 function updateAnalysis() {
-  const levels = props.active ? (props.levels ?? []) : [];
+  const levels = props.active ? (props.feed?.levels ?? props.levels ?? []) : [];
   const bassEnd = Math.max(4, Math.floor(levels.length * 0.25));
   const midsEnd = Math.max(bassEnd + 1, Math.floor(levels.length * 0.68));
   const bass = average(levels, 0, bassEnd);
@@ -96,7 +99,7 @@ function create() {
   updateAnalysis();
 }
 
-watch(() => props.levels, updateAnalysis);
+watch(() => props.feed?.levels ?? props.levels, updateAnalysis);
 watch([() => props.active, () => props.hasTrack, () => props.visible], () => {
   updateAnalysis();
   visualizer?.setRunning(shouldRun());

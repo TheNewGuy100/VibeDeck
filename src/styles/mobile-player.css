@@ -1,0 +1,118 @@
+/*
+ * Phone layout: the expanded player (swipe the player up, or tap it). The same player as the bar, laid out over
+ * the whole screen with the visualizer behind it, so there is only one set of controls.
+ */
+.player-grabber, .queue-hint { display: none; }
+/* The cover and its neighbors are a carousel only on the expanded player. */
+.cover-stage { display: contents; }
+
+/* The queue is a place of its own: no floating button and no dimmed page behind, it fills the screen above the
+   player and is reached with a swipe or the indicator. */
+html.phone-gestures .queue-widget { position: static; }
+html.phone-gestures .queue-trigger, html.phone-gestures .queue-backdrop { display: none; }
+html.phone-gestures .tv-player-screen .queue-panel {
+  position: fixed; top: calc(62px + env(safe-area-inset-top)); right: 0; bottom: var(--player-h); left: 0; z-index: var(--z-panel);
+  width: auto; max-height: none; border: 0; border-radius: 0; background: #0b0e14; box-shadow: none; backdrop-filter: none; animation: none;
+}
+
+html.player-expanded { --z-player-screen: 45; }
+html.player-expanded .content, html.player-expanded .sidebar { visibility: hidden; }
+html.player-expanded .playlist-visualizer { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 44; opacity: .55 !important; visibility: visible; }
+
+html.player-expanded .tv-player-screen .player-bar {
+  position: fixed; inset: 0; z-index: var(--z-player-screen); height: 100dvh; display: flex; flex-direction: column;
+  justify-content: flex-end; gap: 28px; padding: 56px 24px calc(40px + env(safe-area-inset-bottom)); border: 0;
+  background: linear-gradient(180deg, #05070ce6 0%, #05070c80 45%, #05070ce6 100%);
+  /* Vertical swipes close the player: the page must not try to scroll with them. */
+  touch-action: none;
+}
+/* While it is pulled up or pushed down: solid, with the page seen above it instead of the visualizer. */
+html.player-expanded.player-moving .tv-player-screen .player-bar { background: #07090f; box-shadow: 0 -16px 40px #000a; }
+html.player-expanded.player-moving .content { visibility: visible; }
+html.player-expanded.player-moving .playlist-visualizer { visibility: hidden; }
+
+html.player-expanded .player-grabber { display: grid; place-items: center; position: absolute; top: 8px; left: 50%; width: 96px; height: 40px; padding: 0; border: 0; background: transparent; transform: translateX(-50%); cursor: pointer; }
+.player-grabber i { display: block; width: 44px; height: 5px; border-radius: 999px; background: #ffffff66; }
+
+html.player-expanded .tv-player-screen .now-playing { flex-direction: column; gap: 18px; width: 100%; margin: auto 0; text-align: center; }
+/* The current cover in the middle, the previous and next ones peeking in from the sides: swipe them to change the
+   track, or tap one. It reaches past the player's side padding to the edges of the screen. */
+html.player-expanded .tv-player-screen .cover-stage { --cover-size: min(68vw, 38dvh); --cover-step: calc(var(--cover-size) * .92 + 14px); position: relative; display: flex; justify-content: center; align-self: stretch; flex: 0 0 auto; margin: 0 -24px; }
+html.player-expanded .tv-player-screen .now-playing .cover-side {
+  position: absolute; top: 0; left: calc(50% - var(--cover-size) / 2); display: grid; place-items: center; width: var(--cover-size); height: var(--cover-size);
+  padding: 0; overflow: hidden; border: 0; border-radius: 18px; background: #1a1e27; color: #101217; font: 700 64px 'Space Grotesk'; box-shadow: 0 20px 52px #000b; opacity: .5; cursor: pointer;
+}
+.cover-side img { width: 100%; height: 100%; object-fit: cover; }
+html.player-expanded .tv-player-screen .now-playing .cover-side.previous { transform: translateX(calc(-1 * var(--cover-step))) scale(.84); }
+html.player-expanded .tv-player-screen .now-playing .cover-side.next { transform: translateX(var(--cover-step)) scale(.84); }
+html.player-expanded.player-visualizer-only .tv-player-screen .now-playing .cover-side { opacity: 0; }
+html.player-expanded .tv-player-screen .mini-cover { position: relative; z-index: 1; width: var(--cover-size); height: var(--cover-size); flex: 0 0 auto; border-radius: 18px; font-size: 64px; box-shadow: 0 20px 52px #000b; }
+html.player-expanded .tv-player-screen .now-playing > div { width: 100%; }
+html.player-expanded .tv-player-screen .now-playing strong { font-size: 24px; line-height: 1.25; }
+html.player-expanded .tv-player-screen .now-playing small { margin-top: 8px; font-size: 16px; }
+html.player-expanded .tv-player-screen .now-playing button { width: 48px; height: 48px; margin: 0; }
+
+html.player-expanded .tv-player-screen .player-controls { width: 100%; max-width: 480px; align-self: center; }
+html.player-expanded .tv-player-screen .control-buttons { position: relative; gap: 24px; margin-bottom: 14px; }
+html.player-expanded .tv-player-screen .control-buttons button { width: 56px; height: 56px; }
+html.player-expanded .tv-player-screen .control-buttons .play-button { width: 72px; height: 72px; }
+html.player-expanded .tv-player-screen .control-buttons svg { width: 28px; height: 28px; }
+html.player-expanded .tv-player-screen .control-buttons .repeat-slot svg { width: 20px; height: 20px; }
+html.player-expanded .tv-player-screen .time-label { font-size: 13px; }
+html.player-expanded .repeat-slot { position: absolute; top: 50%; left: 0; display: flex; transform: translateY(-50%); }
+html.player-expanded .tv-player-screen .control-buttons .repeat-slot .repeat-control { position: relative; inset: auto; width: 44px; height: 44px; color: #a4abba; background: #1a1e27; }
+html.player-expanded .tv-player-screen .control-buttons .repeat-slot .repeat-control:is(.playlist, .track) { color: #17200e; background: #b9f36b; }
+
+/* Over the expanded player the queue takes the whole screen. */
+html.phone-gestures.player-expanded .tv-player-screen .queue-panel { top: env(safe-area-inset-top); bottom: 0; z-index: 46; }
+
+/* The compact player: repeat hangs at the left end of the transport row, lined up with the cover, so Play stays in
+   the middle. */
+html.phone-gestures:not(.player-expanded) .player-bar .control-buttons .repeat-slot { position: absolute; top: 50%; left: 0; display: flex; transform: translateY(-50%); }
+html.phone-gestures:not(.player-expanded) .player-bar .control-buttons .repeat-slot .repeat-control { position: relative; inset: auto; z-index: auto; width: 42px; height: 42px; }
+html.phone-gestures:not(.player-expanded) .player-bar .control-buttons .repeat-slot .repeat-control:not(.playlist, .track) { color: #a4abba; background: #1a1e27; }
+html.phone-gestures:not(.player-expanded) .player-bar .control-buttons .repeat-slot .repeat-control:is(.playlist, .track) { color: #17200e; background: #b9f36b; }
+/* The heart's button is larger than its drawing: the drawing, not the button, ends where the progress ends. */
+html.phone-gestures:not(.player-expanded) .player-bar .now-playing button { margin-right: -13px; }
+
+/* A quiet mark at the right edge: the queue is a sideways swipe away (tapping it works too). It nudges twice on
+   opening and then stays still. */
+html.player-expanded .tv-player-screen .now-playing .queue-hint {
+  /* Just above the controls, away from the cover and the title. Its tongue reaches past the edge, so the nudge
+     never lifts it off the side. */
+  position: absolute; top: auto; bottom: calc(206px + env(safe-area-inset-bottom)); right: -14px; display: grid; justify-items: center; gap: 6px; width: 40px; height: auto; padding: 12px 14px 12px 0; border: 0;
+  border-radius: 14px 0 0 14px; background: #ffffff14; color: #c3cad6; font: 600 10px 'DM Sans', sans-serif; letter-spacing: 1px; cursor: pointer;
+  animation: queue-hint-nudge .9s ease-in-out .5s 2;
+}
+.queue-hint span { writing-mode: vertical-rl; transform: rotate(180deg); text-transform: uppercase; }
+.queue-hint b { font-size: 18px; font-weight: 400; line-height: 1; color: #b9f36b; }
+@keyframes queue-hint-nudge { 50% { transform: translateX(-7px); } }
+@media (prefers-reduced-motion: reduce) { html.player-expanded .tv-player-screen .now-playing .queue-hint { animation: none; } }
+
+/* The queue over the expanded player comes from the right, where its hint is, and leaves the same way. */
+html.player-expanded .queue-slide-enter-active, html.player-expanded .queue-slide-leave-active { transition: transform .24s ease-out !important; }
+html.player-expanded .queue-slide-enter-from, html.player-expanded .queue-slide-leave-to { transform: translateX(100%); }
+@media (prefers-reduced-motion: reduce) { html.player-expanded .queue-slide-enter-active, html.player-expanded .queue-slide-leave-active { transition: none !important; } }
+
+/* A double tap must not select the title or the artist. */
+html.player-expanded .tv-player-screen .player-bar { user-select: none; -webkit-user-select: none; }
+
+/* Visualizer only (a double tap): the controls fade away, the cover and the title stay over a stronger visualizer.
+   `visibility` also keeps the hidden controls from being tapped or focused. */
+html.player-expanded .tv-player-screen .player-controls,
+html.player-expanded .tv-player-screen .now-playing button,
+html.player-expanded .player-grabber { transition: opacity .35s ease, visibility .35s; }
+html.player-expanded.player-visualizer-only .tv-player-screen .player-controls,
+html.player-expanded.player-visualizer-only .tv-player-screen .now-playing button,
+html.player-expanded.player-visualizer-only .player-grabber { visibility: hidden; opacity: 0; }
+html.player-expanded.player-visualizer-only .playlist-visualizer { opacity: 1 !important; }
+html.player-expanded.player-visualizer-only:not(.player-moving) .tv-player-screen .player-bar { background: linear-gradient(180deg, #05070c99 0%, #05070c1f 40%, #05070c1f 70%, #05070c80 100%); }
+
+/* How to leave: bright for a moment, then a quiet mark that does not compete with the visualizer. */
+.visualizer-note { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; margin: 0; padding: 7px 12px; border-radius: 999px; background: #11151dcc; color: #e6e9ef; font: 500 12px 'DM Sans', sans-serif; pointer-events: none; opacity: .3; transition: opacity .6s ease; animation: visualizer-note-in .35s ease; }
+.visualizer-note.bright { opacity: 1; }
+@keyframes visualizer-note-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .visualizer-note { animation: none; transition: none; } }
+/* Over bright bars the title and the artist need their own contrast. */
+html.player-expanded.player-visualizer-only .tv-player-screen .now-playing :is(strong, small) { text-shadow: 0 1px 3px #000, 0 0 14px #000; }
+html.player-expanded.player-visualizer-only .tv-player-screen .now-playing small { color: #e6e9ef; }

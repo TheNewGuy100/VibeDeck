@@ -53,7 +53,7 @@ onBeforeUnmount(() => {
         <VisualizerCanvas v-if="!previewFailed" kind="spectrogram" compact />
         <span v-else class="visualizer-preview-fallback">Preview indisponível</span>
       </span>
-      <span><strong>Espectrograma</strong><small>Frequência ao longo do tempo</small></span>
+      <span class="visualizer-card-title"><b>Espectrograma</b><em>2D</em></span><small>Frequência ao longo do tempo</small>
     </button>
   </Teleport>
 </template>

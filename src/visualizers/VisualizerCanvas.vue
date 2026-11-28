@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createMascotAudioResponseState, getMascotArcResponses, updateMascotAudioResponse } from './mascot-audio-response';
+import type { LevelsFeed } from './levels-feed';
 import { capDevicePixelRatio, clampSpectrogramCaptureMs, getBarsGradientPeakMix, shouldAnimateVisualizer, shouldCaptureSpectrogram, smoothVisualizerValue, SPECTROGRAM_HISTORY_MS } from './visualizer-performance';
 
 export type VisualizerKind = 'mascot' | 'bars' | 'serpents' | 'spectrogram';
@@ -11,7 +12,11 @@ const props = withDefaults(defineProps<{
   hasTrack?: boolean;
   visible?: boolean;
   compact?: boolean;
+  /** Fill the whole height (the TV player screen, where the visualizer is the main thing on screen). */
+  fill?: boolean;
   levels?: number[];
+  /** Live levels read by the draw loop itself (the parent does not re-render with them). */
+  feed?: LevelsFeed;
   serpentDensity?: number;
   serpentDetail?: number;
   serpentGlow?: number;
@@ -29,7 +34,7 @@ const props = withDefaults(defineProps<{
   voiceMaxHz?: number;
   motionMinHz?: number;
   motionMaxHz?: number;
-}>(), { active: false, hasTrack: true, visible: true, compact: false, levels: undefined, serpentDensity: 1, serpentDetail: 1, serpentGlow: 1, sensitivity: 1, smoothing: 0.5, intensity: 1, motion: 1, bassSensitivity: 1, bassDistance: 1, bassMinHz: 20, bassMaxHz: 250, energyMinHz: 20, energyMaxHz: 16000, voiceMinHz: 180, voiceMaxHz: 3500, motionMinHz: 20, motionMaxHz: 250 });
+}>(), { active: false, hasTrack: true, visible: true, compact: false, fill: false, levels: undefined, feed: undefined, serpentDensity: 1, serpentDetail: 1, serpentGlow: 1, sensitivity: 1, smoothing: 0.5, intensity: 1, motion: 1, bassSensitivity: 1, bassDistance: 1, bassMinHz: 20, bassMaxHz: 250, energyMinHz: 20, energyMaxHz: 16000, voiceMinHz: 180, voiceMaxHz: 3500, motionMinHz: 20, motionMaxHz: 250 });
 
 const canvas = ref<HTMLCanvasElement>();
 const spectrogramTooltipElement = ref<HTMLElement>();
@@ -58,9 +63,10 @@ const barsGradientCache = new Map<string, CanvasGradient>();
 let barsGradientHeight = 0;
 const serpentPointBuffers: Array<Array<{ x: number; y: number }>> = [];
 const EMPTY_LEVELS: number[] = [];
+const liveLevels = () => props.feed?.levels ?? props.levels;
 
 function updateLevels() {
-  const target = props.active ? (props.levels ?? EMPTY_LEVELS) : EMPTY_LEVELS;
+  const target = props.active ? (liveLevels() ?? EMPTY_LEVELS) : EMPTY_LEVELS;
   if (target === levelsSource) return;
   levelsSource = target;
   if (!target.length) {
@@ -71,7 +77,7 @@ function updateLevels() {
 }
 
 function updateBarsLevels(time: number) {
-  const target = props.active ? (props.levels ?? EMPTY_LEVELS) : EMPTY_LEVELS;
+  const target = props.active ? (liveLevels() ?? EMPTY_LEVELS) : EMPTY_LEVELS;
   if (target !== barLevelsSource) {
     barLevelsSource = target;
     if (!target.length) {
@@ -207,13 +213,14 @@ function drawMascot(context: CanvasRenderingContext2D, width: number, height: nu
 }
 
 function drawBars(context: CanvasRenderingContext2D, width: number, height: number, time: number) {
-  const count = props.compact ? 28 : 48;
+  const count = props.compact && !props.fill ? 28 : 48;
   // A margin on each side: the first and last bars do not touch the edges of the area.
   const inset = Math.round(Math.max(16, width * 0.025));
   const usable = width - inset * 2;
   const gap = Math.max(2, usable * 0.008);
   const barWidth = Math.max(2, (usable - gap * (count - 1)) / count);
-  const baseline = height * 0.8;
+  // Behind a list the bars stand on a line at 80% of the height; filling the screen they stand near the bottom.
+  const baseline = props.fill ? height * 0.96 : height * 0.8;
   if (barsGradientHeight !== height) {
     barsGradientCache.clear();
     barsGradientHeight = height;
@@ -228,7 +235,9 @@ function drawBars(context: CanvasRenderingContext2D, width: number, height: numb
     const level = barSmoothedLevels.length ? spectrumLevel * 1.8 : fallback * props.motion;
     const normalizedLevel = Math.min(1, Math.max(0, level));
     const adjustedLevel = Math.max(0.12, normalizedLevel) * (props.active ? 1 : 0.45);
-    const barHeight = Math.min(height * 0.76, height * (0.12 + adjustedLevel * 0.62 * props.intensity));
+    const barHeight = props.fill
+      ? Math.min(height * 0.9, height * (0.05 + adjustedLevel * 0.85 * props.intensity))
+      : Math.min(height * 0.76, height * (0.12 + adjustedLevel * 0.62 * props.intensity));
     const x = inset + index * (barWidth + gap);
     context.fillStyle = getBarsGradient(context, baseline, barHeight, normalizedLevel);
     context.beginPath();

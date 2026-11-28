@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { LibraryItem } from '../models/library';
-import { coverCandidates, PLACEHOLDER_WIDTH } from '../services/cover-art';
+import { useSharpCover } from '../services/sharp-cover';
 import { artworkDirection, artworkPointerFromClient, artworkTilt } from './track-artwork-viewer';
 
 const props = defineProps<{ track: LibraryItem | null; origin: HTMLElement | null }>();
@@ -20,33 +20,8 @@ let targetX = 0;
 let targetY = 0;
 let reducedMotion = false;
 let mediaQuery: MediaQueryList | undefined;
-// The cover the track came with shows at once. The largest candidate is loaded in the background and
-// swapped in only once it is a real picture (not the grey placeholder). Each loaded address is kept.
-const sharpCover = ref("");
-const sharpCache = new Map<string, string>();
-const currentCover = computed(() => sharpCover.value || props.track?.coverUrl || "");
-function loadPicture(url: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => resolve(image.naturalWidth >= PLACEHOLDER_WIDTH);
-    image.onerror = () => resolve(false);
-    image.src = url;
-  });
-}
-async function preloadSharpCover(url: string | null | undefined) {
-  const candidates = coverCandidates(url);
-  if (candidates.length < 2) return;
-  const cached = sharpCache.get(candidates[0]);
-  if (cached) { sharpCover.value = cached; return; }
-  for (const candidate of candidates.slice(0, -1)) {
-    if (await loadPicture(candidate)) {
-      sharpCache.set(candidates[0], candidate);
-      if (props.track?.coverUrl === url) sharpCover.value = candidate;
-      return;
-    }
-  }
-}
-watch(() => props.track?.coverUrl, (url) => { sharpCover.value = ""; void preloadSharpCover(url); }, { immediate: true });
+// The cover the track came with shows at once; a sharper one replaces it once loaded (shared with the TV player).
+const currentCover = useSharpCover(() => props.track?.coverUrl);
 
 function animateArtwork(opening: boolean) {
   const image = artwork.value;
@@ -151,7 +126,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-.artwork-viewer-backdrop { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; overflow: auto; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); background: rgba(4, 7, 11, .68); backdrop-filter: blur(15px) saturate(.82); -webkit-backdrop-filter: blur(15px) saturate(.82); }
+.artwork-viewer-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; overflow: auto; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); background: rgba(4, 7, 11, .68); backdrop-filter: blur(15px) saturate(.82); -webkit-backdrop-filter: blur(15px) saturate(.82); }
 .artwork-viewer-card { --tilt-x: 0deg; --tilt-y: 0deg; --gloss-x: 50%; --gloss-y: 50%; width: min(450px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); padding: clamp(18px, 4vw, 30px); position: relative; border: 1px solid rgba(255,255,255,.23); border-radius: 25px; color: #f4f5f7; background: linear-gradient(145deg, rgba(255,255,255,.17), rgba(255,255,255,.045) 38%, rgba(13,18,25,.72)), rgba(22,27,36,.78); box-shadow: 0 35px 100px #0009, inset 0 1px rgba(255,255,255,.26); backdrop-filter: blur(28px) saturate(1.35); transform: perspective(1100px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)); transform-style: preserve-3d; transition: transform .18s ease-out; isolation: isolate; }
 .artwork-viewer-glass { position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; background: linear-gradient(112deg, transparent calc(var(--gloss-x) - 45%), rgba(255,255,255,.05) calc(var(--gloss-x) - 22%), rgba(255,255,255,.2) var(--gloss-x), rgba(255,255,255,.05) calc(var(--gloss-x) + 22%), transparent calc(var(--gloss-x) + 45%)), linear-gradient(180deg, rgba(255,255,255,.16), transparent 26%); box-shadow: inset 0 1px 0 rgba(255,255,255,.34), inset 1px 0 0 rgba(255,255,255,.12); mix-blend-mode: screen; }
 .artwork-viewer-close { width: 38px; height: 38px; display: flex; justify-content: center; align-items: center; position: absolute; z-index: 4; top: 13px; right: 13px; border: 1px solid #ffffff38; border-radius: 50%; color: #fff; background: #111923a8; font-size: 25px; line-height: 1rem; backdrop-filter: blur(12px); }

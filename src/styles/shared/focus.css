@@ -1,0 +1,94 @@
+/*
+ * The focus ring of the whole app (remote and keyboard): two crescents, green on the top and left, white on the
+ * bottom and right, thinning at two corners where their tips do not touch. It keeps the memory of the time the
+ * app had two rings, one green and one white; the open tips started as a flaw seen while building it, and stayed.
+ *
+ * This is the only place that draws it: components must not set their own outline or shadow for focus. It is
+ * imported last, and uses !important so that component styles (loaded in any order) cannot bring back another ring.
+ *
+ * It is two shadows shifted in opposite directions, with no spread: nothing to lay out and nothing that moves.
+ * The crescents come from the element's rounded corners, so a square element gets a radius below.
+ */
+:root {
+  --focus-green: #b9f36b;
+  --focus-white: #ffffff;
+  --focus-size: 3px;
+}
+/* Thicker for the distance. */
+html.tv-layout { --focus-size: 4px; }
+/* White would vanish on the light theme: the second half turns dark. */
+.light-theme { --focus-green: #67963d; --focus-white: #283126; }
+
+/* Elements with no shape of their own. */
+input[type="range"] { border-radius: 999px; }
+.control-buttons button, .now-playing button, .favorite-button { border-radius: 50%; }
+:is(.pcard-open, .log-entry, .logs-row-main, .home-card):focus-visible { border-radius: 10px; }
+/* The music rows: long and low, so a thinner ring with very round ends, or it reads as a heavy box. */
+:is(.track-row, .queue-row):focus-visible { --focus-size: 2px; border-radius: 18px; }
+html.tv-layout :is(.track-row, .queue-row):focus-visible { --focus-size: 3px; border-radius: 22px; }
+
+/* The crescents open from the element when it takes the focus. Only this number is animated, so the transitions
+   each component already has (a card that grows, a button's colors) stay as they are. It has to be a registered
+   property to be animated, and the shadows have to be computed where it is read. */
+@property --focus-open { syntax: '<number>'; inherits: false; initial-value: 1; }
+:is(button, a, input, select, textarea, summary, [role="button"], [tabindex="0"]):focus-visible,
+.home-card:focus-visible .home-card-cover,
+html.tv-layout .search-box:focus-within {
+  --focus-now: calc(var(--focus-size) * var(--focus-open));
+  animation: focus-open .16s ease;
+}
+@keyframes focus-open { from { --focus-open: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  :is(button, a, input, select, textarea, summary, [role="button"], [tabindex="0"]):focus-visible,
+  .home-card:focus-visible .home-card-cover,
+  html.tv-layout .search-box:focus-within { animation: none; }
+}
+
+/* The transparent outline only shows in forced-colors mode, where shadows are dropped. */
+:is(button, a, input, select, textarea, summary, [role="button"], [tabindex="0"]):focus-visible {
+  outline: 2px solid transparent !important;
+  box-shadow:
+    calc(-1 * var(--focus-now)) calc(-1 * var(--focus-now)) 0 0 var(--focus-green),
+    var(--focus-now) var(--focus-now) 0 0 var(--focus-white) !important;
+}
+
+/* Buttons filled in green would swallow the green crescent: a dark line just inside their edge sets it apart. */
+:is(.play-button, .home-hero-primary, .repeat-control.playlist, .repeat-control.track, .pcard-btn.primary):focus-visible {
+  box-shadow:
+    inset 0 0 0 var(--focus-now) #0b0e14,
+    calc(-1 * var(--focus-now)) calc(-1 * var(--focus-now)) 0 0 var(--focus-green),
+    var(--focus-now) var(--focus-now) 0 0 var(--focus-white) !important;
+}
+
+/* Inside the element, for rows of scrolling boxes: outside, the box would cut the ring. */
+:is(.track-row, .queue-row, .context-menu-item, .search-song, .pcard-open, .log-entry, .logs-row-main, .logs-stream):focus-visible {
+  box-shadow:
+    inset var(--focus-now) var(--focus-now) 0 0 var(--focus-green),
+    inset calc(-1 * var(--focus-now)) calc(-1 * var(--focus-now)) 0 0 var(--focus-white) !important;
+}
+
+/* A home card is ringed around its cover. */
+html .home-card:focus-visible { box-shadow: none !important; }
+html .home-card:focus-visible .home-card-cover {
+  outline: 2px solid transparent !important;
+  box-shadow:
+    calc(-1 * var(--focus-now)) calc(-1 * var(--focus-now)) 0 0 var(--focus-green),
+    var(--focus-now) var(--focus-now) 0 0 var(--focus-white) !important;
+}
+
+/* A switch's real input is invisible: the ring goes on the switch drawn over it. */
+.switch-control input:focus-visible + i {
+  --focus-now: var(--focus-size);
+  box-shadow:
+    calc(-1 * var(--focus-now)) calc(-1 * var(--focus-now)) 0 0 var(--focus-green),
+    var(--focus-now) var(--focus-now) 0 0 var(--focus-white) !important;
+}
+
+/* A search field is ringed around its box, not around the text inside it. */
+html.tv-layout .search-box:focus-within {
+  outline: 2px solid transparent !important;
+  box-shadow:
+    calc(-1 * var(--focus-now)) calc(-1 * var(--focus-now)) 0 0 var(--focus-green),
+    var(--focus-now) var(--focus-now) 0 0 var(--focus-white) !important;
+}
+html.tv-layout .search-box input:focus-visible { box-shadow: none !important; }

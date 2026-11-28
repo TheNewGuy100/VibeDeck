@@ -1,3 +1,29 @@
+/* Phone layout base: the shell geometry this design starts from (its own copy, so desktop changes do not reach it). */
+:where(html.layout-mobile) .app-shell { width: 100dvw; height: 100dvh; min-height: 100dvh; display: grid; grid-template-columns: 244px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+:where(html.layout-mobile) .sidebar { width: 244px; height: calc(100dvh - 92px); min-height: 0; padding: 30px 16px; display: flex; flex-direction: column; overflow-y: auto; }
+:where(html.layout-mobile) .brand { position: sticky; top: -30px; z-index: 3; display: flex; align-items: center; justify-content: center; margin: -30px -16px 0; padding: 8px 0 31px; }
+:where(html.layout-mobile) .content { width: min(1080px, 100%); min-width: 0; height: calc(100dvh - 92px); margin: 0 auto; padding: 96px 56px 28px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+:where(html.layout-mobile) .topbar { position: fixed; top: 0; right: 0; left: 244px; z-index: 4; height: 72px; padding: 0 56px; display: flex; align-items: center; gap: 22px; }
+:where(html.layout-mobile) .player-bar { height: 92px; padding: 0 28px; position: fixed; right: 0; bottom: 0; left: 0; z-index: var(--z-player); display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; }
+:where(html.layout-mobile) .repeat-control { position: fixed; right: 295px; bottom: 26px; z-index: var(--z-player); width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+:where(html.layout-mobile) .playlist-visualizer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 244px; z-index: 0; }
+:where(html.layout-mobile) .visualizer-drawer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 0; z-index: var(--z-panel); overflow: hidden; }
+:where(html.layout-mobile) .queue-widget { position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); z-index: var(--z-panel); }
+:where(html.layout-mobile) .queue-panel { width: min(390px, calc(100vw - 32px)); max-height: min(590px, calc(100dvh - 140px)); position: absolute; right: 0; bottom: 43px; display: flex; flex-direction: column; overflow: hidden; }
+:where(html.layout-mobile) .repeat-control { right: 250px; }
+:where(html.layout-mobile) .topbar { padding: 0 12px !important; }
+:where(html.layout-mobile) .content { padding-right: 30px; padding-left: 30px; }
+:where(html.layout-mobile) .hero-orbit { right: 5%; }
+:where(html.layout-mobile) .player-tools .player-origin { display: none; }
+@media (max-width: 600px) {
+  :where(html.layout-mobile) .repeat-control { right: calc(50% + 82px); bottom: calc(23px + env(safe-area-inset-bottom)); }
+  :where(html.layout-mobile) .queue-widget { right: max(16px, env(safe-area-inset-right)); bottom: calc(104px + env(safe-area-inset-bottom)); }
+  :where(html.layout-mobile) .queue-panel { width: min(390px, calc(100vw - 24px)); max-height: calc(100dvh - 132px - env(safe-area-inset-bottom)); right: -4px; bottom: 43px; border-radius: 14px; }
+  :where(html.layout-mobile) .queue-row { grid-template-columns: 28px 38px minmax(0, 1fr); gap: 9px; }
+  :where(html.layout-mobile) .queue-cover { width: 38px; height: 38px; }
+  :where(html.layout-mobile) .queue-source { display: none; }
+}
+
 /*
  * Narrow screens (phones). The desktop layout is untouched above this width; below it the side menu
  * becomes a drawer, the top bar keeps only icons, and the player bar takes two rows. Loaded after
@@ -6,15 +32,20 @@
 
 .nav-toggle, .nav-backdrop, .drawer-only, .visualizer-close { display: none; }
 
-@media (max-width: 760px) {
-  :root { --player-h: calc(150px + env(safe-area-inset-bottom)); }
+
+@media (prefers-reduced-motion: reduce) {
+  html.layout-mobile .sidebar { transition: none; }
+}
+/* The phone layout: html.layout-mobile is set when the window is narrow (automatic) or when the Layout setting forces it. */
+html.layout-mobile {
+  --player-h: calc(192px + env(safe-area-inset-bottom));
   body { min-width: 0; }
   .app-shell { grid-template-columns: minmax(0, 1fr); }
 
   /* Side menu as a drawer */
-  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 7; width: min(84vw, 320px); height: 100dvh; padding-bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-104%); transition: transform .2s ease; }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: var(--z-panel); width: min(84vw, 320px); height: 100dvh; padding-bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-104%); transition: transform .2s ease; }
   .sidebar.open { transform: none; box-shadow: 14px 0 40px #000a; }
-  .nav-backdrop { display: block; position: fixed; inset: 0; z-index: 6; background: #05060999; }
+  .nav-backdrop { display: block; position: fixed; inset: 0; z-index: calc(var(--z-panel) - 1); background: #05060999; }
   .nav-toggle { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: #151923; font-size: 19px; }
   .nav-item, .playlist-item, .source-item { min-height: 44px; }
 
@@ -67,7 +98,7 @@
   .favorite-button { width: 40px; height: 40px; font-size: 20px; }
 
   /* Player: now playing on top, controls and progress below */
-  .player-bar { height: auto; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+  .player-bar { height: auto; /* The bottom keeps room for the flow indicator. */ padding: 10px 16px calc(24px + env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
   .player-tools { display: none; }
   .now-playing { min-width: 0; }
   .now-playing > div { min-width: 0; flex: 1 1 auto; }
@@ -79,12 +110,13 @@
   .control-buttons { gap: 30px; }
   .control-buttons button { width: 44px; height: 44px; }
   .control-buttons .play-button { width: 46px; height: 46px; }
-  .progress input { height: 6px; }
+  /* Tall enough for a finger, clear of the buttons above it (the player is that much taller: see --player-h). */
+  .progress input { height: 30px; margin: 5px 0 -7px; }
   .time-label { font-size: 10px; }
 
   /* Floating buttons sit on the controls row, on each side of the transport */
-  .repeat-control { right: auto; left: 16px; bottom: calc(46px + env(safe-area-inset-bottom)); }
-  .queue-widget { right: 16px; bottom: calc(46px + env(safe-area-inset-bottom)); }
+  .repeat-control { right: auto; left: 16px; bottom: calc(82px + env(safe-area-inset-bottom)); }
+  .queue-widget { right: 16px; bottom: calc(68px + env(safe-area-inset-bottom)); }
   .queue-panel { right: 0; bottom: 52px; width: calc(100vw - 32px); max-height: calc(100dvh - var(--player-h) - 32px); }
   .toast-stack { top: auto; bottom: calc(var(--player-h) + 12px); }
 
@@ -133,8 +165,3 @@
   /* A visible focus ring for keyboard and switch access */
   button:focus-visible, input:focus-visible, [role="button"]:focus-visible, a:focus-visible { outline: 2px solid #b9f36b; outline-offset: 2px; }
 }
-
-@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
-  .sidebar { transition: none; }
-}
-

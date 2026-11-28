@@ -564,7 +564,8 @@ export class LibraryOrchestrator {
         if (runtime.inflight.get(playlistId)?.job.priority === -1) await this.options.sleep(this.options.prefetchPageDelayMs);
         if (!alive()) throw abortError();
         return this.withRetry(runtime, () => provider.loadNextPage(state.playlist, state.continuation, signal));
-      }, (track) => track.id, {
+      // By playlist entry: the same video twice in a playlist is two rows.
+      }, (track) => track.entryId ?? track.id, {
         onPage: async (fresh, page) => {
           if (!alive()) throw abortError();
           state.playlist = { ...state.playlist, tracks: [...state.playlist.tracks, ...fresh] };
