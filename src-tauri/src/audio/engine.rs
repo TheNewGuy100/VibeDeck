@@ -4594,6 +4594,15 @@ fn fill_output<T: cpal::Sample + cpal::FromSample<f32>>(
     queue.changed.notify_all();
 }
 
+/// The FFT bins of one level band. The screen reads the same layout (src/visualizers/audio-bands.ts) to turn
+/// frequencies into bands; change them together.
+fn band_bins(band: usize) -> (usize, usize) {
+    let nyquist = FFT_SIZE / 2;
+    let edge = |index: usize| (nyquist as f32).powf(index as f32 / LEVEL_BANDS as f32) as usize;
+    let start = edge(band).min(nyquist - 1);
+    (start, edge(band + 1).max(start + 1).min(nyquist))
+}
+
 fn update_spectrum(samples: &[f32], levels: &[AtomicU32; LEVEL_BANDS]) {
     let fft = FFT_PLAN.get_or_init(|| {
         let mut planner = FftPlanner::<f32>::new();
@@ -4612,10 +4621,7 @@ fn update_spectrum(samples: &[f32], levels: &[AtomicU32; LEVEL_BANDS]) {
     let nyquist = FFT_SIZE / 2;
     let mut magnitudes = [0.0_f32; LEVEL_BANDS];
     for (band, magnitude) in magnitudes.iter_mut().enumerate() {
-        let low = (nyquist as f32).powf(band as f32 / LEVEL_BANDS as f32) as usize;
-        let high = (nyquist as f32).powf((band + 1) as f32 / LEVEL_BANDS as f32) as usize;
-        let start = low.min(nyquist - 1);
-        let end = high.max(start + 1).min(nyquist);
+        let (start, end) = band_bins(band);
         let average = (start..end)
             .map(|bin| input[bin].norm() / FFT_SIZE as f32)
             .sum::<f32>()
@@ -4624,6 +4630,35 @@ fn update_spectrum(samples: &[f32], levels: &[AtomicU32; LEVEL_BANDS]) {
     }
     for (index, level) in levels.iter().enumerate() {
         level.store(magnitudes[index].to_bits(), Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod spectrum_tests {
+    use super::{band_bins, update_spectrum, FFT_SIZE, LEVEL_BANDS};
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    /// The same table as src/visualizers/audio-bands.test.ts.
+    #[test]
+    fn band_layout_matches_the_screen() {
+        let starts: Vec<usize> = (0..LEVEL_BANDS).map(|band| band_bins(band).0).collect();
+        assert_eq!(starts, [1, 1, 1, 1, 2, 2, 3, 4, 5, 7, 8, 10, 13, 16, 20, 25, 32, 39, 49, 61, 76, 94, 117, 145, 181, 224, 279, 346, 430, 534, 663, 824]);
+        assert_eq!(band_bins(LEVEL_BANDS - 1).1, FFT_SIZE / 2);
+    }
+
+    /// A pure tone must come out loudest in a band that holds its FFT bin.
+    #[test]
+    fn a_tone_lights_the_bands_of_its_bin() {
+        for hz in [47.0_f32, 94.0, 234.0, 1000.0, 3000.0] {
+            let samples: Vec<f32> = (0..FFT_SIZE).map(|n| 0.5 * (std::f32::consts::TAU * hz * n as f32 / 48_000.0).sin()).collect();
+            let levels: [AtomicU32; LEVEL_BANDS] = std::array::from_fn(|_| AtomicU32::new(0));
+            update_spectrum(&samples, &levels);
+            let values: Vec<f32> = levels.iter().map(|level| f32::from_bits(level.load(Ordering::Acquire))).collect();
+            let loudest = (0..LEVEL_BANDS).max_by(|a, b| values[*a].total_cmp(&values[*b])).unwrap();
+            let bin = (hz / (48_000.0 / FFT_SIZE as f32)).round() as usize;
+            let (start, end) = band_bins(loudest);
+            assert!(bin >= start && bin < end, "{hz} Hz (bin {bin}) came out loudest in bins {start}..{end}");
+        }
     }
 }
 

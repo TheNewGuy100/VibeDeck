@@ -19,6 +19,13 @@ pub struct BrowseSession {
 
 impl BrowseSession {
     pub async fn open(app: &tauri::AppHandle) -> Result<Self, String> {
+        let session = Self::open_any(app).await?;
+        crate::youtube_plan::ensure(app)?;
+        Ok(session)
+    }
+
+    /// Without the subscription gate. Private: only `account_menu` below may use it.
+    async fn open_any(app: &tauri::AppHandle) -> Result<Self, String> {
         use tauri::Manager;
         let path = app
             .path()
@@ -40,7 +47,6 @@ impl BrowseSession {
             .map_err(|e| crate::youtube_http::request_error(&e))?;
         let bytes = crate::youtube_http::bounded_body(response, 4 * 1024 * 1024).await?;
         crate::youtube_plan::observe(app, &bytes);
-        crate::youtube_plan::ensure(app)?;
         let html = String::from_utf8_lossy(&bytes);
         let read = |name: &str| -> String {
             regex::Regex::new(&format!(r#"{name}":"([^"]+)""#))
@@ -247,7 +253,7 @@ impl BrowseSession {
     }
 
     async fn post_to(&self, path: &str, body: Value, token: Option<&str>, referer: &str) -> Result<Value, String> {
-        if !matches!(path, "browse" | "search" | "next" | "playlist/create" | "playlist/delete" | "browse/edit_playlist") {
+        if !matches!(path, "browse" | "search" | "next" | "account/account_menu" | "playlist/create" | "playlist/delete" | "browse/edit_playlist") {
             return Err("browse_path_rejected".into());
         }
         let mut endpoint = url::Url::parse(&format!("https://music.youtube.com/youtubei/v1/{path}"))
@@ -285,6 +291,13 @@ impl BrowseSession {
         let bytes = crate::youtube_http::bounded_body(response, BODY_LIMIT).await?;
         crate::youtube_http::player_json(&bytes)
     }
+}
+
+/// The account's own menu (who is signed in). The one request made for accounts without a subscription too.
+pub(crate) async fn account_menu(app: &tauri::AppHandle) -> Result<Value, String> {
+    let session = BrowseSession::open_any(app).await?;
+    let body = session.context_body();
+    session.post_to("account/account_menu", body, None, "https://music.youtube.com/").await
 }
 
 /// What the service accepts as a playlist name: up to 150 characters, without `<` or `>`.

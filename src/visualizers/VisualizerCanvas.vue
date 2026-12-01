@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createMascotAudioResponseState, getMascotArcResponses, updateMascotAudioResponse } from './mascot-audio-response';
 import type { LevelsFeed } from './levels-feed';
+import { bandRangeHz } from './audio-bands';
 import { capDevicePixelRatio, clampSpectrogramCaptureMs, getBarsGradientPeakMix, shouldAnimateVisualizer, shouldCaptureSpectrogram, smoothVisualizerValue, SPECTROGRAM_HISTORY_MS } from './visualizer-performance';
 
 export type VisualizerKind = 'mascot' | 'bars' | 'serpents' | 'spectrogram';
@@ -402,8 +403,7 @@ function handleSpectrogramPointerMove(event: PointerEvent) {
   const columnIndex = Math.min(spectrogramHistory.length - 1, Math.floor((x / bounds.width) * spectrogramHistory.length));
   const sample = spectrogramHistory[columnIndex];
   const rowIndex = Math.min(sample.levels.length - 1, Math.floor((1 - y / bounds.height) * sample.levels.length));
-  const lowHz = 20 * Math.pow(24000 / 20, rowIndex / sample.levels.length);
-  const highHz = 20 * Math.pow(24000 / 20, (rowIndex + 1) / sample.levels.length);
+  const { lowHz, highHz } = bandRangeHz(rowIndex, sample.levels.length);
   const latestCapture = spectrogramHistory[spectrogramHistory.length - 1].capturedAt;
   const tooltipWidth = spectrogramTooltipElement.value?.offsetWidth || 164;
   const tooltipHeight = spectrogramTooltipElement.value?.offsetHeight || 70;

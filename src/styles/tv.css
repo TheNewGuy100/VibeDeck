@@ -136,27 +136,14 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .tv-layout .sidebar:not(.open):not(:focus-within) .search-box > span { font-size: 22px; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .tv-recent-searches { display: none; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .header-settings { width: 56px; height: 56px; padding: 0; justify-content: center; font-size: 20px; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .sync-chip { width: 56px; height: 56px; padding: 0; justify-content: center; border-radius: 16px; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .sync-chip svg { width: 22px; height: 22px; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .sync-label,
 .tv-layout .sidebar:not(.open):not(:focus-within) .connectivity-text,
-.tv-layout .sidebar:not(.open):not(:focus-within) .account-text { display: none; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .hub-text { display: none; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .connectivity-badge { width: 56px; height: 40px; padding: 0; justify-content: center; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .account-card { position: relative; width: 56px; height: 56px; min-height: 0; padding: 0; justify-content: center; border-radius: 16px; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .account-card .avatar { width: 40px; height: 40px; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .account-card .online-dot { position: absolute; right: 6px; bottom: 6px; margin: 0; }
 
 /* Open menu: the account and sync controls sized for the TV, full width of the menu. */
-.tv-layout .sidebar .sync-root, .tv-layout .sidebar .account-menu-root { width: 100%; position: relative; }
-.tv-layout .sidebar .sync-chip { width: 100%; min-height: 56px; padding: 0 18px; justify-content: flex-start; gap: 12px; border-radius: 16px; font-size: 17px; }
-.tv-layout .sidebar .sync-chip svg { width: 20px; height: 20px; flex: 0 0 auto; }
-.tv-layout .sidebar .account-card { width: 100%; min-height: 72px; padding: 12px 16px; gap: 14px; border-radius: 16px; }
-.tv-layout .sidebar .account-card .avatar { width: 46px; height: 46px; font-size: 18px; flex: 0 0 auto; }
-.tv-layout .sidebar .account-card strong { font-size: 17px; }
-.tv-layout .sidebar .account-card small { font-size: 14px; }
-.tv-layout .sidebar .account-card .online-dot { margin-left: auto; }
-.tv-layout .sidebar .account-popover, .tv-layout .sidebar .sync-panel { left: 0; right: 0; width: auto; }
-.tv-layout .sidebar .sync-chip:focus-visible, .tv-layout .sidebar .account-card:focus-visible, .tv-layout .sidebar .header-settings:focus-visible, .tv-layout .sidebar .nav-item:focus-visible, .tv-layout .sidebar .playlist-item:focus-visible, .tv-layout .sidebar .nav-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.tv-layout .sidebar .sync-root { width: 100%; position: relative; }
+.tv-layout .sidebar .sync-panel { left: 0; right: 0; width: auto; }
+.tv-layout .sidebar .hub-button:focus-visible, .tv-layout .sidebar .header-settings:focus-visible, .tv-layout .sidebar .nav-item:focus-visible, .tv-layout .sidebar .playlist-item:focus-visible, .tv-layout .sidebar .nav-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
 /* The visualizer is back behind the content, filling the area right of the rail. */
 .tv-layout .playlist-visualizer.visualizer-canvas-shell { top: 0; left: 96px; bottom: 0; }
@@ -164,9 +151,6 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
    raising .lib-root would trap its fixed rename/delete dialogs below the sidebar and player. */
 .tv-layout .playlist-visualizer ~ .lib-root > .lib-hub { position: relative; z-index: 1; }
 /* Collapsed rail: the account and sync wrappers take the icon column too, so the avatar sits centered, not cut. */
-.tv-layout .sidebar:not(.open):not(:focus-within) .sync-root,
-.tv-layout .sidebar:not(.open):not(:focus-within) .account-menu-root { width: 56px; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .account-card { min-width: 0; flex: 0 0 56px; gap: 0; }
 /* Open menu: Logs and Settings match the other controls. */
 .tv-layout .sidebar .header-settings { min-height: 56px; border-radius: 16px; font-size: 17px; }
 
@@ -249,9 +233,25 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .tv-layout .sidebar .playlist-section { order: 4; margin-top: 0; padding-top: 14px; border-top: 1px solid #1f2430; }
 .tv-layout .sidebar .sync-root { order: 5; margin-top: auto; padding-top: 14px; border-top: 1px solid #1f2430; }
 .tv-layout .sidebar .connectivity-slot { order: 6; }
-.tv-layout .sidebar .account-menu-root { order: 7; }
-.tv-layout .sidebar .header-settings:not(.header-logs) { order: 8; }
-.tv-layout .sidebar .header-logs { order: 9; }
+.tv-layout .sidebar .header-settings { order: 8; }
+
+/* The account, a card in the open menu and its avatar in the rail. Settings follows it as a full row. */
+.tv-layout .sidebar .topbar .header-settings { display: flex; gap: 12px; width: 100%; height: auto; margin: 0; border-radius: 16px; background: #151923; }
+.tv-layout .sidebar .topbar .header-settings .btn-label { display: inline; }
+.tv-layout .sidebar .hub-button { width: 100%; min-height: 72px; justify-content: flex-start; gap: 14px; padding: 12px 16px; border-radius: 16px; background: #12151c; text-align: left; }
+.tv-layout .sidebar .hub-button .hub-chip { display: none; }
+.tv-layout .sidebar .hub-button .hub-avatar { width: 46px; height: 46px; color: #231a3d; background: #c1a6ff; }
+.tv-layout .sidebar .hub-button .hub-text { display: grid; gap: 3px; min-width: 0; }
+.tv-layout .sidebar .hub-text strong { font-size: 17px; }
+.tv-layout .sidebar .hub-button .hub-text small { display: block; color: #9aa3b2; font-size: 14px; }
+.tv-layout .sidebar .hub-button.noAccess .hub-text small { color: #ffd978; }
+.tv-layout .sidebar .hub-button.problem .hub-text small { color: #ffb4ac; }
+/* The wrapper takes the icon column too, so the avatar sits centered in the rail. */
+.tv-layout .sidebar:not(.open):not(:focus-within) .sync-root { width: 56px; align-self: center; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .hub-button { width: 56px; min-height: 56px; justify-content: center; padding: 0; background: transparent; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .hub-button .hub-text { display: none; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .topbar .header-settings { width: 56px; height: 56px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .topbar .header-settings .btn-label { display: none; }
 
 /* Playlists show a cover (the first track's), or a letter tile. The one in the queue has a green ring, and while it
    plays the same equalizer bars as the edge tab. */
@@ -333,7 +333,7 @@ html.tv-layout.tv-player-open.tv-player-idle .playlist-visualizer.visualizer-can
 /* Rail icons: one size for all (they were 16, 17 and 22px), and the search icon centered (the hidden field's gap
    pushed it 5px left). */
 .tv-layout .sidebar:not(.open):not(:focus-within) .search-box { gap: 0; }
-.tv-layout .sidebar:not(.open):not(:focus-within) :is(.search-box, .nav-item, .header-settings, .sync-chip) svg { width: 22px; height: 22px; }
+.tv-layout .sidebar:not(.open):not(:focus-within) :is(.search-box, .nav-item, .header-settings) svg { width: 22px; height: 22px; }
 .tv-layout .sidebar :is(.nav-item, .header-settings, .search-box) svg { width: 20px; height: 20px; }
 .tv-layout .sidebar:not(.open):not(:focus-within) :is(.search-box, .nav-item, .header-settings) svg { width: 22px; height: 22px; }
 /* The shared rule makes the icon box 16px wide; on TV it holds the 20/22px icons, with no gap pushing it off center. */

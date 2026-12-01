@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createMascotAudioResponseState, getMascotArcResponses, updateMascotAudioResponse } from './mascot-audio-response';
+import { bandRangeHz } from './audio-bands';
 
 const bands = { bassMinHz: 20, bassMaxHz: 250, voiceMinHz: 300, voiceMaxHz: 3500, energyMinHz: 4000, energyMaxHz: 16000, sampleRate: 48000 };
 
+/** Sound only inside one role's frequencies: every analyzer band that lies wholly in them is full. */
 function levelsFor(kind: 'bass' | 'voice' | 'energy') {
-  const levels = Array.from({ length: 64 }, () => 0);
-  const ranges = { bass: [1, 35], voice: [39, 52], energy: [53, 64] } as const;
-  const [start, end] = ranges[kind];
-  for (let index = start; index < end; index += 1) levels[index] = 1;
-  return levels;
+  const [from, to] = { bass: [20, 260], voice: [300, 3500], energy: [4000, 16000] }[kind];
+  return Array.from({ length: 64 }, (_, band) => {
+    const { lowHz, highHz } = bandRangeHz(band, 64);
+    return lowHz >= from! - 12 && highHz <= to! + 12 ? 1 : 0;
+  });
 }
 
 function levelsForAmplitude(kind: 'bass' | 'voice' | 'energy', amplitude: number) {

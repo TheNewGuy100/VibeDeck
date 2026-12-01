@@ -9,6 +9,9 @@ import { computed, ref } from 'vue';
 export type YouTubePlan = 'subscriber' | 'free' | 'unconfirmed';
 export const isYouTubePlan = (value: unknown): value is YouTubePlan => value === 'subscriber' || value === 'free' || value === 'unconfirmed';
 
+/** The backend's refusal, as the code or as the sentence some commands answer with. */
+export const isPlanRefusal = (message: string) => message.includes('youtube_subscription_required') || message.includes('Contas sem assinatura');
+
 export interface PlanBridge {
   invoke(command: string): Promise<unknown>;
   listen(event: string, handler: (payload: unknown) => void): Promise<unknown>;

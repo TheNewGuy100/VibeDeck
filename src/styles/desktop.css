@@ -15,6 +15,8 @@
 :where(html:not(.layout-mobile):not(.tv-layout)) .queue-panel { width: min(390px, calc(100vw - 32px)); max-height: min(590px, calc(100dvh - 140px)); position: absolute; right: 0; bottom: 43px; display: flex; flex-direction: column; overflow: hidden; }
 :where(html:not(.layout-mobile):not(.tv-layout)) .repeat-control { right: 294px; }
 :where(html:not(.layout-mobile):not(.tv-layout)) .topbar { padding: 0 12px !important; }
+/* Settings and the account stand together at the end: 10px between them instead of the bar's gap. */
+html:not(.layout-mobile):not(.tv-layout) .topbar .sync-root { margin-left: -12px; }
 @media (min-width: 1101px) and (prefers-reduced-motion: no-preference) {
   :where(html:not(.layout-mobile):not(.tv-layout)) .app-shell { transition: grid-template-columns .28s cubic-bezier(.22, .8, .3, 1); }
   :where(html:not(.layout-mobile):not(.tv-layout)) .playlist-visualizer { transition: right .28s cubic-bezier(.22, .8, .3, 1); }

@@ -5,7 +5,7 @@
  * focus of the remote: it has nothing to press.
  */
 import { ref, watch } from 'vue';
-import { CircleCheck, CircleX, Info, LoaderCircle, TriangleAlert, X } from '@lucide/vue';
+import { CircleCheck, CircleX, Frown, Info, LoaderCircle, TriangleAlert, X } from '@lucide/vue';
 import { translate, type Locale, type MessageKey } from '../i18n';
 import { toasts, type ToastTone } from '../services/toasts';
 
@@ -45,7 +45,7 @@ const hover = (event: PointerEvent, over: boolean) => { if (event.pointerType ==
 <template>
   <TransitionGroup tag="div" name="toast" :class="['toast-stack', { tv }]" aria-live="polite">
     <div
-      v-for="toast in items" :key="toast.id" :class="['toast', toast.tone]" :role="toast.tone === 'error' ? 'alert' : undefined" :style="dragStyle(toast.id)"
+      v-for="toast in items" :key="toast.id" :class="['toast', toast.tone, { sad: toast.face === 'sad' }]" :role="toast.tone === 'error' ? 'alert' : undefined" :style="dragStyle(toast.id)"
       @pointerenter="hover($event, true)" @pointerleave="hover($event, false)"
       @touchstart.stop.passive="touchStart(toast.id, $event)" @touchmove.stop.passive="touchMove" @touchend.stop="touchEnd" @touchcancel.stop="touchEnd"
     >
@@ -53,7 +53,7 @@ const hover = (event: PointerEvent, over: boolean) => { if (event.pointerType ==
         <img :src="toast.cover" alt="" referrerpolicy="no-referrer" draggable="false" />
         <component :is="ICONS[toast.tone]" class="toast-icon badge" :size="14" :stroke-width="2.4" aria-hidden="true" />
       </span>
-      <component :is="ICONS[toast.tone]" v-else class="toast-icon" :size="tv ? 30 : 20" :stroke-width="2" aria-hidden="true" />
+      <component :is="toast.face === 'sad' ? Frown : ICONS[toast.tone]" v-else class="toast-icon" :size="tv ? 30 : 20" :stroke-width="2" aria-hidden="true" />
       <span class="toast-text"><strong>{{ toast.title }}</strong><small v-if="toast.detail">{{ toast.detail }}</small></span>
       <button v-if="!tv" class="toast-close" type="button" :aria-label="t('toast.close')" @click="toasts.dismiss(toast.id)"><X :size="14" :stroke-width="2" aria-hidden="true" /></button>
     </div>
@@ -76,6 +76,7 @@ const hover = (event: PointerEvent, over: boolean) => { if (event.pointerType ==
 .toast-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .toast-text strong { font-size: 12.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .toast-text small { overflow: hidden; color: #9aa3b2; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.toast.sad .toast-text small { white-space: normal; }
 .toast-close { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; color: #8a93a4; background: transparent; cursor: pointer; }
 .toast-close:hover { color: #eef2f7; background: #ffffff14; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(12px); }

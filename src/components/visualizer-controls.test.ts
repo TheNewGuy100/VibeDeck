@@ -24,51 +24,96 @@ const baseProps = {
 };
 
 describe('VisualizerControls', () => {
-  it('starts compact and expands to show the controls', async () => {
-    const wrapper = mount(VisualizerControls, { props: baseProps });
-    const panel = wrapper.find('details');
-    expect(panel.attributes('open')).toBeDefined();
+  it('opens and closes by its tab and by Escape, leaving a closed drawer out of reach', async () => {
+    const wrapper = mount(VisualizerControls, { props: baseProps, attachTo: document.body });
+    const tab = wrapper.get('.controls-tab');
+    expect([tab.attributes('aria-expanded'), wrapper.get('.controls-wrap').attributes('inert')]).toEqual(['true', undefined]);
     expect(wrapper.find('.spectrogram-button').text()).toContain('Abrir espectrograma');
-    await panel.trigger('click');
-    expect(wrapper.find('.controls-body').exists()).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    expect(tab.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.get('.controls-wrap').attributes('inert')).toBeDefined();
+    await tab.trigger('click');
+    expect(tab.attributes('aria-expanded')).toBe('true');
+    wrapper.unmount();
   });
 
-  it('toggles the spectrogram action label', async () => {
-    const wrapper = mount(VisualizerControls, { props: baseProps });
-    const button = wrapper.find('.spectrogram-button');
-    await button.trigger('click');
-    expect(button.text()).toContain('Voltar para visualizer');
-    await button.trigger('click');
-    expect(button.text()).toContain('Abrir espectrograma');
+  it('restores only what the drawer shows, and can take it back', async () => {
+    const wrapper = mount(VisualizerControls, { props: { ...baseProps, sensitivity: 2, kind: 'bars' } });
+    await wrapper.get('.restore-button').trigger('click');
+    expect(wrapper.emitted('update:sensitivity')).toEqual([[1]]);
+    expect(wrapper.emitted('update:bassMinHz')).toBeUndefined();
+    await wrapper.get('.undo-button').trigger('click');
+    expect(wrapper.emitted('update:sensitivity')).toEqual([[1], [2]]);
+    expect(wrapper.find('.undo-button').exists()).toBe(false);
+  });
+
+  it('restores one section at a time', async () => {
+    const wrapper = mount(VisualizerControls, { props: { ...baseProps, voiceMaxHz: 9000 } });
+    await wrapper.get('[aria-label="Restaurar Frequências"]').trigger('click');
+    expect(wrapper.emitted('update:voiceMaxHz')).toEqual([[3500]]);
+    expect(wrapper.emitted('update:sensitivity')).toBeUndefined();
+  });
+
+  it('lights up a value that is not the default and puts it back on a double click', async () => {
+    const wrapper = mount(VisualizerControls, { props: { ...baseProps, sensitivity: 1.35, kind: 'bars' } });
+    const value = wrapper.get('.control-value');
+    expect([value.text(), value.classes().includes('changed')]).toEqual(['1,35', true]);
+    await wrapper.get('input[aria-label="Sensibilidade"]').trigger('dblclick');
+    expect(wrapper.emitted('update:sensitivity')).toEqual([[1]]);
   });
 
   it('shows Serpents groups only for that visualizer and keeps other controls intact', async () => {
     const wrapper = mount(VisualizerControls, { props: { ...baseProps, kind: 'serpents' } });
-    expect(wrapper.text()).toContain('Serpentes · Cobras');
-    expect(wrapper.text()).toContain('Serpentes · Iluminação');
+    expect(wrapper.find('.controls-card.card-snakes').exists() && wrapper.find('.controls-card.card-lights').exists()).toBe(true);
     await wrapper.setProps({ kind: 'bars' });
-    expect(wrapper.text()).not.toContain('Serpentes · Cobras');
+    expect(wrapper.find('.controls-card.card-snakes').exists()).toBe(false);
     expect(wrapper.text()).toContain('Sensibilidade');
   });
 
-  it('adds and removes snakes/lights within supported bounds', async () => {
+  it('adds, edits one at a time and removes within the bounds, with undo', async () => {
     serpentsSnakes.value = defaultSnakeLayout();
     serpentsLights.value = defaultSerpentLights();
     const wrapper = mount(VisualizerControls, { props: { ...baseProps, kind: 'serpents' } });
-    const addSnakeButton = wrapper.findAll('button').find(button => button.text() === 'Adicionar cobra')!;
-    for (let count = serpentsSnakes.value.length; count < 8; count++) await addSnakeButton.trigger('click');
+    const add = wrapper.get('[aria-label="Adicionar cobra"]');
+    for (let count = serpentsSnakes.value.length; count < 8; count++) await add.trigger('click');
     expect(serpentsSnakes.value).toHaveLength(8);
-    expect(addSnakeButton.attributes('disabled')).toBeDefined();
-    for (let count = 8; count > 2; count--) await wrapper.find(`[aria-label="Remover cobra ${count}"]`).trigger('click');
-    expect(serpentsSnakes.value).toHaveLength(2);
-    expect(wrapper.find('[aria-label="Remover cobra 1"]').attributes('disabled')).toBeDefined();
+    expect(add.attributes('disabled')).toBeDefined();
+    expect(wrapper.findAll('[aria-label^="Remover cobra"]')).toHaveLength(1);
 
-    const addLightButton = wrapper.findAll('button').find(button => button.text() === 'Adicionar luz-chave')!;
-    for (let count = serpentsLights.value.length; count < 8; count++) await addLightButton.trigger('click');
+    await wrapper.get('[aria-label="Cobra 2"]').trigger('click');
+    const second = serpentsSnakes.value[1]!.id;
+    await wrapper.get('[aria-label="Remover cobra 2"]').trigger('click');
+    expect(serpentsSnakes.value.map((item) => item.id)).not.toContain(second);
+    await wrapper.get('.undo-button').trigger('click');
+    expect(serpentsSnakes.value[1]!.id).toBe(second);
+
+    while (serpentsSnakes.value.length > 2) await wrapper.get('[aria-label^="Remover cobra"]').trigger('click');
+    expect(wrapper.get('[aria-label^="Remover cobra"]').attributes('disabled')).toBeDefined();
+
+    const addLightChip = wrapper.get('[aria-label="Adicionar luz-chave"]');
+    for (let count = serpentsLights.value.length; count < 8; count++) await addLightChip.trigger('click');
     expect(serpentsLights.value).toHaveLength(8);
-    expect(addLightButton.attributes('disabled')).toBeDefined();
-    for (let count = 8; count > 1; count--) await wrapper.find(`[aria-label="Remover luz ${count}"]`).trigger('click');
-    expect(serpentsLights.value).toHaveLength(1);
-    expect(wrapper.find('[aria-label="Remover luz 1"]').attributes('disabled')).toBeDefined();
+    while (serpentsLights.value.length > 1) await wrapper.get('[aria-label^="Remover luz"]').trigger('click');
+    expect(wrapper.get('[aria-label^="Remover luz"]').attributes('disabled')).toBeDefined();
+  });
+
+  it('duplicates a snake one step aside', async () => {
+    serpentsSnakes.value = defaultSnakeLayout().slice(0, 2);
+    const wrapper = mount(VisualizerControls, { props: { ...baseProps, kind: 'serpents' } });
+    await wrapper.findAll('.control-action').find((button) => button.text() === 'Duplicar')!.trigger('click');
+    const [first, , copy] = serpentsSnakes.value;
+    expect(copy).toMatchObject({ lane: first!.lane, scale: first!.scale, x: first!.x + 1 });
+    expect(copy!.id).not.toBe(first!.id);
+  });
+
+  it('puts the snakes and the lights back when restoring the serpents, and can take it back', async () => {
+    serpentsSnakes.value = defaultSnakeLayout().slice(0, 2);
+    serpentsLights.value = defaultSerpentLights().slice(0, 1);
+    const wrapper = mount(VisualizerControls, { props: { ...baseProps, kind: 'serpents' } });
+    await wrapper.get('.restore-button').trigger('click');
+    expect([serpentsSnakes.value, serpentsLights.value]).toEqual([defaultSnakeLayout(), defaultSerpentLights()]);
+    await wrapper.get('.undo-button').trigger('click');
+    expect([serpentsSnakes.value.length, serpentsLights.value.length]).toEqual([2, 1]);
   });
 });

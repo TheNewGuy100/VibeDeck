@@ -47,6 +47,7 @@ mod local_library;
 mod lyrics;
 mod youtube_page;
 mod youtube_plan;
+mod youtube_profile;
 mod youtube_rows;
 mod playlist_catalog;
 mod sabr;
@@ -4576,6 +4577,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         lyrics::load_lyrics,
         youtube_plan::get_youtube_plan,
         youtube_plan::check_youtube_plan,
+        youtube_profile::youtube_account_profile,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4676,6 +4678,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         lyrics::load_lyrics,
         youtube_plan::get_youtube_plan,
         youtube_plan::check_youtube_plan,
+        youtube_profile::youtube_account_profile,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4828,6 +4831,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         lyrics::load_lyrics,
         youtube_plan::get_youtube_plan,
         youtube_plan::check_youtube_plan,
+        youtube_profile::youtube_account_profile,
         load_youtube_playlist_more_tracks,
         search_youtube_music,
         stub::youtube_music_healthcheck,

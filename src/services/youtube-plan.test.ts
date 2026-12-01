@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createYouTubePlanStore } from './youtube-plan';
+import { createYouTubePlanStore, isPlanRefusal } from './youtube-plan';
 
 function setup(answers: Record<string, () => Promise<unknown>> = {}) {
   const handlers = new Map<string, (payload: unknown) => void>();
@@ -46,5 +46,13 @@ describe('youtube plan', () => {
     expect([store.plan.value, store.failed.value, store.checking.value]).toEqual(['free', true, false]);
     await store.check();
     expect([store.plan.value, store.failed.value, store.notice.value]).toEqual(['subscriber', false, false]);
+  });
+});
+
+describe('the refusal', () => {
+  it('is recognised as the code or as the sentence, and nothing else is', () => {
+    expect(isPlanRefusal('youtube_subscription_required')).toBe(true);
+    expect(isPlanRefusal('Contas sem assinatura não usam o YouTube Music no VibeDeck.')).toBe(true);
+    expect([isPlanRefusal('youtube_offline'), isPlanRefusal('Não foi possível tocar a playlist.')]).toEqual([false, false]);
   });
 });

@@ -62,13 +62,8 @@ button { color: inherit; border: 0; cursor: pointer; }
 .sidebar-footer { margin-top: auto; }
 .settings { font-size: 12px; }
 .header-settings { width: auto; margin-left: auto; padding: 9px 12px; border-radius: 9px; color: #8f94a5; background: #151923; }
-.account-card { padding: 10px 12px; border: 1px solid #242832; border-radius: 12px; display: flex; gap: 9px; align-items: center; background: #12151c; }
-.header-account { min-width: 178px; }
 .avatar, .profile-button { display: grid; place-items: center; border-radius: 50%; color: #111; background: #c1a6ff; }
 .avatar { width: 28px; height: 28px; font-size: 12px; }
-.account-card strong, .account-card small { display: block; }
-.account-card strong { font-size: 11px; }
-.account-card small { margin-top: 3px; color: #737a8b; font-size: 9px; }
 .online-dot { width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: #63dd99; }
 .online-dot.disconnected { background: #777e8e; }
 .topbar { background: #0b0d12; border-bottom: 1px solid #20232d; }
@@ -167,7 +162,6 @@ button { color: inherit; border: 0; cursor: pointer; }
 .switch-control i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #747c8d; transition: .18s ease; }
 .switch-control input:checked + i { border-color: #b9f36b; background: #203016; }
 .switch-control input:checked + i::after { left: 23px; background: #b9f36b; }
-.header-logs { color: #b9f36b; background: #172117; }
 .playlist-loading { min-height: 190px; display: grid; place-content: center; justify-items: center; gap: 10px; color: #d8dce6; text-align: center; }
 .playlist-loading strong { font: 600 18px 'Space Grotesk'; }
 .playlist-loading small, .playlist-loading span { color: #7c8493; font-size: 11px; }
@@ -210,8 +204,17 @@ button { color: inherit; border: 0; cursor: pointer; }
 .track-row:focus-visible { outline: 2px solid #b9f36b; outline-offset: -2px; }
 @keyframes track-playing-bars { 0%, 100% { transform: scaleY(.65); opacity: .7; } 50% { transform: scaleY(1.15); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .track-row.current-track-playing .track-index::before { animation: none; } }
-.header-settings { margin-left: 0; }
-.header-logs { margin-left: auto; }
+/* In the top bar, Settings is its icon (named by its tooltip) and the account stands at the end. */
+.topbar .header-settings { display: grid; flex: none; place-items: center; width: 36px; height: 36px; margin-left: auto; padding: 0; border-radius: 50%; background: none; }
+.topbar .header-settings:hover { color: #eef2f7; background: #ffffff12; }
+.topbar .header-settings .btn-label { display: none; }
+.topbar .search-box { flex: 1 1 auto; width: auto; min-width: 0; max-width: 720px; border-radius: 999px; }
+/* Only where the top bar has no room for the account's label. */
+.access-banner { display: none; }
+html.layout-mobile .access-banner { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border-radius: 10px; color: #ffd978; background: #3a2f12; font-size: 12px; font-weight: 700; }
+/* While online the connectivity notice is empty (it stays for screen readers): it must not take a gap. */
+.topbar .connectivity-slot:empty { position: absolute; }
+.settings-action { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px; border: 1px solid #303744; border-radius: 8px; color: inherit; background: #171c26; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .logs-open .visualizer-drawer { display: none; }
 .light-theme .track-row.current-track-match { background: #e5f0df; box-shadow: inset 3px 0 0 #67963d; }
 .light-theme .track-row.current-track-match:hover { background: #dcebd5; }
@@ -264,6 +267,8 @@ button { color: inherit; border: 0; cursor: pointer; }
    20 px from the window edge, so the bars use the width of the drawer. */
 .visualizer-drawer-content > .visualizer-canvas-shell,
 .visualizer-drawer-content > .serpents-3d-shell { grid-row: 2; min-height: 0; position: relative; z-index: 1; width: auto; height: 100%; margin: 0 calc(20px - 7vw); overflow: hidden; }
+/* With the controls open, a long title breaks into lines in the room left of the drawer instead of going under it. */
+.visualizer-drawer-content:has(.visualizer-general-controls.open) .visualizer-drawer-heading :is(h2, small) { display: -webkit-box; max-width: 220px; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .visualizer-drawer-status { grid-row: 3; color: #849193; font-size: 11px; text-align: center; }
 .visualizer-drawer-enter-active, .visualizer-drawer-leave-active { transition: transform .28s cubic-bezier(.22, .8, .25, 1), opacity .2s ease; }
 .visualizer-drawer-enter-from, .visualizer-drawer-leave-to { opacity: 0; transform: translateY(100%); }
@@ -387,15 +392,14 @@ body.playlist-is-loading .track-list > .playlist-drop-hint { display: none; }
 .light-theme .cover-button:hover, .light-theme .cover-button:focus-visible { box-shadow: 0 8px 18px #38432d44, 0 0 0 1px #fff; }
 @media (prefers-reduced-motion: reduce) { .cover-button { transition: none; } .cover-button:hover, .cover-button:focus-visible { transform: none; } }
 /* VIS-20261001-ACCOUNT-LIBRARY-01 */
-.account-menu-root, .picker-menu-root { position: relative; }
-.account-popover, .picker-popover { min-width: 170px; padding: 5px; position: absolute; z-index: var(--z-popover); border: 1px solid #303744; border-radius: 9px; background: #151820; box-shadow: 0 12px 30px #0008; }
-.account-popover { top: calc(100% + 7px); right: 0; }
+.picker-menu-root { position: relative; }
+.picker-popover { min-width: 170px; padding: 5px; position: absolute; z-index: var(--z-popover); border: 1px solid #303744; border-radius: 9px; background: #151820; box-shadow: 0 12px 30px #0008; }
 .picker-popover-global { position: fixed; right: 26px; bottom: 116px; }
 .folder-picker-button { display: none !important; }
 .picker-popover { right: 12px; bottom: 12px; }
 .picker-menu-root.drop-target .playlist-drop-hint { border-color: #b9f36b; background: #1b281c; }
-.account-popover button, .picker-popover button { width: 100%; padding: 9px 11px; border-radius: 6px; color: #dce2ec; background: transparent; text-align: left; font-size: 11px; }
-.account-popover button:hover, .picker-popover button:hover, .account-popover button:focus-visible, .picker-popover button:focus-visible { color: #b9f36b; background: #20271f; outline: none; }
+.picker-popover button { width: 100%; padding: 9px 11px; border-radius: 6px; color: #dce2ec; background: transparent; text-align: left; font-size: 11px; }
+.picker-popover button:hover, .picker-popover button:focus-visible { color: #b9f36b; background: #20271f; outline: none; }
 .track-row.track-unavailable { cursor: not-allowed; }
 .track-row.track-unavailable .track-info, .track-row.track-unavailable .cover, .track-row.track-unavailable .duration { opacity: .5; }
 .track-row.track-unavailable:hover { background: transparent; }

@@ -26,6 +26,8 @@ export interface ProviderLine {
 export interface SyncSummary {
   tone: SyncTone;
   label: string;
+  /** The account is signed in and the service is not available to it. */
+  noAccess: boolean;
   /** Playlists loading or waiting, plus a listing in progress. */
   busy: number;
   issues: SyncIssue[];
@@ -114,5 +116,15 @@ export function summarizeSync(snapshot: LibrarySyncSnapshot): SyncSummary {
   else if (stopped) { tone = 'warn'; label = 'Preparo interrompido'; }
   else if (hasPartial) { tone = 'warn'; label = 'Playlist incompleta'; }
   else if (allSignedOut || snapshot.providers.length === 0) { tone = 'off'; label = 'Sem conta conectada'; }
-  return { tone, label, busy, issues, providers };
+  return { tone, label, noAccess, busy, issues, providers };
+}
+
+export type AccountState = 'signedOut' | 'ok' | 'busy' | 'noAccess' | 'problem';
+
+/** What the account button shows. */
+export function accountState(summary: Pick<SyncSummary, 'tone' | 'noAccess'>): AccountState {
+  if (summary.tone === 'off') return 'signedOut';
+  if (summary.tone === 'busy') return 'busy';
+  if (summary.noAccess && summary.tone === 'warn') return 'noAccess';
+  return summary.tone === 'ok' ? 'ok' : 'problem';
 }

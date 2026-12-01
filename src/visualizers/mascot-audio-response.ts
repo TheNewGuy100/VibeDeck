@@ -1,3 +1,5 @@
+import { rangeLevel } from './audio-bands';
+
 export interface MascotAudioBands {
   bassMinHz: number;
   bassMaxHz: number;
@@ -60,17 +62,6 @@ function smooth(current: number, target: number, deltaMs: number, attackMs: numb
   return current + (target - current) * factor;
 }
 
-function bandAverage(levels: number[], lowHz: number, highHz: number, sampleRate: number) {
-  if (!levels.length) return 0;
-  const nyquist = sampleRate / 2;
-  const toIndex = (frequency: number) => Math.floor((Math.log(Math.max(1, Math.min(nyquist, frequency))) / Math.log(nyquist)) * levels.length);
-  const start = Math.min(levels.length - 1, Math.max(0, toIndex(lowHz)));
-  const end = Math.min(levels.length, Math.max(start + 1, toIndex(highHz)));
-  let total = 0;
-  for (let index = start; index < end; index += 1) total += Math.max(0, Math.min(1, levels[index] ?? 0));
-  return total / (end - start);
-}
-
 export function updateMascotAudioResponse(
   state: MascotAudioResponseState,
   levels: number[],
@@ -91,10 +82,10 @@ export function updateMascotAudioResponse(
     return { bass: 0, beat: 0, depth: 0, voice: 0, energy: 0 };
   }
 
-  const sampleRate = bands.sampleRate ?? 48000;
-  const bassLevel = bandAverage(levels, bands.bassMinHz, bands.bassMaxHz, sampleRate);
-  const voiceLevel = bandAverage(levels, bands.voiceMinHz, bands.voiceMaxHz, sampleRate);
-  const energyLevel = bandAverage(levels, bands.energyMinHz, bands.energyMaxHz, sampleRate);
+  const { sampleRate } = bands;
+  const bassLevel = rangeLevel(levels, bands.bassMinHz, bands.bassMaxHz, sampleRate);
+  const voiceLevel = rangeLevel(levels, bands.voiceMinHz, bands.voiceMaxHz, sampleRate);
+  const energyLevel = rangeLevel(levels, bands.energyMinHz, bands.energyMaxHz, sampleRate);
   state.bassMean = state.hasBassSample ? smooth(state.bassMean, bassLevel, deltaMs, BASS_MEAN_MS, BASS_MEAN_MS) : bassLevel;
   const onset = state.hasBassSample
     ? Math.max(0, bassLevel - state.bassMean - BASS_TRANSIENT_DEADBAND)

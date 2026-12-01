@@ -385,6 +385,23 @@ Para estabelecimentos (bar, loja, academia) com o VibeDeck numa TV: no modo só 
 - **Sincronização:** a recusa não é sessão quebrada: a conta segue conectada (dá para desconectar), sem novo login; o selo mostra "YouTube Music sem acesso".
 - **Conferido no Windows com uma conta gratuita:** tocar, preparar, buscar, artista, descoberta, playlists e Home recusados; aviso ao abrir. **Não conferido:** Android (inclusive a notificação de download), TV e faixa já baixada.
 
+## Header e conta (2026-12-01)
+
+- **Um botão de conta** (`components/AccountHub.vue`) no lugar do cartão da conta e do indicador de sincronização. O selo do avatar muda de forma e cor (tudo certo, sincronizando, sem acesso, problema), com um texto ao lado quando há algo em andamento ou errado; sem conta, vira o botão Conectar. O painel traz playlists, preparo, problemas, Trocar conta (desconecta e pede outra) e Desconectar. Mostra a foto e o nome da conta (`youtube_profile.rs`, pelo `account_menu`, interface não oficial), pedidos também para conta sem assinatura: é a única consulta fora da trava. Só nome e foto saem do Rust (sem e-mail), ficam na memória, não vão para os logs e são esquecidos ao sair; sem eles, fica o ícone e "Conta Google".
+- **Configurações** é um ícone; os **logs** abrem em Configurações, na seção de desenvolvedor (e no menu lateral em janelas estreitas).
+- **Celular:** só o avatar no topo; sem acesso, uma faixa abaixo dele. **TV:** no menu lateral, cartão com o estado por escrito (avatar centrado no menu recolhido).
+- **Recusa por assinatura:** o `showToast` troca o código (ou a frase) por um aviso amigável, com rosto triste.
+- **Conferido no Windows** no estado sem acesso (celular e TV simulados); os outros estados, só por teste. Falta aparelho real e o tema claro.
+
+## Controles gerais do visualizador (2026-12-01)
+
+- **Gaveta do topo** com lingueta, à direita para não cobrir capa, título e artista (também com a letra aberta). Abre e fecha pela lingueta; Esc fecha; o app lembra se estava aberta. Só no modo desenvolvedor.
+- **Colunas:** Geral, o visualizador aberto e Frequências (mascote), em cartões. Cabeçalho e título de cada coluna ficam parados; cada coluna rola sozinha, esmaecendo no pé quando há mais.
+- **Controles** (`ControlSlider.vue`): valor em destaque quando difere do padrão, clique no valor para digitar, duplo clique no controle volta ao padrão. Frequências (`FrequencyRangeControl.vue`) em faixas coloridas com escala logarítmica (só o curso do controle; os valores continuam em Hz).
+- **Cobras e luzes:** botões numerados escolhem o item editado; faixa e direção em três opções; Duplicar põe a cópia um passo ao lado.
+- **Restaurar e Desfazer:** por seção ou tudo o que a gaveta mostra, e remover item, sem confirmação, com Desfazer por 8 s (um passo; some ao trocar de visualizador). Os de Geral valem para todos os visualizadores. Os padrões ficam em `visualizers/visualizer-defaults.ts`.
+- **Hz → bandas** (`visualizers/audio-bands.ts`): espelha as 32 bandas de `update_spectrum` (Rust), logarítmicas por bin da FFT de 2048; um teste de cada lado guarda a mesma tabela. Vale para o mascote, a resposta das serpentes e a dica do espectrograma. Limites: bins de ~23 Hz (as primeiras bandas se repetem e contam uma vez) e 48 kHz fixo (em 44,1 kHz os Hz reais são 8% menores). Até 2026-12-01 a faixa de graves lia ~164–915 Hz; o ganho da batida ainda não foi reajustado com música.
+
 ## Letras
 
 - **Fontes:** o Rust (`src-tauri/src/lyrics/`) tem um arquivo por provedor, cada um com o seu conversor, e uma limpeza única. YouTube Music primeiro; sem letra com tempo, LRCLIB (opção na tela, ligada por padrão; ela recebe artista, título e duração). A letra não vai para o disco nem para os logs. As duas interfaces são lidas sem acordo com os fornecedores: conferir os termos antes de publicar.

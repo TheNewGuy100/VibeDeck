@@ -22,6 +22,8 @@ const props = defineProps<{
   hero: HomeHero;
   rows: HomeRow[];
   feedState: HomeFeedState;
+  /** The account has no subscription: there are no recommendations to try again for. */
+  noAccess?: boolean;
   feedStale: boolean;
   /** The library playlist the queue plays from: its card gets the playing mark. */
   playingId: string | null;
@@ -94,7 +96,8 @@ const kindLabel = (card: HomeCard) => (card.kind === 'library' ? card.subtitle :
       </div>
     </section>
 
-    <div v-if="feedState === 'signedOut'" class="home-feed-callout">
+    <div v-if="noAccess" class="home-feed-callout" role="status"><span>{{ t('home.feed.noAccess') }}</span></div>
+    <div v-else-if="feedState === 'signedOut'" class="home-feed-callout">
       <span>{{ t('home.feed.connect') }}</span>
       <button type="button" @click="emit('connect')">{{ t('home.feed.connectAction') }}</button>
     </div>

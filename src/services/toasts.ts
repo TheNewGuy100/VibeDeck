@@ -12,6 +12,8 @@ export type ToastInput = {
   detail?: string;
   cover?: string;
   key?: string;
+  /** A face in place of the tone's icon, with the detail written out in full. */
+  face?: 'sad';
 };
 
 export type Toast = ToastInput & { id: number };
