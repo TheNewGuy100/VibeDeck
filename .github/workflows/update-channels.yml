@@ -1,0 +1,67 @@
+name: Update channels
+
+# Apps only hear about a release once someone PUBLISHES its draft. The channel files (beta.json and
+# stable.json) are assets of a fixed pre-release called `update-channels`, which the apps read.
+# Run manually to withdraw a version.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      block:
+        description: Version to withdraw (for example 0.1.0-beta.3)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-channels
+  cancel-in-progress: false
+
+jobs:
+  channels:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Current channels
+        shell: bash
+        run: |
+          mkdir -p channels
+          # Absent before the first release; any other failure stops here instead of starting over.
+          if ! gh release view update-channels > /dev/null 2> error.txt; then
+            grep -qi 'release not found' error.txt || { cat error.txt; exit 1; }
+            gh release create update-channels --prerelease --title "Update channels" \
+              --notes "Read by the apps to find updates. Not a version of VibeDeck."
+          fi
+          for NAME in $(gh release view update-channels --json assets --jq '.assets[].name'); do
+            gh release download update-channels --pattern "$NAME" --dir channels
+          done
+      - name: Announce the published release
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release view "$TAG" --json tagName,body,assets > channels/release.json
+          gh release download "$TAG" --pattern '*.sig' --dir channels
+          node scripts/update-channels.mjs publish channels
+      - name: Withdraw a version
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.block }}
+        run: node scripts/update-channels.mjs block channels "$VERSION"
+      - name: Upload the channels
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for FILE in channels/out/*.json; do
+            gh release upload update-channels "$FILE" --clobber
+          done
