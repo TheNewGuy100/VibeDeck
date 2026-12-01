@@ -66,6 +66,10 @@ export async function startUpdates(): Promise<void> {
     await listen<UpdateStatus>('update-status', (event) => { status.value = event.payload; });
     const now = await invoke<UpdateStatus>('get_update_status');
     status.value ??= now;
+    // Coming back to the app asks again; the backend decides whether it is time.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void ask('check_for_updates_if_due');
+    });
   } catch {
     // No updater (the browser preview, or a backend without it): the interface stays out of the way.
   }

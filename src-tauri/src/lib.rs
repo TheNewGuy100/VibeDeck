@@ -4654,6 +4654,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         connectivity::check_connectivity,
         updates::get_update_status,
         updates::check_for_updates,
+        updates::check_for_updates_if_due,
         updates::download_update,
         updates::install_update,
         updates::set_update_auto_download
@@ -4759,6 +4760,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         connectivity::check_connectivity,
         updates::get_update_status,
         updates::check_for_updates,
+        updates::check_for_updates_if_due,
         updates::download_update,
         updates::install_update,
         updates::set_update_auto_download
@@ -4835,6 +4837,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         connectivity::check_connectivity,
         updates::get_update_status,
         updates::check_for_updates,
+        updates::check_for_updates_if_due,
         updates::download_update,
         updates::install_update,
         updates::set_update_auto_download,

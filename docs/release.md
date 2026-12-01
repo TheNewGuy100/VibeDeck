@@ -1,6 +1,6 @@
 # Fluxo de release e atualização
 
-Estado: **implementado, ainda sem verificação real de ponta a ponta**. Falta a chave do atualizador (sem ela, as atualizações ficam desligadas no app e a release por tag falha na assinatura) e uma atualização real de uma versão publicada para a seguinte, no Windows e no Android.
+Estado: **verificado de ponta a ponta em 2026-12-01** (beta.2 → beta.3): Windows, celular Android e Google TV detectaram e atualizaram. A busca periódica e a reabertura no Android ainda não foram testadas em aparelhos.
 
 ## Publicar uma versão
 
@@ -27,12 +27,13 @@ Os arquivos `beta.json` e `stable.json` são anexos de um pré-lançamento fixo 
 
 Um único gerenciador no Rust (`src-tauri/src/updates/`) verifica, baixa, instala e apaga. Roda uma operação por vez, e uma trava (`updates.lock`) impede que uma segunda cópia do app mexa na pasta.
 
-- Verifica cerca de 8 s depois de abrir e quando a pessoa pede nas configurações.
+- Verifica cerca de 8 s depois de abrir, ao voltar para o app se a última tentativa tem 1 h ou mais, a cada 6 h com ele aberto (o relógio é olhado a cada 10 min) e quando a pessoa pede nas configurações.
 - Baixa sozinho para `<dados locais do app>/updates/`, exceto em rede com limite de dados (detectada só no Android) ou com o download automático desligado. Nesses casos, oferece o botão de baixar.
 - **Nunca instala sozinho.** O aviso tem "Atualizar agora" e "Depois" (que vale até o app ser aberto de novo).
 - Ao confirmar, consulta o canal outra vez: se saiu uma versão mais nova, baixa e instala essa. Sem internet, instala a que já está pronta.
 - Windows: abre o instalador NSIS com `/P /R /UPDATE` (os mesmos parâmetros do atualizador do Tauri) e fecha o app.
 - Android: entrega o APK ao `PackageInstaller` (`UpdateControlPlugin`). Na primeira vez é preciso permitir que o VibeDeck instale apps.
+- Reabertura no Android (`AfterUpdate.kt`): antes de pedir a instalação fica uma marca (vale 30 min; some se a instalação falhar). Na versão nova, `MY_PACKAGE_REPLACED` publica a notificação "VibeDeck atualizado — toque para abrir" (se permitidas) e tenta abrir a tela, que a remove. O Android 10+ pode bloquear a abertura sem avisar; na TV a notificação pode não ajudar. O Windows já reabre.
 - Builds de teste (debug) nunca se atualizam.
 
 Não usamos o `tauri-plugin-updater`: o instalador fica guardado para depois (inclusive sem internet) e o mesmo caminho serve ao Android. A assinatura é a mesma do Tauri (`tauri signer`, minisign).
@@ -72,8 +73,9 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
 ## Pendências
 
-- [ ] Gerar a chave e cadastrar os segredos.
-- [ ] Atualização real entre duas versões publicadas: Windows, celular e Google TV (aviso, navegação pelo controle, permissão de instalar, cancelar, login e downloads preservados).
-- [ ] Conferir se o app reabre depois da instalação no Windows.
+- [x] Gerar a chave e cadastrar os segredos.
+- [x] Atualização real entre duas versões publicadas: Windows, celular e Google TV.
+- [x] O app reabre depois da instalação no Windows.
+- [ ] **Próxima release:** busca ao voltar e periódica; reabertura e notificação no celular e na TV (a atualização precisa partir de uma versão que já tenha o código, ou seja, vale da seguinte em diante); rodar `AfterUpdateTest` (o JUnit não está no cache local).
 - [ ] Testes de fumaça automáticos dos instaladores.
 - [ ] Detectar rede com limite de dados no Windows.

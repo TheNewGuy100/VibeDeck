@@ -81,6 +81,8 @@ class UpdateControlPlugin(private val activity: Activity) : Plugin(activity) {
           apk.inputStream().use { it.copyTo(output) }
           session.fsync(output)
         }
+        // The process ends when the app is replaced: the new version reads this to come back.
+        AfterUpdate.expect(context)
         // Mutable: the system adds the status to this intent.
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
           (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
@@ -124,6 +126,8 @@ class UpdateControlPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun finish(error: String?) {
+    // Nothing was replaced: a later install by hand must not open the app.
+    if (error != null) AfterUpdate.forget(activity.applicationContext)
     receiver?.let {
       try {
         activity.applicationContext.unregisterReceiver(it)

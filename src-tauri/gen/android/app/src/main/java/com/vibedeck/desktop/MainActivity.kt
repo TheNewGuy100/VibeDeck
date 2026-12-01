@@ -55,6 +55,8 @@ class MainActivity : TauriActivity() {
 
   override fun onStart() {
     super.onStart()
+    // The app is on the screen: the offer to open it after an update has served.
+    AfterUpdate.dismissOffer(this)
     page?.resumeTimers()
   }
 

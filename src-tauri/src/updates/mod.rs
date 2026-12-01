@@ -12,7 +12,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, TryLockError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use minisign_verify::{PublicKey, Signature};
@@ -27,6 +27,18 @@ const PUBLIC_KEY: &str = include_str!("../../update-key.pub");
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 /// Lets the app finish starting first.
 const FIRST_CHECK: Duration = Duration::from_secs(8);
+/// While the app stays open, the channel is asked again this long after the last attempt...
+const OPEN_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// ...and when the user comes back to it, if the last attempt is at least this old.
+const BACK_EVERY: Duration = Duration::from_secs(60 * 60);
+/// How often the open app looks at the clock. The age is read from the system clock, which also counts the time
+/// a sleeping device spent, unlike the sleep itself.
+const CLOCK_TICK: Duration = Duration::from_secs(10 * 60);
+
+/// Whether the channel is to be asked again. A clock that went backwards counts as old enough.
+fn due(last: Option<SystemTime>, now: SystemTime, every: Duration) -> bool {
+    last.is_none_or(|last| now.duration_since(last).map_or(true, |age| age >= every))
+}
 const EVENT: &str = "update-status";
 
 #[cfg(windows)]
@@ -123,6 +135,8 @@ pub struct Updater {
     status: Mutex<Status>,
     /// Held for the whole of a check, download or install.
     operation: Mutex<()>,
+    /// When the channel was last asked, whatever it answered.
+    last_check: Mutex<Option<SystemTime>>,
     /// Held open for the life of the process.
     _folder_lock: Option<File>,
 }
@@ -146,6 +160,7 @@ impl Updater {
             verifier,
             status: Mutex::new(status),
             operation: Mutex::new(()),
+            last_check: Mutex::new(None),
             _folder_lock: folder_lock,
         }
     }
@@ -178,6 +193,22 @@ impl Updater {
         });
     }
 
+    fn due(&self, every: Duration) -> bool {
+        due(*self.last_check.lock().unwrap_or_else(|poisoned| poisoned.into_inner()), SystemTime::now(), every)
+    }
+
+    /// A check nobody asked for, when the last one is old enough.
+    fn check_if_due(self: &Arc<Self>, every: Duration) {
+        if self.due(every) {
+            self.run(move |updater, verifier| {
+                // Asked again with the operation in hand: another check may have just ended.
+                if updater.due(every) {
+                    let _ = updater.refresh(verifier, false);
+                }
+            });
+        }
+    }
+
     /// Shows what is at rest: the verified installer, or nothing.
     fn rest(&self, pending: Option<&Record>, error: Option<&str>) {
         self.set(|status| {
@@ -195,6 +226,7 @@ impl Updater {
     /// that could not be downloaded.
     fn refresh(&self, verifier: &Minisign, forced: bool) -> Result<(), Failure> {
         let mut pending = self.store.cleanup(CURRENT, verifier);
+        *self.last_check.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(SystemTime::now());
         self.set(|status| {
             status.phase = Phase::Checking;
             status.error = None;
@@ -374,6 +406,21 @@ pub fn start(app: &tauri::AppHandle) {
         std::thread::sleep(FIRST_CHECK);
         let _ = updater.refresh(verifier, false);
     });
+    // Apart from that operation, which has to end: an app left open (or brought back, on a phone or a TV, with
+    // the same process) hears of later releases too.
+    let updater = Arc::clone(&app.state::<Arc<Updater>>());
+    if updater.verifier.is_some() {
+        let _ = std::thread::Builder::new().name("updates-clock".into()).spawn(move || loop {
+            std::thread::sleep(CLOCK_TICK);
+            updater.check_if_due(OPEN_EVERY);
+        });
+    }
+}
+
+/// The user came back to the app.
+#[tauri::command]
+pub fn check_for_updates_if_due(updater: tauri::State<'_, Arc<Updater>>) {
+    updater.check_if_due(BACK_EVERY);
 }
 
 #[tauri::command]
@@ -441,6 +488,17 @@ mod tests {
     #[test]
     fn the_embedded_key_is_a_usable_public_key() {
         assert!(Minisign::from_key(PUBLIC_KEY).is_some(), "src-tauri/update-key.pub");
+    }
+
+    #[test]
+    fn asks_again_only_when_the_last_attempt_is_old_enough() {
+        let now = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        let hour = super::BACK_EVERY;
+        assert!(super::due(None, now, hour));
+        assert!(!super::due(Some(now - hour / 2), now, hour));
+        assert!(super::due(Some(now - hour), now, hour));
+        // The clock was set back.
+        assert!(super::due(Some(now + hour), now, hour));
     }
 
     #[test]

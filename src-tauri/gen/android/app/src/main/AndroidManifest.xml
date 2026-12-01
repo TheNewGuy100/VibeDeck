@@ -54,6 +54,14 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Brings the app back after it updated itself (AfterUpdate). Only the system sends this. -->
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Google sign-in for the YouTube Music account (see YouTubeLoginPlugin). -->
         <activity
             android:name=".YouTubeLoginActivity"
