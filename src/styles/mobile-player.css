@@ -124,11 +124,11 @@ html.player-expanded.player-visualizer-only .player-grabber { visibility: hidden
 html.player-expanded.player-visualizer-only .playlist-visualizer { opacity: 1 !important; }
 html.player-expanded.player-visualizer-only:not(.player-moving) .tv-player-screen .player-bar { background: linear-gradient(180deg, #05070c99 0%, #05070c1f 40%, #05070c1f 70%, #05070c80 100%); }
 
-/* How to leave: bright for a moment, then a quiet mark that does not compete with the visualizer. */
-.visualizer-note { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; margin: 0; padding: 7px 12px; border-radius: 999px; background: #11151dcc; color: #e6e9ef; font: 500 12px 'DM Sans', sans-serif; pointer-events: none; opacity: .3; transition: opacity .6s ease; animation: visualizer-note-in .35s ease; }
+/* How to leave: a tab hanging from the middle of the top edge, like the ones at the sides but still. Bright for a
+   moment, then quieter, so that it does not compete with the visualizer. */
+.visualizer-note { position: absolute; top: 0; left: 50%; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: calc(8px + env(safe-area-inset-top)) 18px 10px; border-radius: 0 0 14px 14px; background: #1c212bd9; color: #e6e9ef; font: 600 12px 'DM Sans', sans-serif; text-align: center; transform: translateX(-50%); pointer-events: none; opacity: .65; transition: opacity .6s ease; }
 .visualizer-note.bright { opacity: 1; }
-@keyframes visualizer-note-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .visualizer-note { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .visualizer-note { transition: none; } }
 /* Over bright bars the title and the artist need their own contrast. */
 html.player-expanded.player-visualizer-only .tv-player-screen .now-playing :is(strong, small) { text-shadow: 0 1px 3px #000, 0 0 14px #000; }
 html.player-expanded.player-visualizer-only .tv-player-screen .now-playing small { color: #e6e9ef; }
