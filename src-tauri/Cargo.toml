@@ -1,6 +1,6 @@
 [package]
 name = "vibedeck"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 description = "A fast desktop music client with unified local and YouTube libraries"
 authors = ["VibeDeck"]
 license-file = "../LICENSE"
