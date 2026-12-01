@@ -46,7 +46,12 @@ export function visibleRange(offsets: number[], top: number, bottom: number, ove
 export function windowEntries(offsets: number[], range: RowRange, keep: number[] = []): WindowEntry[] {
   const count = offsets.length - 1;
   const rows = new Set<number>();
-  for (let index = range.start; index < range.end; index++) rows.add(index);
+  // The range may be the one of a longer list, before it is measured again: it never goes past the end
+  // (a row that does not exist breaks the whole render), and one that fell off shows the last rows.
+  const length = Math.max(0, range.end - range.start);
+  const start = range.start < count ? Math.max(0, range.start) : Math.max(0, count - length);
+  const end = Math.min(count, range.end);
+  for (let index = start; index < end; index++) rows.add(index);
   for (const index of keep) if (index >= 0 && index < count) rows.add(index);
   const entries: WindowEntry[] = [];
   let next = 0;

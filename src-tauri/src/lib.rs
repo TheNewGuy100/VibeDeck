@@ -58,6 +58,7 @@ mod youtube_http;
 mod youtube_browse;
 mod youtube_artist;
 mod youtube_home;
+mod youtube_radio;
 mod youtube_search;
 mod touch_emulation;
 mod phone_window;
@@ -4557,6 +4558,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_search::search_youtube_more,
         youtube_artist::load_youtube_artist,
         youtube_artist::youtube_track_artists,
+        youtube_radio::start_youtube_radio,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4653,6 +4655,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_search::search_youtube_more,
         youtube_artist::load_youtube_artist,
         youtube_artist::youtube_track_artists,
+        youtube_radio::start_youtube_radio,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4801,6 +4804,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_search::search_youtube_more,
         youtube_artist::load_youtube_artist,
         youtube_artist::youtube_track_artists,
+        youtube_radio::start_youtube_radio,
         load_youtube_playlist_more_tracks,
         search_youtube_music,
         stub::youtube_music_healthcheck,

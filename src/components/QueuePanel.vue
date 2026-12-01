@@ -30,6 +30,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: 'update:open', value: boolean): void;
   (event: 'select-track', payload: { queueIndex: number; trackId: string }): void;
+  /** Right click, long press or the remote's menu on a row. */
+  (event: 'track-menu', mouse: MouseEvent, payload: { queueIndex: number; trackId: string }): void;
 }>();
 
 const closeButton = ref<HTMLButtonElement | null>(null);
@@ -150,6 +152,7 @@ watch(() => [props.currentTrackId, props.currentTrackIndex], () => { if (props.o
           :aria-posinset="index + 1"
           :aria-label="`${index + 1}. ${track.title} — ${track.artist}${isCurrent(track, index) ? (isPlaying ? ', tocando' : ', pausada') : ''}`"
       @click="emit('select-track', { queueIndex: index, trackId: track.id })"
+          @contextmenu.prevent="emit('track-menu', $event, { queueIndex: index, trackId: track.id })"
         >
           <span class="track-index">{{ index + 1 }}</span>
           <span class="queue-cover" :style="{ backgroundColor: track.accent }">

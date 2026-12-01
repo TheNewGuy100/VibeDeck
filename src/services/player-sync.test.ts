@@ -113,6 +113,16 @@ describe('native player rehydration contract', () => {
     expect(state.snapshot?.queue).toHaveLength(5);
   });
 
+  it('follows a radio whose window dropped its oldest block, still in revision order', () => {
+    const queue = Array.from({ length: 5 }, (_, index) => ({ ...track, id: `track-${index + 1}` }));
+    const radio = { playlistId: 'home:radio-RDEMabc' };
+    const current = snapshot(30, { ...radio, queue, queueIndex: 4, track: queue[4] });
+    const state = { snapshot: current, revision: 30, connection: 'connected' as const };
+    const moved = snapshot(31, { ...radio, queue: queue.slice(2), queueIndex: 2, track: queue[4] });
+    expect(applyPlayerSnapshot(state, moved).snapshot).toBe(moved);
+    expect(applyPlayerSnapshot(state, { ...moved, revision: 29 }).snapshot).toBe(current);
+  });
+
   it('does not allow a snapshot from before a source selection to revert the live queue', () => {
     const nativeState = { snapshot: snapshot(20, { queueGeneration: 8 }), revision: 20, connection: 'connected' as const };
     const selectedQueue = snapshot(20, { queueGeneration: 9, queue: [{ ...track, id: 'track-b' }], queueIndex: 0 });

@@ -23,6 +23,8 @@ pub struct ArtistPage {
     pub songs: Vec<HomeItem>,
     /// The list with all the artist's songs (`VL<id>`), when the page links to it.
     pub songs_list: Option<String>,
+    /// What the page's radio button starts.
+    pub radio: Option<crate::youtube_radio::RadioSeed>,
     pub sections: Vec<HomeSection>,
 }
 
@@ -77,6 +79,7 @@ pub fn page_from_payload(id: &str, payload: &Value) -> Option<ArtistPage> {
     let listeners = text_runs(header.get("monthlyListenerCount"));
     let subscribers = text_runs(header.pointer("/subscriptionButton/subscribeButtonRenderer/subscriberCountText"));
     let mut page = ArtistPage { id: id.to_string(), name, cover, subtitle: if listeners.is_empty() { subscribers } else { listeners }, description: text_runs(header.get("description")), ..ArtistPage::default() };
+    page.radio = crate::youtube_radio::RadioSeed::from_endpoint(header.pointer("/startRadioButton/buttonRenderer/navigationEndpoint"));
 
     fn visit(value: &Value, page: &mut ArtistPage) {
         match value {

@@ -183,6 +183,13 @@ const en: Record<MessageKey, string> = {
   'updates.error.permission': 'Allow VibeDeck to install apps, then choose "Update now" again.',
   'updates.error.cancelled': 'The installation was cancelled.',
   'updates.error.install': 'The update could not be installed.',
+  'artist.radio': 'Discover',
+  'menu.startRadio': 'Discover from this song',
+  'radio.name': 'Discovery: {name}',
+  'radio.opening': 'Building the {name} discovery...',
+  'toast.close': 'Dismiss notice',
+  'toast.added': 'Added to the playlist',
+  'radio.ready': 'Discovery ready',
 };
 
 export default en;

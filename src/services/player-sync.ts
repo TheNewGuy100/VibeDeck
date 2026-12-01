@@ -1,3 +1,4 @@
+import { isRadioId } from './radio';
 import type { NativeSeekIntent, NativeSeekRequest, PlayerConnection, PlayerSnapshot, RehydrationState, VolumeIntent } from '../interfaces/player';
 
 export type { NativeSeekIntent, NativeSeekRequest, PlayerConnection, PlayerSnapshot, RehydrationState, VolumeIntent } from '../interfaces/player';
@@ -7,10 +8,13 @@ export function acceptsPlayerSnapshot(snapshot: PlayerSnapshot, currentRevision:
 }
 
 export function applyPlayerSnapshot(state: RehydrationState, snapshot: PlayerSnapshot): RehydrationState {
+  // A shorter queue of the same generation is a late partial one, except on a radio: its window drops
+  // the oldest block, and the revision below still puts the snapshots in order.
   if (state.snapshot && snapshot.queueGeneration < state.snapshot.queueGeneration) return state;
   if (state.snapshot
     && snapshot.queueGeneration === state.snapshot.queueGeneration
     && snapshot.playlistId === state.snapshot.playlistId
+    && !isRadioId(snapshot.playlistId)
     && snapshot.queue.length < state.snapshot.queue.length) return state;
   const reconnectingAtSameRevision = state.connection !== 'connected' && snapshot.revision === state.revision;
   if (!reconnectingAtSameRevision && !acceptsPlayerSnapshot(snapshot, state.revision)) return state;

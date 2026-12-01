@@ -118,7 +118,7 @@ html.layout-mobile {
   .repeat-control { right: auto; left: 16px; bottom: calc(82px + env(safe-area-inset-bottom)); }
   .queue-widget { right: 16px; bottom: calc(68px + env(safe-area-inset-bottom)); }
   .queue-panel { right: 0; bottom: 52px; width: calc(100vw - 32px); max-height: calc(100dvh - var(--player-h) - 32px); }
-  .toast-stack { top: auto; bottom: calc(var(--player-h) + 12px); }
+  .toast-stack:not(.tv) { right: 12px; left: 12px; width: auto; bottom: calc(var(--player-h) + 12px); }
 
   /* Visualizer screen: between the top bar and the player, with a way out that does not depend on
      tapping the player bar */

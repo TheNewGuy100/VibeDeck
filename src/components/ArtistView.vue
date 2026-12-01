@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { ArrowLeft, LoaderCircle, Music, Play, Shuffle, UserRound } from '@lucide/vue';
+import { ArrowLeft, LoaderCircle, Music, Play, Radio, Shuffle, UserRound } from '@lucide/vue';
 import { translate, type Locale, type MessageKey } from '../i18n';
 import type { HomeCard, HomeRow } from '../services/home-feed';
+import type { RadioSeed } from '../services/radio';
 import { allSongsCard, artistRows, artistSongsRow, squarePhoto, type ArtistPage } from '../services/artist';
 
 const props = defineProps<{
@@ -19,6 +20,7 @@ const emit = defineEmits<{
   menu: [event: MouseEvent, card: HomeCard, row: HomeRow];
   /** Play the artist: all the songs when there is such a list, otherwise the ones on the page. */
   play: [card: HomeCard, row: HomeRow, shuffle: boolean];
+  radio: [seed: RadioSeed, name: string];
   back: [];
   retry: [];
 }>();
@@ -48,9 +50,10 @@ const kindLabel = (card: HomeCard) => card.subtitle || t(`home.kind.${card.kind 
         <p class="eyebrow">{{ t('home.kind.artist') }}</p>
         <h1>{{ page?.name || name }}</h1>
         <p v-if="page?.subtitle" class="artist-audience">{{ page.subtitle }}</p>
-        <div v-if="songs?.cards.length" class="artist-actions">
-          <button class="artist-play" type="button" @click="playArtist(false)"><Play :size="16" :stroke-width="0" fill="currentColor" aria-hidden="true" />{{ t('menu.play') }}</button>
-          <button type="button" @click="playArtist(true)"><Shuffle :size="16" :stroke-width="2" aria-hidden="true" />{{ t('menu.shuffle') }}</button>
+        <div v-if="songs?.cards.length || page?.radio" class="artist-actions">
+          <button v-if="songs?.cards.length" class="artist-play" type="button" @click="playArtist(false)"><Play :size="16" :stroke-width="0" fill="currentColor" aria-hidden="true" />{{ t('menu.play') }}</button>
+          <button v-if="songs?.cards.length" type="button" @click="playArtist(true)"><Shuffle :size="16" :stroke-width="2" aria-hidden="true" />{{ t('menu.shuffle') }}</button>
+          <button v-if="page?.radio" class="artist-radio" type="button" @click="emit('radio', page.radio, page.name)"><Radio :size="16" :stroke-width="2" aria-hidden="true" />{{ t('artist.radio') }}</button>
         </div>
       </div>
     </header>

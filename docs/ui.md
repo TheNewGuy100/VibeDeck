@@ -348,3 +348,32 @@ Para estabelecimentos (bar, loja, academia) com o VibeDeck numa TV: no modo só 
 - **Conteúdo:** imagens escolhidas pelo dono, com tempo de exibição e rotação configuráveis. A primeira versão pode usar arquivos locais, sem depender de rede.
 - **Ativação:** desligado por padrão, numa opção própria das configurações. Fora do modo comércio, nada muda.
 - **A decidir:** formato aceito (imagem, vídeo mudo), proporção da área, se os anúncios dividem a tela com o visualizador ou se alternam com ele, e se há agendamento por horário.
+
+## Descobrir (rádios de artista e música)
+
+- **Nome:** na tela é "Descobrir" (lista "Descoberta: nome"); no código e nos logs continua `radio`. É o "Mix" do YouTube Music: o artista misturado a outros. Para ouvir só o artista há "Reproduzir" e "Aleatório", que usam a lista de músicas que o serviço entrega (80 a 150 faixas nas consultas sem conta), nem sempre o catálogo inteiro.
+- **Onde:** botão "Descobrir" na página do artista (quando o YouTube Music oferece) e "Descobrir a partir desta" no menu de uma música do YouTube.
+- **Como:** toca como uma lista (`home:radio-<id>`). Quem a mantém é o Rust (`youtube_radio.rs`), não a tela, para seguir com a tela apagada.
+- **Janela:** até 3 blocos de cerca de 50 faixas. A fila fica parada enquanto a pessoa vai e volta. Só ao chegar à última entra o bloco seguinte (pedido quando faltam 10) e, passando de 3, sai o mais antigo. A faixa atual não muda; as adicionadas à mão saem junto com o que está em volta.
+- **Sem fim:** lembra as últimas 1000 faixas para não repetir; sem novidade ou sem rede, espera cada vez mais (30 s até 10 min); sem continuação, pede a rádio de novo.
+- **Tela atrasada:** a fila que a tela envia (tocar, repetir, editar) é conciliada antes de entrar no player: o que saiu não volta e o bloco que ela não viu não se perde. Escolher uma faixa que acabou de sair mantém ela e as anteriores até a janela andar.
+- **Interface:** só a rádio pode ter a fila encolhida na mesma geração (`player-sync.ts`). Não há "repetir a lista"; repetir a faixa continua.
+- **Limite:** depois de fechar o app, a fila restaurada não volta a andar.
+- **Lista virtual:** quando a janela solta um bloco a lista encolhe; o intervalo desenhado é limitado ao fim (`virtual-window.ts`). Sem isso, uma linha inexistente quebrava o desenho e a tela parava de acompanhar o player.
+- **Conferido no Windows:** pular à frente sem cortar; cinco viradas (50, 99, 148 e 147 estável) com a tela igual ao player; voltar e avançar sem mudar a fila; escolha na lista da rádio (layout de celular); repetição só desligada ou faixa; menu da fila (tocar, tocar a seguir). Falta Android com tela apagada, toque longo no celular e TV.
+
+## Avisos (toasts) e foco da busca
+
+- `services/toasts.ts` (regras) e `components/ToastStack.vue` (tela). Um toast nunca pede decisão: para isso há diálogo.
+- Tipos: `success`, `info`, `warning`, `error`, `loading`. `showToast` sem tipo continua sendo erro.
+- Com `key`, o mesmo aviso muda de estado (rádio: abrindo → pronta ou erro). Texto repetido renova em vez de empilhar; no máximo 3.
+- Tempo conforme o tipo e o tamanho do texto; 1,5x na TV; pausa com o mouse em cima.
+- Desktop: canto inferior direito, ao lado do botão da fila, com fechar. Celular: acima do player, arrasta para o lado (o gesto não chega aos gestos da página). TV: canto superior direito, sem botão e sem foco.
+- O anel de foco da busca fica na caixa inteira em todos os layouts (`shared/focus.css`).
+- Futuro: ações no toast (ver playlist, tentar de novo, desfazer).
+
+## Comportamento de app e menu da fila
+
+- Menu do navegador bloqueado (`services/native-behaviour.ts`) e texto não selecionável (`shared/components.css`). Campos de digitação mantêm os dois, para colar; os logs continuam selecionáveis.
+- As linhas da fila abrem o menu do app (clique direito, toque longo, controle). "Tocar" anda na fila; "Tocar a seguir" aparece quando faz sentido; não há "adicionar ao fim".
+- Na lista da rádio que está tocando, escolher uma faixa só anda na fila (antes cortava as anteriores).

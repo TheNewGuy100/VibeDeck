@@ -284,10 +284,6 @@ button { color: inherit; border: 0; cursor: pointer; }
 .light-theme .settings-nav { border-color: #dbe0d9; background: #f1f4ef; }
 .light-theme .settings-nav > button.selected { color: #283126; background: #e2eddc; }
 .light-theme .settings-nav > button.selected small { color: #58764d; }
-.toast-stack { position: fixed; top: 84px; left: 50%; z-index: var(--z-toast); width: min(460px, calc(100vw - 40px)); display: grid; gap: 10px; transform: translateX(-50%); pointer-events: none; }
-.toast { padding: 12px 16px; border: 1px solid #323947; border-radius: 12px; color: #eef2f7; background: #151923ee; box-shadow: 0 16px 50px #0007; backdrop-filter: blur(14px); font-size: 12px; text-align: center; }
-.toast.success { border-color: #4a6f36; color: #eaffd0; background: #182515ee; }
-.toast.error { border-color: #6f3936; color: #ffe0dc; background: #241819ee; }
 .track-list { position: relative; }
 .sidebar { background: #080d12; }
 .brand { background: linear-gradient(180deg, #080d12 76%, #080d1200); }
@@ -420,3 +416,9 @@ body.playlist-is-loading .track-list > .playlist-drop-hint { display: none; }
 .search-everywhere { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; min-height: 34px; padding: 0 16px; border: 1px solid #b9f36b55; border-radius: 999px; background: #b9f36b14; color: #b9f36b; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
 .search-everywhere:hover, .search-everywhere:focus-visible { background: #b9f36b26; outline: none; }
 .search-everywhere svg { display: block; flex: 0 0 auto; }
+
+/* An app, not a page: nothing to select by dragging or holding (the browser menu is blocked too, see
+   services/native-behaviour.ts). Fields where the user types keep it, and so do the logs, to be copied. */
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable]:not([contenteditable="false"]) { -webkit-user-select: text; user-select: text; }
+img { -webkit-user-drag: none; }

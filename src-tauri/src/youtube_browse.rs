@@ -124,6 +124,15 @@ impl BrowseSession {
         self.post_to("next", body, None, "https://music.youtube.com/watch").await
     }
 
+    /// One `next` POST of a radio: its first tracks, or the ones after `token`.
+    pub async fn radio(&self, seed: &Value, token: Option<&str>) -> Result<Value, String> {
+        let mut body = self.context_body();
+        for (key, value) in seed.as_object().into_iter().flatten() {
+            body[key.as_str()] = value.clone();
+        }
+        self.post_to("next", body, token, "https://music.youtube.com/watch").await
+    }
+
     /// One `browse` POST that also carries a `params` token (mood and genre categories).
     pub async fn browse_with_params(&self, browse_id: &str, params: &str, referer: &str) -> Result<Value, String> {
         if params.is_empty()

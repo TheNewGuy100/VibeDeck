@@ -1851,6 +1851,8 @@ impl AudioEngine {
         {
             return Err("Invalid repeat mode".to_string());
         }
+        let mut request = request;
+        crate::youtube_radio::reconcile(&request.playlist_id, &mut request.queue, &mut request.queue_index);
         if let Some(metadata) = PLAYER_METADATA.get() {
             let mut current = metadata
                 .lock()
@@ -1887,6 +1889,18 @@ impl AudioEngine {
             }
         }
         Ok(())
+    }
+
+    /// Lets `change` move the queue that plays from `playlist_id` (a radio's window), queue and index
+    /// together. `false` when something else is playing or nothing changed.
+    pub fn edit_queue(playlist_id: &str, change: impl FnOnce(&mut PlayerActivation) -> bool) -> bool {
+        let Some(Ok(mut current)) = PLAYER_METADATA.get().map(|metadata| metadata.lock()) else { return false };
+        let Some(activation) = current.as_mut().filter(|activation| activation.playlist_id == playlist_id) else { return false };
+        let changed = change(activation);
+        if changed {
+            REVISION.fetch_add(1, Ordering::AcqRel);
+        }
+        changed
     }
 
     pub fn validate_file(path: &std::path::Path) -> Result<(), FileValidationError> {
@@ -2245,6 +2259,8 @@ impl AudioEngine {
         } else if activation.terminal_behavior != expected_terminal {
             return Err("Queue terminal behavior does not match repeat mode".to_string());
         }
+        // The page may have copied a radio's queue before its window moved (other queues are left alone).
+        crate::youtube_radio::reconcile(&activation.playlist_id, &mut activation.queue, &mut activation.queue_index);
         let mut metadata = PLAYER_METADATA
             .get_or_init(|| Mutex::new(None))
             .lock()

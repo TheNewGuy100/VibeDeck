@@ -1,3 +1,4 @@
+import type { RadioSeed } from './radio';
 import { invoke } from '@tauri-apps/api/core';
 import type { HomeCard, HomeFeedItem, HomeFeedSection, HomeRow } from './home-feed';
 import { cardOf } from './search';
@@ -14,6 +15,8 @@ export interface ArtistPage {
   songs: HomeFeedItem[];
   /** The list with all the artist's songs, when the page links to it. */
   songsList?: string | null;
+  /** What the page's radio button starts. */
+  radio?: RadioSeed | null;
   sections: HomeFeedSection[];
 }
 

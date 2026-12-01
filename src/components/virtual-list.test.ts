@@ -45,4 +45,22 @@ describe('VirtualList', () => {
     expect(wrapper.findAll('.row').find((row) => row.text() === 'item-300')!.element).toBe(focused.element);
     wrapper.unmount();
   });
+
+  // A radio's window drops its oldest block: the list gets shorter while the range on screen is the old one.
+  it('never asks for a row past the end when the list gets shorter', async () => {
+    const errors: unknown[] = [];
+    const wrapper = mount(VirtualList, {
+      attachTo: document.body,
+      props: { items: names, itemKey: (item: unknown) => String(item), estimatedHeight: 50, threshold: 10 },
+      slots: { default: ({ item }: { item: unknown }) => h('button', { class: 'row' }, (item as string).toUpperCase()) },
+      global: { config: { errorHandler: (error: unknown) => { errors.push(error); } } },
+    });
+    await nextTick();
+    expect(shown(wrapper).length).toBeGreaterThan(12);
+    await wrapper.setProps({ items: names.slice(0, 12) });
+    await nextTick();
+    expect(errors).toEqual([]);
+    expect(shown(wrapper)).toHaveLength(12);
+    wrapper.unmount();
+  });
 });

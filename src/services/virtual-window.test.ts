@@ -33,3 +33,16 @@ describe('virtual window', () => {
     expect(windowEntries(offsets, { start: 0, end: 100 }).every((entry) => entry.kind === 'row')).toBe(true);
   });
 });
+
+describe('a range left from a longer list', () => {
+  const offsets = rowOffsets(20, () => 10);
+  const rows = (start: number, end: number) => windowEntries(offsets, { start, end }).flatMap((entry) => (entry.kind === 'row' ? [entry.index] : []));
+
+  it('stops at the end', () => {
+    expect(rows(15, 40)).toEqual([15, 16, 17, 18, 19]);
+  });
+
+  it('shows the last rows when all of it fell off', () => {
+    expect(rows(100, 105)).toEqual([15, 16, 17, 18, 19]);
+  });
+});

@@ -8,7 +8,7 @@ import type { ImportLocalPathsRequest, LocalImportFileResult, LocalImportProgres
 import { isCurrentPlayerEndEvent, type NativeSeekIntent, type NativeSeekRequest, type PlayerConnection, type PlayerQueuePanelEvents, type PlayerQueueTrack, type PlayerSnapshot, type VolumeIntent } from './interfaces/player';
 import { googleSyncService } from './services/google-sync';
 import { exportAppLogs, getAppLogs, getAppWebviews, getYouTubePlaylistDebugState, listenAppLogs, setAppWebviewVisible, writeAppLog, type AppLogEntry, type AppWebviewInfo, type LogLevel } from './services/app-logs';
-import { CircleCheck, ExternalLink, FolderOpen, Heart, House, Library, ListEnd, ListStart, LoaderCircle, Menu, Music, Pause, Pencil, Play, Repeat, ScrollText, Search, Settings, Shuffle, SkipBack, SkipForward, Trash2, UserRound, Volume2, VolumeX, ListPlus, ListX, Plus, MicVocal, RefreshCw } from '@lucide/vue';
+import { CircleCheck, ExternalLink, FolderOpen, Heart, House, Library, ListEnd, ListStart, LoaderCircle, Menu, Music, Pause, Pencil, Play, Repeat, ScrollText, Search, Settings, Shuffle, SkipBack, SkipForward, Trash2, UserRound, Volume2, VolumeX, ListPlus, ListX, Plus, MicVocal, RefreshCw, Radio } from '@lucide/vue';
 import PlaylistDownloadButton from './components/PlaylistDownloadButton.vue';
 import { cacheNotice, refreshStalePlaylists, setWifiOnly, signalPlayerBusy, trackMark, useTrackCache, wifiOnly } from './services/track-cache';
 import { netState, recheckConnectivity } from './services/connectivity';
@@ -40,6 +40,10 @@ import AccountMenu from './components/AccountMenu.vue';
 import { applyFavorite, favoriteKey, favoritePlaylists, favoritesService, isFavoritesPlaylistId, toFavoriteItem, type FavoriteItem } from './services/favorites';
 import LogsDrawer from './components/LogsDrawer.vue';
 import LibraryManager from './components/LibraryManager.vue';
+import ToastStack from './components/ToastStack.vue';
+import { toasts, type ToastInput, type ToastTone } from './services/toasts';
+import { blockBrowserMenu } from './services/native-behaviour';
+import { isRadioId, mirroredRadio, radioListId, radioQueueIndex, radioRepeatMode, songRadioSeed, startRadioTracks, type RadioSeed } from './services/radio';
 import UpdateNotice from './components/UpdateNotice.vue';
 import UpdateSettings from './components/UpdateSettings.vue';
 import { dismissUpdateNotice, startUpdates, updateNotice } from './services/updates';
@@ -73,7 +77,7 @@ type UserSettings = { language: Locale; layoutMode: LayoutMode; darkMode: boolea
 // Playlist downloads (D-019): loads the choice per playlist and follows the cache worker.
 useTrackCache();
 // Notices from the cache (not enough disk) reach the user as a toast.
-watch(cacheNotice, (notice) => { if (notice) showToast(notice.text); });
+watch(cacheNotice, (notice) => { if (notice) showToast(notice.text, 'warning'); });
 
 // Without a connection only the downloaded YouTube tracks play (D-020): the rest stay listed but blocked,
 // and the queue steps over them. This comes and goes with the network, so it is never stored on a track.
@@ -212,7 +216,7 @@ function trackCountLabel(count: number): string {
 }
 function openTvPlayer() {
   // With nothing to play every control of the player is disabled: the remote's focus would have nowhere to go.
-  if (!currentTrack.value) { showToast(t('player.openPlaylist')); return; }
+  if (!currentTrack.value) { showToast(t('player.openPlaylist'), 'info'); return; }
   tvPlayerOpen.value = true;
   queuePanelOpen.value = true;
   void nextTick(() => document.querySelector<HTMLElement>('.tv-player-screen.open .play-button')?.focus());
@@ -236,6 +240,7 @@ const serpentDetail = ref(savedSettings.serpentDetail);
 const serpentGlow = ref(savedSettings.serpentGlow);
 const serpentResolution = ref(savedSettings.serpentResolution);
 const settingsOpen = ref(false);
+onBeforeUnmount(blockBrowserMenu());
 if (isTauriRuntime()) void startUpdates();
 const settingsSection = ref<'general' | 'audio' | 'visualizer' | 'developer'>('general');
 const audioSettings = ref(loadAudioSettings());
@@ -281,7 +286,6 @@ const playlistModes = ref<Record<string, PlaylistMode>>({ local: 'local' });
 const playlistSettingsOpen = ref(false);
 const playlistSettingsId = ref<string | null>(null);
 const playlistSettingsMode = ref<PlaylistMode>('local');
-const toasts = ref<{ id: number; message: string; tone: 'success' | 'error' }[]>([]);
 const appLogs = ref<AppLogEntry[]>([]);
 const logsOpen = ref(false);
 /** The side menu is a drawer on narrow screens; on the desktop it is always visible and this is unused. */
@@ -454,10 +458,8 @@ const youtubePlaylistSummaries = computed(() => (youtubeSync.value?.playlists ??
 const playingPlaylistId = computed(() => (isPlaying.value ? queuePlaylistId.value : null));
 const directPlayPlaylistId = ref<string | null>(null);
 
-function showToast(message: string, tone: 'success' | 'error' = 'error') {
-  const id = Date.now() + Math.random();
-  toasts.value.push({ id, message, tone });
-  window.setTimeout(() => { toasts.value = toasts.value.filter((toast) => toast.id !== id); }, 4200);
+function showToast(message: string, tone: ToastTone = 'error', more: Pick<ToastInput, 'detail' | 'cover' | 'key'> = {}) {
+  toasts.show({ ...more, title: message, tone });
 }
 
 function reportBridgeFailure(error: unknown, operation: string) {
@@ -887,11 +889,13 @@ function shuffleActivePlaylist() {
 function playSourceTrack(item: LibraryItem) {
   const playlist = activePlaylist.value;
   if (!playlist) return;
-  if (isBlocked(item)) { showToast(blockedMessage(item)); if (effectiveReason(item) === 'offline') void recheckConnectivity(); return; }
+  if (isBlocked(item)) { showToast(blockedMessage(item), 'warning'); if (effectiveReason(item) === 'offline') void recheckConnectivity(); return; }
   const playable = playableNow(playlist.tracks);
   const clicked = playable.indexOf(item);
   const selectedIndex = clicked >= 0 ? clicked : playable.findIndex((track) => track.id === item.id);
   if (selectedIndex < 0) return;
+  const inRadio = radioQueueIndex(playlist.id, queuePlaylistId.value, queue.value, item.id);
+  if (inRadio >= 0) { playQueueTrack({ queueIndex: inRadio, trackId: item.id }); return; }
   const sequence = createSelectedTrackQueue(playable, selectedIndex, repeatMode.value);
   queueGeneration.value += 1;
   queueActivationPending.value = true;
@@ -1206,7 +1210,7 @@ async function goToArtist(menu: OpenContextMenu) {
     contextMenu.value = { ...menu, title: t('menu.chooseArtist'), subtitle: menuHeading(menu.target).title, items: artists.map((artist) => ({ id: `artist:${artist.id}`, label: artist.name, icon: MicVocal })) };
     return;
   }
-  if (!namesAnArtist(track.artist)) { showToast(t('menu.noArtist')); return; }
+  if (!namesAnArtist(track.artist)) { showToast(t('menu.noArtist'), 'info'); return; }
   if (playerExpanded.value) void collapsePlayer();
   if (screen.value === 'playlist') screen.value = 'home';
   await nextTick();
@@ -1304,6 +1308,35 @@ function homeHeroSecondary() {
 function putHomeList(list: Playlist) {
   homeLists.value = [list, ...homeLists.value.filter((known) => known.id !== list.id && known.id === queuePlaylistId.value)];
 }
+/** A radio's list follows its queue, which the backend keeps moving along. */
+watch(queue, (tracks) => {
+  const id = queuePlaylistId.value;
+  const list = isRadioId(id) ? homeLists.value.find((known) => known.id === id) : undefined;
+  const mirrored = list && mirroredRadio(list.tracks, tracks);
+  if (list && mirrored) homeLists.value = homeLists.value.map((known) => (known === list ? { ...list, tracks: mirrored } : known));
+});
+let radioRequest = 0;
+/** Starts the radio of an artist or of a song: its first tracks play now, the rest arrive as it goes. */
+async function startRadio(seed: RadioSeed, subject: string) {
+  const request = ++radioRequest;
+  showToast(t('radio.opening').replace('{name}', subject), 'loading', { key: 'radio' });
+  try {
+    const tracks = playableNow(await startRadioTracks(seed));
+    // A newer radio was asked for while this one loaded.
+    if (request !== radioRequest) return;
+    if (!tracks.length) { showToast(t('menu.nothingToPlay'), 'warning', { key: 'radio' }); return; }
+    const id = radioListId(seed);
+    putHomeList({ id, name: t('radio.name').replace('{name}', subject), source: 'online', mode: 'online', tracks, allowLocal: false });
+    selectedPlaylistId.value = id;
+    repeatMode.value = radioRepeatMode(repeatMode.value);
+    showToast(t('radio.ready'), 'success', { key: 'radio', detail: subject, cover: tracks[0].coverUrl ?? undefined });
+    await play(tracks[0]);
+  } catch (error) {
+    if (request !== radioRequest) return;
+    if (isAbortError(error)) toasts.dismissKey('radio');
+    else showToast(String(error instanceof Error ? error.message : error), 'error', { key: 'radio' });
+  }
+}
 /** Pages of a Home list loaded after the first one (mixes are long; a few hundred tracks is plenty). */
 const HOME_LIST_PAGES = 8;
 let homeListGeneration = 0;
@@ -1366,7 +1399,7 @@ function openHomeCard(card: HomeCard, row: HomeRow) {
 
 // ---- Context menu: right click (desktop), long press (phone) and long press of OK (TV remote) ----
 type MenuTarget =
-  | { kind: 'track'; track: LibraryItem; index?: number; /** The playlist the row is in. */ playlistId?: string }
+  | { kind: 'track'; track: LibraryItem; index?: number; /** The playlist the row is in. */ playlistId?: string; /** A row of the player's queue. */ queueIndex?: number }
   | { kind: 'playlist'; playlist: Playlist }
   | { kind: 'card'; card: HomeCard; row: HomeRow };
 interface OpenContextMenu { x: number; y: number; title: string; subtitle?: string; items: ContextMenuItem[]; target: MenuTarget; origin: HTMLElement | null }
@@ -1393,6 +1426,7 @@ function menuHeading(target: MenuTarget): { title: string; subtitle?: string } {
   return { title: target.card.title, subtitle: target.card.subtitle };
 }
 function menuItemsFor(target: MenuTarget): ContextMenuItem[] {
+  const queued = target.kind === 'track' ? target.queueIndex : undefined;
   // An artist is a place to go to, not something to queue.
   if (target.kind === 'card' && target.card.kind === 'artist') {
     return [{ id: 'open', label: t('menu.open'), icon: FolderOpen }, ...(canOpenExternal ? [{ id: 'youtube', label: t('menu.openYoutube'), icon: ExternalLink, separated: true }] : [])];
@@ -1400,12 +1434,15 @@ function menuItemsFor(target: MenuTarget): ContextMenuItem[] {
   const isSong = target.kind === 'track' || (target.kind === 'card' && target.card.kind === 'song');
   const items: ContextMenuItem[] = [{ id: 'play', label: t('menu.play'), icon: Play }];
   if (!isSong) items.push({ id: 'shuffle', label: t('menu.shuffle'), icon: Shuffle });
-  items.push({ id: 'next', label: t('menu.playNext'), icon: ListStart }, { id: 'end', label: t('menu.addToQueue'), icon: ListEnd });
+  // A row of the queue is already in it: "next" moves it there, unless it is the one playing or about to.
+  if (queued === undefined) items.push({ id: 'next', label: t('menu.playNext'), icon: ListStart }, { id: 'end', label: t('menu.addToQueue'), icon: ListEnd });
+  else if (queued !== queueMarkIndex.value && queued !== (queueMarkIndex.value ?? -1) + 1) items.push({ id: 'next', label: t('menu.playNext'), icon: ListStart });
   if (googleConnected.value && mayHoldYoutubeTracks(target)) items.push({ id: 'addTo', label: t('menu.addToPlaylist'), icon: ListPlus });
   if (googleConnected.value && removablePlaylistOf(target)) items.push({ id: 'remove', label: t('menu.removeFromPlaylist'), icon: ListX, danger: true });
   const track = target.kind === 'track' ? target.track : target.kind === 'card' ? target.card.track : undefined;
   if (track && effectiveReason(track) !== 'removed') items.push({ id: 'favorite', label: isFavorite(track) ? t('menu.unfavorite') : t('menu.favorite'), icon: Heart, separated: true });
   const song = songOfTarget(target);
+  if (googleConnected.value && song?.youtubeId) items.push({ id: 'radio', label: t('menu.startRadio'), icon: Radio });
   if (googleConnected.value && song && (song.youtubeId || namesAnArtist(song.artist))) items.push({ id: 'goArtist', label: t('menu.goToArtist'), icon: MicVocal });
   if (!isSong) items.push({ id: 'open', label: t('menu.open'), icon: FolderOpen, separated: true });
   if (target.kind === 'playlist') {
@@ -1456,18 +1493,22 @@ async function addTargetToPlaylist(menu: OpenContextMenu, playlistId: string) {
   const playlist = onlinePlaylists.value.find((item) => item.id === playlistId);
   if (!playlist) return;
   const videoIds = await youtubeIdsOf(target);
-  if (!videoIds.length) { showToast(t('menu.onlyYoutube')); return; }
+  if (!videoIds.length) { showToast(t('menu.onlyYoutube'), 'warning'); return; }
   // What the playlist already has: the whole of it, or a repeat could hide in a page not loaded yet.
   if (!fullyLoadedPlaylists.value.has(playlistId)) await loadAllPlaylistTracks(playlistId);
   const present = new Set(onlinePlaylists.value.find((item) => item.id === playlistId)?.tracks.map((track) => track.youtubeId));
   const fresh = videoIds.filter((id) => !present.has(id));
   if (fresh.length < videoIds.length) { askAboutRepeats(menu, playlist, videoIds, fresh); return; }
-  await sendToPlaylist(playlist, videoIds);
+  await sendToPlaylist(playlist, videoIds, addedSubject(target));
+}
+/** The song a notice shows. */
+function addedSubject(target: MenuTarget): { title: string; cover?: string } {
+  return { title: menuHeading(target).title, cover: songOfTarget(target)?.coverUrl ?? undefined };
 }
 /** What the "already in the playlist" menu would send, by the item chosen. */
-let pendingRepeats: { playlist: Playlist; all: string[]; fresh: string[] } | null = null;
+let pendingRepeats: { playlist: Playlist; all: string[]; fresh: string[]; subject: { title: string; cover?: string } } | null = null;
 function askAboutRepeats(menu: OpenContextMenu, playlist: Playlist, all: string[], fresh: string[]) {
-  pendingRepeats = { playlist, all, fresh };
+  pendingRepeats = { playlist, all, fresh, subject: addedSubject(menu.target) };
   const repeated = all.length - fresh.length;
   const items: ContextMenuItem[] = [];
   // The safe choice comes first: it takes the focus.
@@ -1481,12 +1522,13 @@ async function answerRepeats(choice: string) {
   const pending = pendingRepeats;
   pendingRepeats = null;
   if (!pending || choice === 'cancel') return;
-  await sendToPlaylist(pending.playlist, choice === 'all' ? pending.all : pending.fresh);
+  await sendToPlaylist(pending.playlist, choice === 'all' ? pending.all : pending.fresh, pending.subject);
 }
-async function sendToPlaylist(playlist: Playlist, videoIds: string[]) {
+async function sendToPlaylist(playlist: Playlist, videoIds: string[], subject: { title: string; cover?: string }) {
   const playlistId = playlist.id;
   const sent = await invoke<number>('add_to_youtube_playlist', { playlistId, videoIds });
-  showToast((sent === 1 ? t('menu.added.one') : t('menu.added.many')).replace('{count}', String(sent)).replace('{name}', playlist.name), 'success');
+  if (sent === 1) showToast(t('toast.added'), 'success', { detail: `${subject.title} · ${playlist.name}`, cover: subject.cover });
+  else showToast(t('menu.added.many').replace('{count}', String(sent)).replace('{name}', playlist.name), 'success');
   // The playlist changed on the service: load it again so the new tracks show (and play) here too.
   void retryPlaylistLoad(playlistId);
 }
@@ -1603,7 +1645,7 @@ function syncNativeQueue() {
 /** "Tocar a seguir" / "Adicionar ao fim da fila". With nothing playing, the tracks simply start playing. */
 function addToQueue(tracks: LibraryItem[], place: QueueEditPlace, name: string) {
   const playable = playableNow(tracks);
-  if (!playable.length) { showToast(t('menu.nothingToPlay')); return; }
+  if (!playable.length) { showToast(t('menu.nothingToPlay'), 'warning'); return; }
   const index = currentTrack.value ? (queueIndex.value >= 0 ? queueIndex.value : queue.value.findIndex((item) => item.id === currentTrack.value?.id)) : -1;
   if (!currentTrack.value || index < 0 || !queue.value.length) {
     const list: Playlist = { id: `${HOME_LIST_PREFIX}queue`, name, source: playable.every((track) => track.source === 'local') ? 'local' : 'online', mode: 'mixed', tracks: playable, allowLocal: false };
@@ -1613,7 +1655,7 @@ function addToQueue(tracks: LibraryItem[], place: QueueEditPlace, name: string) 
     return;
   }
   const result = editQueue(queue.value, index, playable, place, upNextIds.value);
-  if (!result.added) { showToast(t('menu.alreadyQueued')); return; }
+  if (!result.added) { showToast(t('menu.alreadyQueued'), 'info'); return; }
   queue.value = result.tracks;
   queueIndex.value = result.index;
   if (place === 'next') upNextIds.value = new Set([...upNextIds.value, ...playable.map((track) => track.id)]);
@@ -1625,6 +1667,11 @@ function addToQueue(tracks: LibraryItem[], place: QueueEditPlace, name: string) 
 }
 async function playTarget(target: MenuTarget, shuffle: boolean) {
   if (target.kind === 'track') {
+    if (target.queueIndex !== undefined) {
+      // By id: the queue may have moved while the menu was open.
+      const at = queue.value[target.queueIndex]?.id === target.track.id ? target.queueIndex : queue.value.findIndex((item) => item.id === target.track.id);
+      return void playQueueTrack({ queueIndex: at, trackId: target.track.id });
+    }
     const inView = target.index !== undefined && activePlaylist.value.tracks[target.index]?.id === target.track.id;
     return void play(target.track, false, false, inView ? target.index : undefined);
   }
@@ -1632,7 +1679,7 @@ async function playTarget(target: MenuTarget, shuffle: boolean) {
   if (target.card.kind === 'song') return playHomeSong(target.card, target.row);
   if (playlists.value.some((item) => item.id === target.card.id)) return void playPlaylistDirect(target.card.id, shuffle);
   const tracks = playableNow(await loadHomeListTracks(target.card));
-  if (!tracks.length) { showToast(t('menu.nothingToPlay')); return; }
+  if (!tracks.length) { showToast(t('menu.nothingToPlay'), 'warning'); return; }
   selectedPlaylistId.value = `${HOME_LIST_PREFIX}${target.card.id}`;
   if (shuffle && tracks.length > 1) shuffleActivePlaylist();
   else void play(tracks[0]);
@@ -1647,7 +1694,8 @@ async function runMenuAction(id: string) {
     else if (id === 'next' || id === 'end') addToQueue(await tracksOfTarget(target), id, name);
     else if (id === 'addTo') openAddToPlaylistMenu(menu);
     else if (id === 'goArtist') await goToArtist(menu);
-    else if (id === 'reload' && target.kind === 'playlist') { showToast(t('menu.reloading').replace('{name}', target.playlist.name)); await retryPlaylistLoad(target.playlist.id); }
+    else if (id === 'radio') { const song = songOfTarget(target); if (song?.youtubeId) await startRadio(songRadioSeed(song.youtubeId), song.title); }
+    else if (id === 'reload' && target.kind === 'playlist') { showToast(t('menu.reloading').replace('{name}', target.playlist.name), 'info'); await retryPlaylistLoad(target.playlist.id); }
     else if (id.startsWith('artist:')) { const artist = menuArtists.find((item) => item.id === id.slice('artist:'.length)); if (artist) openArtist(artist); }
     else if (id === 'newPlaylist') askNewPlaylist(target);
     else if (id === 'deletePlaylist' && target.kind === 'playlist') { const { id: playlistId } = target.playlist; window.setTimeout(() => libraryManager.value?.openDeletePlaylist(playlistId), 0); }
@@ -1695,7 +1743,7 @@ function scheduleNextTrackPreparation() {
 async function play(item: LibraryItem, fromQueue = false, forceRestart = false, selectedTrackIndex?: number, onPlaybackFailure?: (error: unknown) => void) {
   // Unavailable tracks (signed out, file missing, not saved while offline) are listed but never started directly.
   if (isBlocked(item)) {
-    showToast(blockedMessage(item));
+    showToast(blockedMessage(item), 'warning');
     // The app may only think the network is down: have the monitor settle it, so the next try works.
     if (effectiveReason(item) === 'offline') void recheckConnectivity();
     return;
@@ -1703,6 +1751,12 @@ async function play(item: LibraryItem, fromQueue = false, forceRestart = false, 
   // Downloads step aside while a track loads.
   signalPlayerBusy();
   let visiblePlaylist = activePlaylist.value;
+  const inRadio = fromQueue ? -1 : radioQueueIndex(visiblePlaylist?.id, queuePlaylistId.value, queue.value, item.id);
+  if (inRadio >= 0) {
+    queueIndex.value = inRadio;
+    queueActivationPending.value = true;
+    fromQueue = true;
+  }
   if (!fromQueue && visiblePlaylist?.id.startsWith('VLPL') && visiblePlaylist.source === 'online' && !fullyLoadedPlaylists.value.has(visiblePlaylist.id)) {
     const playlistId = visiblePlaylist.id;
     const generation = playlistOpenGeneration;
@@ -1710,7 +1764,7 @@ async function play(item: LibraryItem, fromQueue = false, forceRestart = false, 
     await loadAllPlaylistTracks(playlistId, undefined, generation);
     if (activePlaylist.value.id !== playlistId || !fullyLoadedPlaylists.value.has(playlistId)) {
       logUi(`player queue activation blocked: playlist=${playlistId}, visible=${visiblePlaylist.tracks.length}, terminal=${visiblePlaylist.terminal === true}, active=${activePlaylist.value.id}, generation=${generation}`);
-      showToast('A playlist ainda não confirmou o fim do carregamento; a reprodução não foi iniciada com uma fila parcial.');
+      showToast('A playlist ainda não confirmou o fim do carregamento; a reprodução não foi iniciada com uma fila parcial.', 'warning');
       return;
     }
     visiblePlaylist = activePlaylist.value;
@@ -1889,6 +1943,10 @@ function moveInQueue(direction: 1 | -1) {
   void play(queue.value[intent.toIndex], true);
 }
 
+function openQueueMenu(event: MouseEvent, selection: PlayerQueuePanelEvents['select-track']) {
+  const track = queue.value[selection.queueIndex];
+  if (track?.id === selection.trackId) openContextMenu(event, { kind: 'track', track, queueIndex: selection.queueIndex });
+}
 function playQueueTrack(selection: PlayerQueuePanelEvents['select-track']) {
   const item = queue.value[selection.queueIndex];
   if (!item || item.id !== selection.trackId) return;
@@ -1900,6 +1958,7 @@ function playQueueTrack(selection: PlayerQueuePanelEvents['select-track']) {
 function cycleRepeatMode() {
   const previousMode = repeatMode.value;
   repeatMode.value = nextRepeatMode(previousMode);
+  if (isRadioId(queuePlaylistId.value) && repeatMode.value === 'playlist') repeatMode.value = nextRepeatMode('playlist');
   if (currentTrack.value && queue.value.length) {
     const currentIndex = queueIndex.value >= 0 ? queueIndex.value : queue.value.findIndex((item) => item.id === currentTrack.value?.id);
     if (currentIndex >= 0 && repeatMode.value !== previousMode) {
@@ -1947,7 +2006,7 @@ function moveAfterTrackEnded(expected?: { trackId?: string; queueGeneration: num
   const plainNext = nextQueueIndex(index, queue.value.length, repeatMode.value);
   // Skips what cannot play now (not saved while offline); null when nothing playable is left.
   const nextIndex = firstAllowedIndex(index, queue.value.length, (cursor) => nextQueueIndex(cursor, queue.value.length, repeatMode.value), (candidate) => !isBlocked(queue.value[candidate]));
-  if (nextIndex === null && plainNext !== null) showToast('Sem conexão: não há outra música baixada na fila.');
+  if (nextIndex === null && plainNext !== null) showToast('Sem conexão: não há outra música baixada na fila.', 'warning');
   if (nextIndex === null) {
     logUi(`player queue terminal reached: track=${currentTrack.value.id}, index=${index}, queue=${queue.value.length}, repeat=${repeatMode.value}, generation=${queueGeneration.value}`);
     isPlaying.value = false;
@@ -2302,7 +2361,7 @@ async function playPlaylistDirect(id: string, shuffle = false) {
     const loaded = playlists.value.find((item) => item.id === id);
     const playable = loaded ? playableTracks(loaded.tracks) : [];
     if (!playable.length) {
-      showToast(loaded?.tracks.length ? 'Nenhuma faixa desta playlist está disponível agora.' : 'Esta playlist ainda não tem faixas para tocar.');
+      showToast(loaded?.tracks.length ? 'Nenhuma faixa desta playlist está disponível agora.' : 'Esta playlist ainda não tem faixas para tocar.', 'warning');
       return;
     }
     if (shuffle && playable.length > 1) shuffleActivePlaylist();
@@ -2676,7 +2735,7 @@ const playerSheet = () => Array.from(document.querySelectorAll<HTMLElement>('.tv
 /** While it moves, the page behind it must be seen (see mobile-player.css). */
 const playerMoving = (moving: boolean) => document.documentElement.classList.toggle('player-moving', moving);
 function showExpandedPlayer(): boolean {
-  if (!currentTrack.value) { showToast(t('player.openPlaylist')); return false; }
+  if (!currentTrack.value) { showToast(t('player.openPlaylist'), 'info'); return false; }
   queuePanelOpen.value = false;
   visualizerOpen.value = false;
   navOpen.value = false;
@@ -3027,8 +3086,8 @@ onMounted(async () => {
     // Notices from the backend queue controller (D-021): nothing left to play offline, or a start that failed.
     try {
       unlistenQueueNotice = await listen<{ kind?: string; reason?: string }>('queue-notice', (event) => {
-        if (event.payload?.kind === 'all-blocked') showToast('Sem conexão: não há outra música baixada na fila.');
-        else if (event.payload?.kind === 'skipped-unplayable') showToast('Uma música indisponível foi pulada.');
+        if (event.payload?.kind === 'all-blocked') showToast('Sem conexão: não há outra música baixada na fila.', 'warning');
+        else if (event.payload?.kind === 'skipped-unplayable') showToast('Uma música indisponível foi pulada.', 'warning');
         else if (event.payload?.kind === 'advance-failed') {
           const reason = event.payload.reason ?? '';
           showToast(reason === 'youtube_offline' ? 'Sem conexão: a próxima música não está baixada.' : 'Não foi possível iniciar a próxima música.');
@@ -3190,19 +3249,19 @@ onBeforeUnmount(() => {
           <section class="library-section"><button v-if="query.trim()" class="search-everywhere" type="button" @click="submitSearch"><Search :size="14" :stroke-width="2" aria-hidden="true" />{{ t('search.everywhere').replace('{query}', query.trim()) }}</button><div class="section-heading"><div><p class="eyebrow">FAIXAS · {{ sourceLabel(activePlaylist.mode) }}</p><h2>{{ query ? 'Resultados da busca' : activePlaylist.name }}</h2></div><div class="heading-actions"><PlaylistDownloadButton v-if="activePlaylist.mode !== 'local' && activePlaylist.id !== 'favorites-local' && !isHomeListId(activePlaylist.id)" :playlist="activePlaylist" /><button v-if="!isFavoritesPlaylistId(activePlaylist.id) && !isHomeListId(activePlaylist.id)" class="heading-gear" aria-label="Configurar playlist" @click="openPlaylistSettings(activePlaylist)"><Settings :size="16" :stroke-width="1.9" aria-hidden="true" /></button></div></div><div class="track-list" @dragenter.prevent="dropTarget = activePlaylist.id" @dragover.prevent="dropTarget = activePlaylist.id" @dragleave.prevent="dropTarget = null" @drop.prevent="handleDrop($event)"><VirtualList :items="filteredTracks" :item-key="trackRowKey" :estimated-height="63"><template #default="{ item, index }"><div data-tv-row :class="['track-row', { 'track-unavailable': isBlocked(item) }, currentRowClasses(item)]" :aria-current="isCurrentRow(item) ? 'true' : undefined" :aria-label="currentRowLabel(item)" :aria-disabled="isBlocked(item) || undefined" :title="isBlocked(item) ? blockedMessage(item) : undefined" role="button" tabindex="0" @click="play(item, false, false, activePlaylist.tracks.indexOf(item))" @contextmenu="openContextMenu($event, { kind: 'track', track: item, index: activePlaylist.tracks.indexOf(item), playlistId: activePlaylist.id })" @keydown.enter="play(item, false, false, activePlaylist.tracks.indexOf(item))" @keydown.space.prevent="play(item, false, false, activePlaylist.tracks.indexOf(item))"><span class="track-index">{{ currentTrack?.id === item.id && isPlaying ? '▶' : String(index + 1).padStart(2, '0') }}</span><span v-if="effectiveReason(item) === 'removed'" class="cover cover-removed" role="img" aria-label="Indisponível" title="Saiu do YouTube Music">!</span><button v-else-if="item.coverUrl" class="cover cover-button" type="button" :aria-label="`Abrir capa de ${item.title}`" @click.stop="openArtwork(item, $event)" @keydown.stop><img :src="item.coverUrl" alt="" draggable="false" /></button><span v-else class="cover cover-fallback" :style="{ background: item.accent }" aria-hidden="true">{{ item.title.slice(0, 1) }}</span><span class="track-info"><strong :class="{ 'title-removed': effectiveReason(item) === 'removed' }">{{ item.title }}<span v-if="trackMark(item) !== 'none'" :class="['saved-badge', trackMark(item)]" role="img" :aria-label="trackMark(item) === 'saved' ? 'Baixada neste dispositivo' : 'Baixando'" :title="trackMark(item) === 'saved' ? 'Baixada neste dispositivo' : 'Baixando'"><CircleCheck v-if="trackMark(item) === 'saved'" :size="13" :stroke-width="2.2" aria-hidden="true" /><LoaderCircle v-else :size="13" :stroke-width="2.2" aria-hidden="true" /></span></strong><em v-if="isBlocked(item)" class="unavailable-badge">{{ unavailableLabel(effectiveReason(item)) }}</em><small>{{ item.artist }} · {{ item.album }}</small></span><span :class="['origin-badge', item.source]"><i></i>{{ sourceLabel(item.source) }}</span><button v-if="effectiveReason(item) !== 'removed'" class="favorite-button" :aria-label="isFavorite(item) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'" @click.stop="toggleFavorite(item)">{{ isFavorite(item) ? '♥︎' : '♡︎' }}</button><span v-else class="favorite-button favorite-placeholder" aria-hidden="true"></span><span class="duration">{{ item.durationSeconds ? formatTime(item.durationSeconds) : item.duration }}</span></div></template></VirtualList><div v-if="!filteredTracks.length && !activeHomeListLoading" class="empty-state"><strong>Playlist vazia</strong><span>{{ activePlaylist.allowLocal ? 'Use a área abaixo para adicionar músicas locais.' : 'Não há faixas para mostrar aqui.' }}</span></div><MusicPickerMenu v-if="activePlaylist.allowLocal" :class="{ 'drop-target': dropTarget === activePlaylist.id }" @select="handlePickerSelection" /></div></section>
       </template>
       <SearchView v-else-if="screen === 'search'" :locale="locale" :query="searchQuery" :top="searchTopCard" :rows="searchResultRows" :library-playlists="searchLibraryPlaylists" :library-tracks="libraryMatches.tracks" :state="searchViewState" :more-loading-id="searchMoreLoadingId" :current-track-id="currentTrack?.id ?? null" :playing-id="queuePlaylistId" @open="openHomeCard" @menu="(event, card, row) => openContextMenu(event, { kind: 'card', card, row })" @play-library="playSearchLibraryTrack" @library-menu="(event, track) => openContextMenu(event, { kind: 'track', track })" @more="loadSearchMore" @retry="void runYoutubeSearch(searchQuery)" />
-      <ArtistView v-else-if="screen === 'artist'" :locale="locale" :name="currentArtist?.name ?? ''" :page="currentArtistPage" :failed="artistFailed" :current-track-id="currentTrack?.id ?? null" :playing-id="queuePlaylistId" @open="openHomeCard" @menu="(event, card, row) => openContextMenu(event, { kind: 'card', card, row })" @play="playArtist" @back="artistBack" @retry="void loadCurrentArtist()" />
+      <ArtistView v-else-if="screen === 'artist'" :locale="locale" :name="currentArtist?.name ?? ''" :page="currentArtistPage" :failed="artistFailed" :current-track-id="currentTrack?.id ?? null" :playing-id="queuePlaylistId" @open="openHomeCard" @menu="(event, card, row) => openContextMenu(event, { kind: 'card', card, row })" @play="playArtist" @radio="(seed: RadioSeed, name: string) => void startRadio(seed, name)" @back="artistBack" @retry="void loadCurrentArtist()" />
       <HomeView v-else :locale="locale" :greeting="homeGreeting" :hero="homeHero" :rows="homeRows" :feed-state="homeFeedState" :feed-stale="Boolean(homeFeed?.stale)" :playing-id="queuePlaylistId" :player-screen="tvLayout" @hero-primary="homeHeroPrimary" @hero-secondary="homeHeroSecondary" @open="openHomeCard" @menu="(event, card, row) => openContextMenu(event, { kind: 'card', card, row })" @connect="void syncGoogle()" @refresh="void refreshHomeFeed(true)" />
        <LibraryManager ref="libraryManager" :hub="screen === 'libraries'" :libraries="librarySummaries" :favorites="favoriteSummaries" :youtube="youtubeSummary" :youtube-playlists="youtubePlaylistSummaries" :orphans="orphanReport" :busy="libraryBusy" :playing-playlist-id="playingPlaylistId" :busy-playlist-id="directPlayPlaylistId" @open="openPlaylist" @play="playPlaylistDirect($event)" @shuffle="playPlaylistDirect($event, true)" @retry="retryPlaylistLoad($event)" @create="createLibrary" @rename="renameLibrary" @delete="deleteLibrary" @import-files="hubImportFiles" @import-folder="hubImportFolder" @purge="purgeOrphans" @create-playlist="createYoutubePlaylist" @delete-playlist="deleteYoutubePlaylist" @connect="void syncGoogle()" @disconnect="void disconnectGoogle()" />
        <Teleport defer to=".tv-player-screen .repeat-slot" :disabled="!tvLayout && !phoneGestures"><button v-if="currentTrack" class="repeat-control" :class="repeatMode" :title="repeatMode === 'off' ? 'Sem repetição' : repeatMode === 'playlist' ? 'Repetir playlist' : 'Repetir faixa'" @click="cycleRepeatMode"><Repeat :size="16" :stroke-width="1.8" /><span v-if="repeatMode === 'track'" class="repeat-badge">1</span></button></Teleport></main>
 
      <div :class="['tv-player-screen', { open: tvPlayerOpen }]" :inert="tvLayout && !tvPlayerOpen ? true : undefined">
     <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><p v-if="visualizerOnly" :class="['visualizer-note', { bright: visualizerNoteBright }]" role="status">{{ t('player.visualizerOnlyExit') }}</p><button v-if="playerExpanded" class="player-grabber" type="button" :aria-label="t('player.collapse')" @click="collapsePlayer"><i></i></button><div class="now-playing"><button v-if="playerExpanded && !queuePanelOpen && queuePanelTracks.length" class="queue-hint" type="button" :aria-label="t('flow.openQueue')" @click.stop="queuePanelOpen = true"><b aria-hidden="true">‹</b><span aria-hidden="true">{{ t('flow.queue') }}</span></button><span class="cover-stage"><button v-for="side in coverSides" :key="side.name" type="button" :class="['cover-side', side.name]" :style="{ background: side.cover ? undefined : side.track?.accent }" :aria-label="side.label" @click.stop="stepCover(side.slot)"><img v-if="side.cover" :src="side.cover" alt="" referrerpolicy="no-referrer" draggable="false" /><template v-else>{{ side.track?.title.slice(0, 1) }}</template></button><span class="mini-cover" :style="{ background: currentTrack?.coverUrl ? '#b9f36b' : currentTrack?.accent || '#2a2f3a' }"><img v-if="currentTrack?.coverUrl" :src="tvLayout || playerExpanded ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><template v-else-if="currentTrack">{{ currentTrack.title.slice(0, 1) }}</template><Music v-else :size="20" :stroke-width="1.8" aria-hidden="true" /></span></span><div><strong><MarqueeText v-if="tvLayout || playerExpanded" :text="currentTrack?.title || t('player.noTrack')" /><template v-else>{{ currentTrack?.title || t('player.noTrack') }}</template></strong><small>{{ currentTrack?.artist || t('player.openPlaylist') }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><span class="repeat-slot"></span><button :disabled="!currentTrack" aria-label="Faixa anterior" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button class="play-button" :disabled="!currentTrack" :aria-label="isPlaying ? 'Pausar' : 'Reproduzir'" @click="togglePlayback"><Pause v-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :disabled="!currentTrack" aria-label="Próxima faixa" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button></div><PlayerProgress :position="positionFeed" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? 'Seek nativo ainda não está disponível' : undefined" @input="seek" /></div><div class="player-tools"><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : 'Local' }}</span><template v-if="!fixedVolume"><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? 'Ativar som' : 'Silenciar'" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" aria-label="Volume" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></template></div></footer>
-      <QueuePanel v-model:open="queuePanelOpen" :slide="playerExpanded" :auto-focus="!tvLayout && !phoneGestures" :tracks="queuePanelTracks" :current-track-id="queueMarkTrackId" :current-track-index="queueMarkIndex" :is-playing="isPlaying" @select-track="playQueueTrack" />
+      <QueuePanel v-model:open="queuePanelOpen" :slide="playerExpanded" :auto-focus="!tvLayout && !phoneGestures" :tracks="queuePanelTracks" :current-track-id="queueMarkTrackId" :current-track-index="queueMarkIndex" :is-playing="isPlaying" @select-track="playQueueTrack" @track-menu="openQueueMenu" />
     </div>
     <UpdateNotice :locale="locale" />
     <FlowIndicator v-if="phoneGestures && !playerExpanded && !settingsOpen && !logsOpen && !visualizerOpen && !contextMenu" :current="flowPlace" :labels="flowLabels" :available="flowAvailable" @go="goToFlowPlace" />
     <div v-if="tvLayout && !tvPlayerOpen" ref="tvEdgeElement" :class="['tv-edge', { playing: isPlaying }]" aria-hidden="true"></div><button ref="tvTabElement" v-if="tvLayout && !tvPlayerOpen" :class="['tv-player-tab', { playing: isPlaying }]" type="button" :aria-label="t('tv.openPlayer')" @click="openTvPlayer()"><span ref="tvTabCover" class="tv-tab-cover"><img v-if="currentTrack?.coverUrl" :src="tvLayout ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><span v-else class="tv-tab-fallback"><Music :size="24" :stroke-width="1.8" aria-hidden="true" /></span><span class="tv-tab-eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="tv-tab-text"><strong>{{ currentTrack?.title || t('player.noTrack') }}</strong><small>{{ currentTrack?.artist || t('player.openPlaylist') }}</small></span><span class="tv-tab-arrow" aria-hidden="true">›</span></button>
-     <div class="toast-stack" aria-live="polite"><div v-for="toast in toasts" :key="toast.id" :class="['toast', toast.tone]">{{ toast.message }}</div></div>
+     <ToastStack :locale="locale" :tv="tvLayout" />
        <input ref="fileInput" class="hidden-input" type="file" accept="audio/*" multiple @change="importFromInput" />
        <input ref="folderInput" class="hidden-input" type="file" accept="audio/*" webkitdirectory multiple @change="importFromInput" />
 <audio ref="audio" @loadedmetadata="handleMetadata" @ended="handleEnded" @timeupdate="handleTimeUpdate" @error="handleAudioError" />

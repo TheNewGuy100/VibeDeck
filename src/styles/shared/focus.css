@@ -33,7 +33,7 @@ html.tv-layout :is(.track-row, .queue-row):focus-visible { --focus-size: 3px; bo
 @property --focus-open { syntax: '<number>'; inherits: false; initial-value: 1; }
 :is(button, a, input, select, textarea, summary, [role="button"], [tabindex="0"]):focus-visible,
 .home-card:focus-visible .home-card-cover,
-html.tv-layout .search-box:focus-within {
+html .search-box:focus-within {
   --focus-now: calc(var(--focus-size) * var(--focus-open));
   animation: focus-open .16s ease;
 }
@@ -41,7 +41,7 @@ html.tv-layout .search-box:focus-within {
 @media (prefers-reduced-motion: reduce) {
   :is(button, a, input, select, textarea, summary, [role="button"], [tabindex="0"]):focus-visible,
   .home-card:focus-visible .home-card-cover,
-  html.tv-layout .search-box:focus-within { animation: none; }
+  html .search-box:focus-within { animation: none; }
 }
 
 /* The transparent outline only shows in forced-colors mode, where shadows are dropped. */
@@ -85,10 +85,10 @@ html .home-card:focus-visible .home-card-cover {
 }
 
 /* A search field is ringed around its box, not around the text inside it. */
-html.tv-layout .search-box:focus-within {
+html .search-box:focus-within {
   outline: 2px solid transparent !important;
   box-shadow:
     calc(-1 * var(--focus-now)) calc(-1 * var(--focus-now)) 0 0 var(--focus-green),
     var(--focus-now) var(--focus-now) 0 0 var(--focus-white) !important;
 }
-html.tv-layout .search-box input:focus-visible { box-shadow: none !important; }
+html .search-box input:focus-visible { box-shadow: none !important; }

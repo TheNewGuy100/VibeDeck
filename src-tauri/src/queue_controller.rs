@@ -135,10 +135,25 @@ static HANDLED: Mutex<Option<(u64, u64, i64, String)>> = Mutex::new(None);
 /// Starts the watcher that moves the queue when a track ends.
 pub fn start(app: &tauri::AppHandle) {
     let app = app.clone();
-    let _ = std::thread::Builder::new().name("queue-controller".into()).spawn(move || loop {
-        std::thread::sleep(POLL);
-        watch_once(&app);
+    let _ = std::thread::Builder::new().name("queue-controller".into()).spawn(move || {
+        let mut polls = 0u32;
+        loop {
+            std::thread::sleep(POLL);
+            watch_once(&app);
+            // A radio grows while it plays; there is no hurry, so it is looked at every two seconds.
+            polls = polls.wrapping_add(1);
+            if polls % 8 == 0 && !busy() {
+                if let Some(current) = AudioEngine::activation() {
+                    crate::youtube_radio::tick(&app, &current);
+                }
+            }
+        }
     });
+}
+
+/// A track is being started: the queue about to be put back is a copy taken before it.
+pub fn busy() -> bool {
+    BUSY.load(Ordering::Acquire)
 }
 
 fn watch_once(app: &tauri::AppHandle) {
@@ -308,7 +323,7 @@ async fn start_track(app: &tauri::AppHandle, activation: PlayerActivation) -> Re
 }
 
 /// Warms the YouTube track that follows the one that just started (never a local file, nor one saved).
-fn prepare_following(app: &tauri::AppHandle, started: &PlayerActivation) {
+pub(crate) fn prepare_following(app: &tauri::AppHandle, started: &PlayerActivation) {
     #[cfg(feature = "native-range-playback")]
     {
         let Ok(index) = usize::try_from(started.queue_index) else { return };

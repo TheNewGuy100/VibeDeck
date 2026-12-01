@@ -181,6 +181,13 @@ const ptBR = {
   'updates.error.permission': 'Permita que o VibeDeck instale apps e toque em "Atualizar agora" de novo.',
   'updates.error.cancelled': 'A instalação foi cancelada.',
   'updates.error.install': 'Não foi possível instalar a atualização.',
+  'artist.radio': 'Descobrir',
+  'menu.startRadio': 'Descobrir a partir desta',
+  'radio.name': 'Descoberta: {name}',
+  'radio.opening': 'Montando a descoberta de {name}...',
+  'toast.close': 'Fechar aviso',
+  'toast.added': 'Adicionada à playlist',
+  'radio.ready': 'Descoberta pronta',
 };
 
 export default ptBR;
