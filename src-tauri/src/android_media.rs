@@ -62,6 +62,15 @@ pub async fn update_media_session(update: MediaUpdate) -> Result<(), String> {
         .map_err(|_| "android_media_update_failed".to_string())
 }
 
+/// Keeps the app's language on the Android side, for the notifications. Best effort: a failure only leaves them in
+/// the language they had.
+pub fn set_language(language: String) {
+    let Some(handle) = PLUGIN.get().cloned() else { return };
+    std::thread::spawn(move || {
+        let _ = handle.run_mobile_plugin::<Empty>("setLanguage", serde_json::json!({ "language": language }));
+    });
+}
+
 /// Called by the platform (`MediaBridge.nativeCommand`) for every button press or focus change.
 #[no_mangle]
 pub extern "system" fn Java_com_vibedeck_desktop_MediaBridge_nativeCommand(

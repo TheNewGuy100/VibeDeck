@@ -1,3 +1,4 @@
+import { currentLocale, t, tn } from '../i18n/current';
 /**
  * The interface's end of the track cache (D-019). The worker in Rust owns the truth: which playlists
  * download, their track lists (read from the playlist catalog) and the files. This only asks
@@ -6,7 +7,7 @@
  *
  * Only ids, states and numbers cross to the native side.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import type { LibraryItem } from '../models/library';
@@ -48,14 +49,14 @@ export function formatBytes(bytes: number): string {
     value /= 1000;
     unit += 1;
   }
-  return unit === 0 ? `${Math.round(value)} B` : `${value.toFixed(1).replace('.', ',')} ${units[unit]}`;
+  return unit === 0 ? `${Math.round(value)} B` : `${value.toLocaleString(currentLocale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })} ${units[unit]}`;
 }
 
 export function noSpaceMessage(neededBytes: number, freeBytes: number, turningOn: boolean): string {
-  const figures = `precisa de cerca de ${formatBytes(neededBytes)} e há ${formatBytes(freeBytes)} livres`;
+  const figures = t('cache.figures', { needed: formatBytes(neededBytes), free: formatBytes(freeBytes) });
   return turningOn
-    ? `Sem espaço para baixar esta playlist: ${figures}. O app deixa 1 GB livre para o sistema.`
-    : `O disco está cheio demais para continuar baixando (${figures}). Os downloads retomam quando houver espaço.`;
+    ? t('cache.noSpaceStart', { figures })
+    : t('cache.diskFull', { figures });
 }
 
 /** A listing older than this is read again when the app starts. */
@@ -117,10 +118,10 @@ export function downloadReport(tracks: readonly Pick<LibraryItem, 'source' | 'yo
 /** The short line shown next to the playlist tools while downloads are on. */
 export function reportText(report: DownloadReport): string {
   const parts: string[] = [];
-  if (report.pending === 0 && report.failed === 0) parts.push(`${report.saved} baixadas`);
-  else parts.push(`Baixando ${report.saved}/${report.total}`);
-  if (report.failed > 0) parts.push(report.failed === 1 ? '1 com erro' : `${report.failed} com erro`);
-  if (report.removed > 0) parts.push(report.removed === 1 ? '1 indisponível' : `${report.removed} indisponíveis`);
+  if (report.pending === 0 && report.failed === 0) parts.push(tn('cache.saved', report.saved));
+  else parts.push(t('cache.downloading', { saved: report.saved, total: report.total }));
+  if (report.failed > 0) parts.push(tn('cache.failed', report.failed));
+  if (report.removed > 0) parts.push(tn('cache.removed', report.removed));
   return parts.join(' · ');
 }
 

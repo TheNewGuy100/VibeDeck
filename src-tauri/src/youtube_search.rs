@@ -299,9 +299,9 @@ fn friendly(code: &str) -> String {
     if code == crate::youtube_plan::REFUSAL {
         crate::youtube_plan::REFUSAL_MESSAGE.into()
     } else if code.contains("missing_auth") || code.contains("session") {
-        "Conecte o YouTube Music para buscar.".into()
+        "native.search.signIn".into()
     } else {
-        "Não foi possível buscar no YouTube Music agora.".into()
+        "native.search.failed".into()
     }
 }
 

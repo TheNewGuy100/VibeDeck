@@ -112,11 +112,11 @@ impl LocalPlaybackBridgeError {
             _ => None,
         };
         let message = match code.as_str() {
-            "missingFile" => "O arquivo de áudio local não está disponível.".to_string(),
-            "unsupportedContainer" => "O formato do arquivo local não é compatível.".to_string(),
-            "invalidContainer" => "O contêiner do arquivo local é inválido.".to_string(),
-            "decoderFailure" => "O decodificador não conseguiu abrir o áudio local.".to_string(),
-            "noOutputDevice" => "Nenhum dispositivo de saída de áudio está disponível.".to_string(),
+            "missingFile" => "native.local.missingFile".to_string(),
+            "unsupportedContainer" => "native.local.badFormat".to_string(),
+            "invalidContainer" => "native.local.badContainer".to_string(),
+            "decoderFailure" => "native.local.decoder".to_string(),
+            "noOutputDevice" => "native.local.noOutput".to_string(),
             _ => error.to_string(),
         };
         Self {
@@ -460,7 +460,7 @@ fn import_target(
     if let Some(id) = request.library_id.as_deref() {
         return store
             .library_index(id)
-            .ok_or_else(|| "Biblioteca de destino não encontrada.".to_string());
+            .ok_or_else(|| "native.library.targetMissing".to_string());
     }
     store.find_or_create_library(&request.playlist_name, now)
 }

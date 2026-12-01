@@ -146,8 +146,9 @@ object DownloadNotifications {
   fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < 26) return
     // Shown on the lock screen like a normal notification, but never with sound, vibration or lights.
-    val channel = NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_DEFAULT).apply {
-      description = "Andamento das músicas baixadas para ouvir sem rede"
+    val words = AppLanguage.text(context)
+    val channel = NotificationChannel(CHANNEL_ID, words.getString(R.string.downloads_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+      description = words.getString(R.string.downloads_channel_about)
       setShowBadge(false)
       setSound(null, null)
       enableVibration(false)
@@ -169,25 +170,29 @@ object DownloadNotifications {
 
   fun cancel(context: Context) = NotificationManagerCompat.from(context).cancel(ID)
 
-  private fun text(state: DownloadState): Pair<String, String> {
-    val count = "${state.saved} de ${state.total}"
+  private fun text(context: Context, state: DownloadState): Pair<String, String> {
+    val words = AppLanguage.text(context)
+    val count = words.getString(R.string.download_count, state.saved, state.total)
+    fun downloading(line: Int) = words.getString(R.string.downloading_title) to words.getString(line, count)
+    fun paused(line: String) = words.getString(R.string.downloads_paused) to line
     return when (state.phase) {
-      "downloading" -> "Baixando músicas" to count
-      "waiting-network" -> "Baixando músicas" to "Sem conexão: aguardando a rede · $count"
-      "waiting-space" -> "Baixando músicas" to "Sem espaço no aparelho: libere espaço para continuar · $count"
-      "waiting-wifi" -> "Baixando músicas" to "Aguardando Wi-Fi (só Wi-Fi ativado) · $count"
-      "waiting-player" -> "Baixando músicas" to "Aguardando o player carregar · $count"
-      "waiting-server" -> "Baixando músicas" to "O YouTube pediu calma: tentando de novo em instantes · $count"
-      "paused-user" -> "Downloads pausados" to count
-      "paused-system" -> "Downloads pausados" to "O Android limita downloads longos em segundo plano. Toque para continuar · $count"
-      "paused-plan" -> "Downloads pausados" to "A conta do YouTube Music não tem assinatura · $count"
-      "done" -> "Tudo baixado" to (if (state.failed > 0) "${state.saved} músicas · ${state.failed} com erro" else "${state.saved} músicas")
-      else -> "Downloads" to ""
+      "downloading" -> words.getString(R.string.downloading_title) to count
+      "waiting-network" -> downloading(R.string.waiting_network)
+      "waiting-space" -> downloading(R.string.waiting_space)
+      "waiting-wifi" -> downloading(R.string.waiting_wifi)
+      "waiting-player" -> downloading(R.string.waiting_player)
+      "waiting-server" -> downloading(R.string.waiting_server)
+      "paused-user" -> paused(count)
+      "paused-system" -> paused(words.getString(R.string.paused_system, count))
+      "paused-plan" -> paused(words.getString(R.string.paused_plan, count))
+      "done" -> words.getString(R.string.downloads_done) to
+        (if (state.failed > 0) words.getString(R.string.done_songs_failed, state.saved, state.failed) else words.getString(R.string.done_songs, state.saved))
+      else -> words.getString(R.string.downloads_channel) to ""
     }
   }
 
   fun build(context: Context, state: DownloadState): Notification {
-    val (title, body) = text(state)
+    val (title, body) = text(context, state)
     val builder = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(if (state.phase == "done") android.R.drawable.stat_sys_download_done else android.R.drawable.stat_sys_download)
       .setContentTitle(title)

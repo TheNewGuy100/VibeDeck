@@ -3,7 +3,7 @@
  * it going (also with the screen off) as a window that moves along, and the page follows it like
  * any queue.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import type { LibraryItem } from '../models/library';
 import { HOME_LIST_PREFIX } from './home-feed';
 

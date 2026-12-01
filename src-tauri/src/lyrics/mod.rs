@@ -200,7 +200,7 @@ pub async fn load_lyrics(app: tauri::AppHandle, query: LyricsQuery) -> Result<Ly
         }
         Err(code) => {
             crate::write_native_log(&app, &format!("Lyrics failed ({code})"));
-            Err("Não foi possível buscar a letra.".into())
+            Err("native.lyrics.failed".into())
         }
     }
 }

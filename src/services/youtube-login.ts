@@ -1,3 +1,5 @@
+import { t } from '../i18n/current';
+import type { MessageKey } from '../i18n';
 /** Waiting for the user to finish signing in to YouTube Music in the login window. */
 
 export type LoginEvent =
@@ -32,17 +34,18 @@ export const SOFT_LOGIN_CODES: ReadonlySet<string> = new Set([
   'youtube_session_invalid_cookie',
 ]);
 
-const MESSAGES: Record<string, string> = {
-  youtube_login_window_closed: 'A janela de login foi fechada antes de concluir. Tente conectar de novo.',
-  youtube_login_timeout: 'Tempo limite aguardando o login no YouTube Music.',
-  youtube_login_build_failed: 'Não foi possível abrir a janela de login do YouTube Music.',
-  youtube_login_navigation_failed: 'Não foi possível abrir a página de login do YouTube Music.',
-  youtube_session_invalid_cookie: 'O navegador de login devolveu um cookie inválido. Tente conectar de novo.',
-  youtube_session_ambiguous_cookie: 'O navegador de login devolveu cookies conflitantes. Tente conectar de novo.',
+const MESSAGES: Record<string, MessageKey> = {
+  youtube_login_window_closed: 'login.windowClosed',
+  youtube_login_timeout: 'login.timeout',
+  youtube_login_build_failed: 'login.openWindow',
+  youtube_login_navigation_failed: 'login.openPage',
+  youtube_session_invalid_cookie: 'login.badCookie',
+  youtube_session_ambiguous_cookie: 'login.ambiguousCookie',
 };
 
 export function loginErrorMessage(code: string): string {
-  return MESSAGES[code] ?? `Não foi possível concluir o login no YouTube Music (${code}).`;
+  const key = MESSAGES[code];
+  return key ? t(key) : t('login.failed', { code });
 }
 
 /** Native commands reject with a plain string code (or an Error carrying it). */

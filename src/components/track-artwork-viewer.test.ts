@@ -30,7 +30,7 @@ describe('TrackArtworkViewer', () => {
     const styles = ['src/styles/shared/components.css', 'src/styles/desktop.css'].map((file) => readFileSync(resolve(process.cwd(), file), 'utf8')).join('\n');
     const viewer = readFileSync(resolve(process.cwd(), 'src/components/TrackArtworkViewer.vue'), 'utf8');
     expect(app).toMatch(/:class="\['track-row', \{ 'track-unavailable': isBlocked\(item\) \}, currentRowClasses\(item\)\]"[^>]*role="button" tabindex="0" @click="play\(/);
-    expect(app).toMatch(/class="cover cover-button" type="button" :aria-label="`Abrir capa de \$\{item\.title\}`" @click\.stop="openArtwork\(item, \$event\)" @keydown\.stop/);
+    expect(app).toMatch(/class="cover cover-button" type="button" :aria-label="t\('track\.openCover', \{ title: item\.title \}\)" @click\.stop="openArtwork\(item, \$event\)" @keydown\.stop/);
     expect(app).toMatch(/class="favorite-button"[^>]*@click\.stop="toggleFavorite\(item\)"/);
     expect(viewer).toMatch(/\.artwork-viewer-close\s*\{[^}]*display:\s*flex;[^}]*justify-content:\s*center;[^}]*align-items:\s*center;[^}]*line-height:\s*1rem;/);
     expect(styles).toContain('.cover-button:hover, .cover-button:focus-visible');

@@ -194,20 +194,21 @@ class MediaPlaybackService : Service() {
       .setShowWhen(false)
       .setOngoing(state.playing)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .addAction(action(android.R.drawable.ic_media_previous, "Anterior", ACTION_PREVIOUS))
+      .addAction(action(android.R.drawable.ic_media_previous, AppLanguage.text(this).getString(R.string.media_previous), ACTION_PREVIOUS))
       .addAction(
-        if (state.playing) action(android.R.drawable.ic_media_pause, "Pausar", ACTION_PAUSE)
-        else action(android.R.drawable.ic_media_play, "Tocar", ACTION_PLAY)
+        if (state.playing) action(android.R.drawable.ic_media_pause, AppLanguage.text(this).getString(R.string.media_pause), ACTION_PAUSE)
+        else action(android.R.drawable.ic_media_play, AppLanguage.text(this).getString(R.string.media_play), ACTION_PLAY)
       )
-      .addAction(action(android.R.drawable.ic_media_next, "Próxima", ACTION_NEXT))
+      .addAction(action(android.R.drawable.ic_media_next, AppLanguage.text(this).getString(R.string.media_next), ACTION_NEXT))
       .setStyle(style)
       .build()
   }
 
   private fun createChannel() {
     if (Build.VERSION.SDK_INT < 26) return
-    val channel = NotificationChannel(CHANNEL_ID, "Reprodução", NotificationManager.IMPORTANCE_LOW).apply {
-      description = "Controles da música que está tocando"
+    val words = AppLanguage.text(this)
+    val channel = NotificationChannel(CHANNEL_ID, words.getString(R.string.playback_channel), NotificationManager.IMPORTANCE_LOW).apply {
+      description = words.getString(R.string.playback_channel_about)
       setShowBadge(false)
     }
     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)

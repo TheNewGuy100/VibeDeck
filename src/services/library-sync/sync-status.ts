@@ -1,3 +1,4 @@
+import { t, tn } from '../../i18n/current';
 import type { AuthState, LibrarySyncSnapshot, PlaylistSnapshot, PrefetchSnapshot, ProviderSnapshot } from './types';
 
 export type SyncTone = 'off' | 'ok' | 'busy' | 'warn' | 'error';
@@ -39,12 +40,12 @@ const ISSUE_ORDER: Record<string, number> = { error: 0, loading: 1, queued: 2, p
 /** "120 de 629 faixas", "120 faixas", "Na fila", the error, or null when there is nothing to say. */
 export function playlistProgressText(entry: Pick<PlaylistSnapshot, 'status' | 'loaded' | 'expected' | 'error' | 'stopReason'>): string | null {
   switch (entry.status) {
-    case 'queued': return 'Na fila para carregar';
+    case 'queued': return t('sync.queued');
     case 'loading':
-      if (entry.expected && entry.expected >= entry.loaded) return `Carregando ${entry.loaded} de ${entry.expected} faixas`;
-      return entry.loaded ? `Carregando… ${entry.loaded} faixas` : 'Carregando…';
-    case 'partial': return `${entry.loaded} faixas; o fim não foi confirmado`;
-    case 'error': return entry.error ?? 'Não foi possível carregar as faixas';
+      if (entry.expected && entry.expected >= entry.loaded) return t('sync.loadingOf', { loaded: entry.loaded, expected: entry.expected });
+      return entry.loaded ? t('sync.loadingSome', { loaded: entry.loaded }) : t('sync.loading');
+    case 'partial': return t('sync.unconfirmed', { loaded: entry.loaded });
+    case 'error': return entry.error ?? t('sync.trackLoadError');
     default: return null;
   }
 }
@@ -57,13 +58,13 @@ export function playlistProgressPercent(entry: Pick<PlaylistSnapshot, 'status' |
 
 function providerText(provider: ProviderSnapshot): string {
   switch (provider.auth) {
-    case 'signed-out': return 'Desconectado';
-    case 'connecting': return 'Conectando… conclua o login na janela aberta';
-    case 'error': return provider.error ?? 'Erro de conexão';
+    case 'signed-out': return t('sync.signedOut');
+    case 'connecting': return t('sync.connectingHint');
+    case 'error': return provider.error ?? t('sync.connectionError');
     default:
-      if (provider.listing === 'loading') return 'Atualizando a lista de playlists…';
-      if (provider.listing === 'error') return provider.error ?? 'Não foi possível atualizar a lista';
-      return `Conectado · ${provider.playlists.length} ${provider.playlists.length === 1 ? 'playlist' : 'playlists'}`;
+      if (provider.listing === 'loading') return t('sync.listing');
+      if (provider.listing === 'error') return provider.error ?? t('sync.listError');
+      return tn('sync.connected', provider.playlists.length);
   }
 }
 
@@ -107,15 +108,15 @@ export function summarizeSync(snapshot: LibrarySyncSnapshot): SyncSummary {
   const allSignedOut = snapshot.providers.length > 0 && snapshot.providers.every((provider) => provider.auth === 'signed-out');
 
   let tone: SyncTone = 'ok';
-  let label = 'Sincronizado';
-  if (hasError) { tone = 'error'; label = 'Erro de sincronização'; }
-  else if (noAccess) { tone = 'warn'; label = 'YouTube Music sem acesso'; }
-  else if (connecting) { tone = 'busy'; label = 'Conectando…'; }
-  else if (preparing.length) { tone = 'busy'; label = `Preparando playlists ${Math.min(preparedDone + 1, preparedTotal)} de ${preparedTotal}`; }
-  else if (busy > 0) { tone = 'busy'; label = busy === 1 ? 'Sincronizando…' : `Sincronizando ${busy}…`; }
-  else if (stopped) { tone = 'warn'; label = 'Preparo interrompido'; }
-  else if (hasPartial) { tone = 'warn'; label = 'Playlist incompleta'; }
-  else if (allSignedOut || snapshot.providers.length === 0) { tone = 'off'; label = 'Sem conta conectada'; }
+  let label = t('sync.synced');
+  if (hasError) { tone = 'error'; label = t('sync.error'); }
+  else if (noAccess) { tone = 'warn'; label = t('sync.noAccess'); }
+  else if (connecting) { tone = 'busy'; label = t('sync.connecting'); }
+  else if (preparing.length) { tone = 'busy'; label = t('sync.preparing', { current: Math.min(preparedDone + 1, preparedTotal), total: preparedTotal }); }
+  else if (busy > 0) { tone = 'busy'; label = tn('sync.busy', busy); }
+  else if (stopped) { tone = 'warn'; label = t('sync.prefetchStopped'); }
+  else if (hasPartial) { tone = 'warn'; label = t('sync.partial'); }
+  else if (allSignedOut || snapshot.providers.length === 0) { tone = 'off'; label = t('sync.noAccount'); }
   return { tone, label, noAccess, busy, issues, providers };
 }
 

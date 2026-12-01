@@ -1,0 +1,34 @@
+/* The settings dialog and its controls. Migrated to colour roles (tokens.css): no colour is written here, and a
+   test keeps it so. Where things sit on a phone or a TV stays in mobile.css and tv.css. */
+.settings-overlay { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; align-items: start; padding: 34px 20px 110px; overflow-y: auto; background: var(--scrim); backdrop-filter: blur(8px); }
+.settings-panel { width: min(430px, calc(100vw - 40px)); padding: 28px; position: relative; border: 1px solid var(--border); border-radius: 16px; color: var(--text); background: var(--surface); box-shadow: var(--shadow-dialog); }
+.settings-panel h2 { margin: 8px 0 28px; font: 600 24px 'Space Grotesk'; }
+.settings-shell { width: min(820px, calc(100vw - 40px)); min-height: min(560px, calc(100vh - 150px)); max-height: calc(100vh - 145px); padding: 0; display: grid; grid-template-columns: 205px minmax(0, 1fr); overflow: hidden; }
+.close-settings { position: absolute; top: 17px; right: 18px; color: var(--text-nav); background: transparent; font-size: 22px; }
+
+.settings-nav { padding: 30px 14px; border-right: 1px solid var(--border-soft); background: var(--surface-sunken); }
+.settings-nav h2 { margin: 8px 12px 25px; font-size: 20px; }
+.settings-nav > button { width: 100%; padding: 11px 12px; border-radius: 8px; display: block; color: var(--text-nav); background: transparent; text-align: left; font-size: 11px; }
+.settings-nav > button small { display: block; margin-top: 4px; color: var(--text-faint); font-size: 9px; }
+.settings-nav > button.selected { color: var(--selected-text); background: var(--selected-bg); }
+.settings-nav > button.selected small { color: var(--selected-muted); }
+
+.settings-content { min-width: 0; padding: 34px 34px 42px; overflow-y: auto; }
+.settings-content h2 { margin-bottom: 28px; }
+.settings-content .eyebrow { color: var(--text-muted); }
+.settings-content .visualizer-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.settings-description { margin: -15px 0 18px; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+
+.setting-row { padding: 20px 0; gap: 24px; border-top: 1px solid var(--border-soft); display: flex; align-items: center; justify-content: space-between; }
+.setting-row strong, .setting-row small { display: block; }
+.setting-row strong { font-size: 14px; }
+.setting-row small { margin-top: 6px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.save-settings { width: 100%; margin-top: 18px; padding: 10px; border-radius: 8px; color: var(--on-accent); background: var(--accent); font-size: 11px; }
+.settings-action { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; color: inherit; background: var(--surface-control); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+
+.switch-control { position: relative; width: 44px; height: 24px; flex: 0 0 auto; cursor: pointer; }
+.switch-control input { position: absolute; inset: 0; z-index: 2; margin: 0; opacity: 0; cursor: pointer; }
+.switch-control i { position: absolute; inset: 0; border: 1px solid var(--switch-off-border); border-radius: 999px; background: var(--switch-off-bg); transition: .18s ease; }
+.switch-control i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--switch-off-knob); transition: .18s ease; }
+.switch-control input:checked + i { border-color: var(--switch-on-border); background: var(--switch-on-bg); }
+.switch-control input:checked + i::after { left: 23px; background: var(--switch-on-knob); }

@@ -1,3 +1,5 @@
+import { t } from '../i18n/current';
+import type { MessageKey } from '../i18n';
 export interface BridgeErrorDetails {
   [key: string]: unknown;
 }
@@ -12,9 +14,9 @@ export interface BridgeError {
 }
 
 /** Codes the native side returns as the whole message, with what the user should read instead. */
-const FRIENDLY_MESSAGES: Record<string, string> = {
-  youtube_unsupported_platform: 'Esta função do YouTube Music ainda não está disponível neste dispositivo.',
-  youtube_offline: 'Sem conexão: esta música não está baixada.',
+const FRIENDLY_MESSAGES: Record<string, MessageKey> = {
+  youtube_unsupported_platform: 'bridge.unsupported',
+  youtube_offline: 'bridge.offline',
 };
 
 export function normalizeBridgeError(error: unknown, operation: string, correlationId = 'unknown'): BridgeError {
@@ -28,8 +30,9 @@ export function normalizeBridgeError(error: unknown, operation: string, correlat
     ? error.message
     : typeof record.message === 'string' ? record.message
       : typeof record.error === 'string' ? record.error
-        : typeof error === 'string' ? error : 'Falha inesperada na comunicação com o bridge nativo.';
-  const message = FRIENDLY_MESSAGES[rawMessage.trim()] ?? rawMessage;
+        : typeof error === 'string' ? error : t('bridge.unexpected');
+  const friendly = FRIENDLY_MESSAGES[rawMessage.trim()];
+  const message = friendly ? t(friendly) : rawMessage;
   const code = typeof record.code === 'string' ? record.code : 'bridge_error';
   const retryable = typeof record.retryable === 'boolean' ? record.retryable : false;
   const details = record.details && typeof record.details === 'object'

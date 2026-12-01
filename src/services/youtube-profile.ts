@@ -2,7 +2,7 @@
  * Who is signed in, for the account button. Kept in memory only, forgotten when the account goes, and an
  * answer that arrives after that is dropped. Without it the button keeps its icon.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import { shallowRef } from 'vue';
 
 export interface AccountProfile { name: string; photoUrl: string | null }

@@ -3,7 +3,7 @@
  * downloads, installs, cleans up); this mirrors its status and passes on what the user asked for.
  */
 import { computed, readonly, ref } from 'vue';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import { listen } from '@tauri-apps/api/event';
 import type { MessageKey } from '../i18n';
 

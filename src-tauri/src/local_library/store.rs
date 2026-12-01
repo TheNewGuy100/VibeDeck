@@ -74,11 +74,11 @@ pub fn blob_relative(hash: &str, extension: &str) -> String {
 pub fn normalize_name(name: &str) -> Result<String, String> {
     let normalized = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if normalized.is_empty() {
-        return Err("O nome da biblioteca é obrigatório.".to_string());
+        return Err("native.library.nameRequired".to_string());
     }
     if normalized.chars().count() > MAX_NAME_CHARS {
         return Err(format!(
-            "O nome da biblioteca pode ter no máximo {MAX_NAME_CHARS} caracteres."
+            "native.library.nameTooLong|max={MAX_NAME_CHARS}"
         ));
     }
     Ok(normalized)
@@ -142,7 +142,7 @@ impl CatalogStore {
     pub fn create_library(&mut self, name: &str, now: u64) -> Result<usize, String> {
         let name = normalize_name(name)?;
         if self.name_taken(&name, None) {
-            return Err("Já existe uma biblioteca com este nome.".to_string());
+            return Err("native.library.nameTaken".to_string());
         }
         let id = self.unique_id(&name);
         self.libraries.push(LocalLibrary {
@@ -172,9 +172,9 @@ impl CatalogStore {
         let name = normalize_name(name)?;
         let index = self
             .library_index(id)
-            .ok_or_else(|| "Biblioteca não encontrada.".to_string())?;
+            .ok_or_else(|| "native.library.missing".to_string())?;
         if self.name_taken(&name, Some(id)) {
-            return Err("Já existe uma biblioteca com este nome.".to_string());
+            return Err("native.library.nameTaken".to_string());
         }
         self.libraries[index].name = name;
         Ok(())
@@ -223,10 +223,10 @@ impl CatalogStore {
     ) -> Result<usize, String> {
         let from = self
             .library_index(from_id)
-            .ok_or_else(|| "Biblioteca de origem não encontrada.".to_string())?;
+            .ok_or_else(|| "native.library.sourceMissing".to_string())?;
         let to = self
             .library_index(to_id)
-            .ok_or_else(|| "Biblioteca de destino não encontrada.".to_string())?;
+            .ok_or_else(|| "native.library.targetMissing".to_string())?;
         if from == to {
             return Ok(0);
         }

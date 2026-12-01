@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n/current';
 import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue';
 import type { LibraryItem } from '../models/library';
 
@@ -37,7 +38,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to=".visualizer-drawer-heading" defer>
     <Transition name="visualizer-cover" mode="out-in">
-      <img v-if="track?.coverUrl" :key="track.id" class="visualizer-track-artwork" :src="track.coverUrl" :alt="`Capa de ${track.title}`" draggable="false" />
+      <img v-if="track?.coverUrl" :key="track.id" class="visualizer-track-artwork" :src="track.coverUrl" :alt="t('cover.of', { title: track.title })" draggable="false" />
     </Transition>
   </Teleport>
 </template>

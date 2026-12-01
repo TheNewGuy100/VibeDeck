@@ -147,16 +147,16 @@ fn friendly(code: &str) -> String {
     if code == crate::youtube_plan::REFUSAL {
         crate::youtube_plan::REFUSAL_MESSAGE.into()
     } else if code.contains("missing_auth") || code.contains("session") {
-        "Conecte o YouTube Music para ver artistas.".into()
+        "native.artist.signIn".into()
     } else {
-        "Não foi possível abrir o artista no YouTube Music agora.".into()
+        "native.artist.failed".into()
     }
 }
 
 #[tauri::command]
 pub async fn load_youtube_artist(app: tauri::AppHandle, artist_id: String) -> Result<ArtistPage, String> {
     if !artist_id.starts_with("UC") || !valid_id(&artist_id) {
-        return Err("Artista inválido.".into());
+        return Err("native.artist.invalid".into());
     }
     let session = crate::youtube_browse::BrowseSession::open(&app).await.map_err(|code| friendly(&code))?;
     let payload = session.browse(&artist_id, &format!("https://music.youtube.com/channel/{artist_id}")).await.map_err(|code| {
@@ -175,7 +175,7 @@ pub async fn load_youtube_artist(app: tauri::AppHandle, artist_id: String) -> Re
 #[tauri::command]
 pub async fn youtube_track_artists(app: tauri::AppHandle, video_id: String) -> Result<Vec<ArtistRef>, String> {
     if !valid_id(&video_id) {
-        return Err("Música inválida.".into());
+        return Err("native.song.invalid".into());
     }
     let session = crate::youtube_browse::BrowseSession::open(&app).await.map_err(|code| friendly(&code))?;
     let payload = session.next(&video_id).await.map_err(|code| {

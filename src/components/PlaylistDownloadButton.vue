@@ -4,6 +4,7 @@ import { ArrowDownToLine } from '@lucide/vue';
 import type { Playlist } from '../models/library';
 import { cacheEntries, downloadReport, enabledPlaylists, reportText, setPlaylistDownload } from '../services/track-cache';
 import '../library-manager.css';
+import { t, tn } from '../i18n/current';
 
 const props = defineProps<{ playlist: Playlist }>();
 
@@ -12,11 +13,10 @@ const report = computed(() => downloadReport(props.playlist.tracks, cacheEntries
 const progress = computed(() => ({ saved: report.value.saved, total: report.value.total }));
 const text = computed(() => reportText(report.value));
 const label = computed(() => {
-  if (!active.value) return 'Baixar esta playlist para ouvir sem rede';
+  if (!active.value) return t('download.start');
   const { saved, total, pending, failed, removed } = report.value;
-  const note = removed > 0 ? ` ${removed === 1 ? '1 música saiu' : `${removed} músicas saíram`} do YouTube Music e não entra${removed === 1 ? '' : 'm'} na conta.` : '';
-  const state = pending === 0 && failed === 0 ? `Baixada neste dispositivo (${total} músicas).` : `Baixando: ${saved} de ${total} músicas.`;
-  return `${state}${note} Toque para remover`;
+  const state = pending === 0 && failed === 0 ? t('download.saved', { total }) : t('download.progress', { saved, total });
+  return [state, removed > 0 ? tn('download.removed', removed) : '', t('download.tapToRemove')].filter(Boolean).join(' ');
 });
 
 // The confirmation is the app's own dialog: the native one needs a permission this app does not grant,
@@ -74,14 +74,11 @@ async function confirmRemoval() {
   <Teleport to="body">
     <div v-if="confirming" class="lib-overlay" @click.self="confirming = false" @keydown.esc="confirming = false">
       <div class="lib-dialog" role="alertdialog" aria-modal="true" aria-labelledby="download-off-title" aria-describedby="download-off-text">
-        <h3 id="download-off-title">Parar de baixar “{{ playlist.name }}”?</h3>
-        <p id="download-off-text">
-          {{ progress.saved === 1 ? 'A música baixada' : `As ${progress.saved} músicas baixadas` }} desta playlist serão removidas deste dispositivo.
-          As que também estão em outra playlist baixada continuam salvas.
-        </p>
+        <h3 id="download-off-title">{{ t('download.confirmTitle', { name: playlist.name }) }}</h3>
+        <p id="download-off-text">{{ tn('download.confirm', progress.saved) }}</p>
         <div class="lib-dialog-actions">
-          <button ref="cancelButton" type="button" class="lib-btn" :disabled="busy" @click="confirming = false">Cancelar</button>
-          <button type="button" class="lib-btn primary danger" :disabled="busy" @click="confirmRemoval">Remover downloads</button>
+          <button ref="cancelButton" type="button" class="lib-btn" :disabled="busy" @click="confirming = false">{{ t('common.cancel') }}</button>
+          <button type="button" class="lib-btn primary danger" :disabled="busy" @click="confirmRemoval">{{ t('download.remove') }}</button>
         </div>
       </div>
     </div>

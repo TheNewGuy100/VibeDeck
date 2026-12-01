@@ -3,7 +3,7 @@
  * It is separate from the two other questions the app asks: where it runs (isAndroidDevice) and which layout it
  * shows. The simulation never changes either of them.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 
 const STORAGE_KEY = 'vibedeck:simulate-touch';
 

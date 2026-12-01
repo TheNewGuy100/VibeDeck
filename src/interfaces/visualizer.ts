@@ -1,3 +1,4 @@
+import { t } from '../i18n/current';
 export interface AnalyzerSnapshot {
   levels: number[];
   sampleRate?: number;
@@ -26,18 +27,18 @@ export interface SerpentsPreference {
 export type SetSerpentsPreferenceRequest = Omit<SerpentsPreference, 'version'>;
 
 export function parseSerpentsPreference(value: unknown): SerpentsPreference {
-  if (!value || typeof value !== 'object') throw new Error('Preferências do Serpents inválidas.');
+  if (!value || typeof value !== 'object') throw new Error(t('prefs.badSerpents'));
   const preference = value as Partial<SerpentsPreference>;
   if (preference.version !== 1 || !Number.isSafeInteger(preference.revision) || (preference.revision ?? -1) < 0
-    || !Array.isArray(preference.snakes) || !Array.isArray(preference.lights)) throw new Error('Preferências do Serpents inválidas.');
+    || !Array.isArray(preference.snakes) || !Array.isArray(preference.lights)) throw new Error(t('prefs.badSerpents'));
   return { version: 1, revision: preference.revision!, snakes: preference.snakes, lights: preference.lights };
 }
 
 export function parseVisualizerControlsPreference(value: unknown): VisualizerControlsPreference {
-  if (!value || typeof value !== 'object') throw new Error('Preferência dos controles do visualizador inválida.');
+  if (!value || typeof value !== 'object') throw new Error(t('prefs.badControls'));
   const preference = value as Partial<VisualizerControlsPreference>;
   if (typeof preference.open !== 'boolean' || !Number.isSafeInteger(preference.revision) || (preference.revision ?? -1) < 0) {
-    throw new Error('Preferência dos controles do visualizador inválida.');
+    throw new Error(t('prefs.badControls'));
   }
   return { open: preference.open, revision: preference.revision! };
 }
@@ -52,7 +53,7 @@ export interface AnalyzerEvent {
 export function parseAnalyzerSnapshot(value: unknown): AnalyzerSnapshot {
   if (Array.isArray(value)) return { levels: value as number[] };
   if (!value || typeof value !== 'object' || !Array.isArray((value as AnalyzerSnapshot).levels)) {
-    throw new Error('O bridge retornou um snapshot do analyzer inválido.');
+    throw new Error(t('bridge.badAnalyzer'));
   }
   return value as AnalyzerSnapshot;
 }

@@ -17,7 +17,7 @@ const emit = defineEmits<{ (event: 'go', place: FlowPlace): void }>();
    larger than the marks so they can be tapped. */
 .flow-indicator { position: fixed; bottom: env(safe-area-inset-bottom); left: 50%; z-index: var(--z-panel); display: flex; transform: translateX(-50%); }
 .flow-indicator button { display: grid; place-items: center; width: 32px; height: 22px; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.flow-indicator i { display: block; width: 6px; height: 6px; border-radius: 999px; background: #5b6474; transition: width .2s ease, background-color .2s ease; }
-.flow-indicator button.current i { width: 20px; background: #b9f36b; }
+.flow-indicator i { display: block; width: 6px; height: 6px; border-radius: 999px; background: var(--idle-dot); transition: width .2s ease, background-color .2s ease; }
+.flow-indicator button.current i { width: 20px; background: var(--accent); }
 .flow-indicator button:disabled { opacity: .35; cursor: default; }
 </style>

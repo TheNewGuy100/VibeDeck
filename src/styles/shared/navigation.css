@@ -1,0 +1,50 @@
+/* The side menu and the top bar, the same in every design (where things sit is in each design's file). Migrated to
+   colour roles (tokens.css): no colour is written here, and a test keeps it so. */
+.sidebar { border-right: 1px solid var(--line); background: var(--chrome); }
+.brand { background: linear-gradient(180deg, var(--chrome) 76%, var(--chrome-clear)); }
+.brand-logo { display: block; width: 100%; max-width: 190px; height: 66px; object-fit: contain; }
+/* The white word would vanish on a light menu. */
+:root[data-theme='light'] .brand-logo { content: url('/vibedeck-logo-light.png'); }
+
+.main-nav { display: grid; gap: 6px; }
+.nav-item, .source-item, .settings, .add-source { width: 100%; padding: 11px 14px; border-radius: 9px; display: flex; align-items: center; gap: 13px; text-align: left; color: var(--item-text); background: transparent; font-size: 13px; }
+.nav-item span { width: 16px; color: var(--item-icon); font-size: 20px; text-align: center; }
+.nav-item > span { display: inline-flex; align-items: center; justify-content: center; }
+.nav-item > span > svg, .header-settings > svg, .search-box .search-icon > svg { display: block; }
+.nav-item > span > svg { flex: 0 0 auto; }
+.nav-item.active { color: var(--item-active-text); background: var(--item-active-bg); }
+.nav-item.active span { color: var(--accent-ink); }
+.section-label { padding: 0 14px 13px; color: var(--label); font-size: 10px; font-weight: 700; letter-spacing: 1.6px; }
+.source-item { gap: 10px; font-size: 12px; }
+.source-item.active { color: var(--item-hover-text); background: var(--item-hover-bg); }
+.source-item small { margin-left: auto; color: var(--label); font-size: 8px; letter-spacing: 1px; }
+.playlist-section { margin-top: 30px; }
+.playlist-item { width: 100%; padding: 9px 14px; border-radius: 8px; display: flex; gap: 10px; align-items: center; color: var(--item-text); background: transparent; text-align: left; font-size: 11px; }
+.playlist-item:hover, .playlist-item.active { color: var(--item-hover-text); background: var(--item-hover-bg); }
+.playlist-item span { color: var(--item-icon); }
+.playlist-item small { margin-left: auto; color: var(--label-faint); font-size: 9px; }
+.playlist-item .owned-icon { color: var(--accent-ink); }
+.add-source { margin-top: 16px; color: var(--item-text); font-size: 11px; }
+.add-source span { font-size: 20px; color: var(--accent-ink); }
+.sidebar-footer { margin-top: auto; }
+.settings { font-size: 12px; }
+
+.topbar { background: var(--page); border-bottom: 1px solid var(--line); }
+.header-settings { width: auto; margin-left: auto; padding: 9px 12px; border-radius: 9px; color: var(--item-text); background: var(--button-bg); }
+/* In the top bar, Settings is its icon (named by its tooltip) and the account stands at the end. */
+.topbar .header-settings { display: grid; flex: none; place-items: center; width: 36px; height: 36px; margin-left: auto; padding: 0; border-radius: 50%; background: none; }
+.topbar .header-settings:hover { color: var(--strong-text); background: var(--hover-wash); }
+.topbar .header-settings .btn-label { display: none; }
+.search-box { width: min(440px, 50vw); height: 38px; padding: 0 13px; border: 1px solid var(--field-border); border-radius: 8px; display: flex; align-items: center; gap: 10px; color: var(--field-text); background: var(--field-bg); }
+.search-box input { width: 100%; border: 0; outline: 0; color: var(--item-hover-text); background: transparent; font-size: 11px; }
+:root[data-theme='light'] .search-box input::placeholder { color: var(--field-text); }
+:root[data-theme='light'] .playlist-item.active, :root[data-theme='light'] .source-item.active { color: var(--item-active-text); background: var(--item-active-bg); }
+.search-box .search-icon { display: inline-flex; align-items: center; }
+.topbar .search-box { flex: 1 1 auto; width: auto; min-width: 0; max-width: 720px; border-radius: 999px; }
+.history-actions { display: flex; gap: 8px; }
+.history-actions button { width: 27px; height: 27px; border-radius: 50%; color: var(--item-text); background: var(--button-bg); font-size: 22px; line-height: 20px; }
+/* Only where the top bar has no room for the account's label. */
+.access-banner { display: none; }
+html.layout-mobile .access-banner { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border-radius: 10px; color: var(--warn-text); background: var(--warn-bg); font-size: 12px; font-weight: 700; }
+/* While online the connectivity notice is empty (it stays for screen readers): it must not take a gap. */
+.topbar .connectivity-slot:empty { position: absolute; }

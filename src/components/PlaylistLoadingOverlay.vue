@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import { t } from '../i18n/current';
+
 withDefaults(defineProps<{
   target?: string;
   title?: string;
   description?: string;
 }>(), {
   target: '.track-list',
-  title: 'Carregando todas as faixas...',
-  description: 'Aguarde enquanto a playlist termina de carregar.',
+  title: undefined,
+  description: undefined,
 });
 </script>
 
@@ -17,11 +19,11 @@ withDefaults(defineProps<{
       role="status"
       aria-live="polite"
       aria-busy="true"
-      :aria-label="title"
+      :aria-label="title ?? t('playlist.loadingAll')"
     >
       <span class="loading-spinner" aria-hidden="true"></span>
-      <strong>{{ title }}</strong>
-      <small>{{ description }}</small>
+      <strong>{{ title ?? t('playlist.loadingAll') }}</strong>
+      <small>{{ description ?? t('playlist.loadingWait') }}</small>
     </div>
   </Teleport>
 </template>
@@ -38,7 +40,7 @@ withDefaults(defineProps<{
   place-content: center;
   justify-items: center;
   gap: 10px;
-  color: #d8dce6;
+  color: var(--card-text);
   background: transparent;
   text-align: center;
 }
@@ -55,15 +57,15 @@ withDefaults(defineProps<{
 }
 
 .playlist-loading-overlay small {
-  color: #7c8493;
+  color: var(--panel-muted);
   font-size: 10px;
 }
 
 .loading-spinner {
   width: 30px;
   height: 30px;
-  border: 3px solid #303744;
-  border-top-color: #b9f36b;
+  border: 3px solid var(--panel-border);
+  border-top-color: var(--accent-line);
   border-radius: 50%;
   animation: playlist-loading-spin .8s linear infinite;
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n/current';
 import type { LibraryItem, LibrarySource, Playlist } from './library';
 
 export type PlayerCommand =
@@ -181,7 +182,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function parsePlayerSnapshot(value: unknown): PlayerSnapshot {
   if (!isRecord(value) || !Number.isFinite(value.revision)) {
-    throw new Error('O bridge retornou um snapshot de player inválido.');
+    throw new Error(t('bridge.badPlayer'));
   }
   return value as unknown as PlayerSnapshot;
 }

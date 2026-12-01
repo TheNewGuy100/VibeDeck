@@ -4,7 +4,8 @@
  * is the interface's end: it reports what is playing and turns the buttons back into player actions.
  * Only text and numbers go to the platform: no URL, no id.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { shownArtist } from './artist';
+import { invoke } from './native';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export type MediaCommandName = 'play' | 'pause' | 'next' | 'previous' | 'seek';
@@ -61,7 +62,7 @@ export function buildMediaUpdate(input: {
   return {
     hasTrack: input.track !== null,
     title: clip(input.track?.title),
-    artist: clip(input.track?.artist),
+    artist: clip(input.track?.artist && shownArtist(input.track.artist)),
     album: clip(input.track?.album),
     durationMs: Math.round(duration * 1000),
     positionMs: Math.round(position * 1000),

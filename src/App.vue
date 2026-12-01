@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shownAlbum, shownArtist } from './services/artist';
 import { nextFocusIndex, type FocusDirection } from './services/tv-focus';
 import { useSharpCover } from './services/sharp-cover';
 import { isLocale, translate, type Locale, type MessageKey } from './i18n';
@@ -15,6 +16,7 @@ import { netState, recheckConnectivity } from './services/connectivity';
 import VisualizerCanvas, { type VisualizerKind } from './visualizers/VisualizerCanvas.vue';
 import VisualizerControls from './visualizers/VisualizerControls.vue';
 import VisualizerPicker from './visualizers/VisualizerPicker.vue';
+import { currentLocale, t, tn } from './i18n/current';
 import PlaylistShuffleButton from './components/PlaylistShuffleButton.vue';
 import LyricsPanel from './components/LyricsPanel.vue';
 import LyricsStrip from './components/LyricsStrip.vue';
@@ -64,6 +66,7 @@ import { pickCovers, summarizeLibraries, uniqueLocalTracks } from './services/li
 import MusicPickerMenu from './components/MusicPickerMenu.vue';
 import TrackArtworkViewer from './components/TrackArtworkViewer.vue';
 import { VISUALIZER_DEFAULTS } from './visualizers/visualizer-defaults';
+import SegmentedControl from './components/SegmentedControl.vue';
 import VisualizerTrackArtwork from './visualizers/VisualizerTrackArtwork.vue';
 import { DEFAULT_SERPENT_RESOLUTION } from './visualizers/visualizer-performance';
 import { shouldRevealPlaylistTracks } from './services/playlist-loader';
@@ -73,7 +76,7 @@ import { reconcilePlayerSnapshot, seekSnapshotMatchesIntent, volumeSnapshotMatch
 import { extractNativePaths, isTauriRuntime, localLibraryService, localPlaybackErrorMessage, localPlaylistToPlaylist, requireNativePaths, selectedDialogPaths, summarizeLocalImport } from './services/local-library';
 import { normalizeBridgeError } from './interfaces/bridge';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './services/native';
 const Serpents3D = defineAsyncComponent(() => import('./visualizers/Serpents3D.vue'));
 
 type Screen = 'home' | 'libraries' | 'playlist' | 'search' | 'artist';
@@ -246,6 +249,8 @@ const repeatMode = ref<RepeatMode>(savedSettings.repeatMode);
 const rememberedPlaylistId = ref<string | null>(savedSettings.lastPlaylistId);
 const nativeTrackEnded = ref(false);
 const darkMode = ref(savedSettings.darkMode);
+// The colour roles (styles/shared/tokens.css) read the theme from <html>. `.light-theme` stays for what is not migrated.
+if (typeof document !== 'undefined') watchEffect(() => { document.documentElement.dataset.theme = darkMode.value ? 'dark' : 'light'; });
 const developerMode = ref(savedSettings.developerMode);
 const selectedVisualizer = ref<VisualizerKind>(savedSettings.visualizer);
 const serpentDensity = ref(savedSettings.serpentDensity);
@@ -312,9 +317,11 @@ const navOpen = ref(false);
 /** The same 760 px as mobile.css: below it the menu is a modal drawer, above it a fixed column. */
 const narrowQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : null;
 const narrowViewport = ref(narrowQuery?.matches ?? false);
-const locale = ref<Locale>(isLocale(savedSettings.language) ? savedSettings.language : 'pt-BR');
-/** The interface text for a key, in the chosen language. Reads the locale ref, so the page updates when it changes. */
-const t = (key: MessageKey) => translate(locale.value, key);
+// One language for the whole app: what has no `locale` prop reads the same ref.
+const locale = currentLocale;
+locale.value = isLocale(savedSettings.language) ? savedSettings.language : 'pt-BR';
+// Android writes notifications with the interface gone, so it keeps the language too.
+if (isAndroidDevice()) watch(locale, (language) => void invoke('set_app_language', { language }).catch(() => {}), { immediate: true });
 const layoutMode = ref<LayoutMode>(savedSettings.layoutMode);
 // The phone layout: the window is narrow, or the Layout setting forces the phone design (to test it on desktop).
 const narrow = computed(() => layoutMode.value === 'mobile' || (layoutMode.value === 'auto' && narrowViewport.value));
@@ -428,7 +435,7 @@ const playlists = computed<Playlist[]>(() => [
   ...homeLists.value,
   ...onlinePlaylists.value,
   ...localCatalog.value.playlists.map(localPlaylistToPlaylist),
-  { id: 'local', name: 'Todas as locais', source: 'local', mode: playlistModes.value.local, tracks: localTracks.value, allowLocal: playlistModes.value.local !== 'online' },
+  { id: 'local', name: t('library.allLocal'), source: 'local', mode: playlistModes.value.local, tracks: localTracks.value, allowLocal: playlistModes.value.local !== 'online' },
   ...favoritePlaylists(favoriteItems.value, localTrackById.value, { youtubeSignedIn: googleConnected.value }),
 ]);
 const activePlaylist = computed(() => playlists.value.find((playlist) => playlist.id === selectedPlaylistId.value) ?? playlists.value[0]);
@@ -450,7 +457,7 @@ const filteredTracks = computed(() => {
 });
 const activePlaylistLoad = computed(() => playlistLoadById.value.get(activePlaylist.value?.id ?? ''));
 const isActivePlaylistLoading = computed(() => activePlaylistLoad.value?.status === 'loading' || activePlaylistLoad.value?.status === 'queued');
-const activePlaylistLoadError = computed(() => (activePlaylistLoad.value?.status === 'error' ? activePlaylistLoad.value.error ?? 'Não foi possível carregar as faixas.' : null));
+const activePlaylistLoadError = computed(() => (activePlaylistLoad.value?.status === 'error' ? activePlaylistLoad.value.error ?? t('error.loadTracks') : null));
 const canRevealActivePlaylistTracks = computed(() => shouldRevealPlaylistTracks(isActivePlaylistLoading.value ? 'loading' : 'complete'));
 const localLibraryIds = computed(() => new Set(localCatalog.value.playlists.map((playlist) => playlist.id)));
 const librarySummaries = computed(() => summarizeLibraries(localCatalog.value));
@@ -471,7 +478,7 @@ const youtubePlaylistSummaries = computed(() => (youtubeSync.value?.playlists ??
   loading: entry.status === 'loading' || entry.status === 'queued',
   progressText: playlistProgressText(entry),
   progressPercent: playlistProgressPercent(entry),
-  error: entry.status === 'error' ? entry.error ?? 'Não foi possível carregar as faixas.' : null,
+  error: entry.status === 'error' ? entry.error ?? t('error.loadTracks') : null,
   owned: entry.playlist.owned === true,
 })));
 const playingPlaylistId = computed(() => (isPlaying.value ? queuePlaylistId.value : null));
@@ -543,7 +550,7 @@ async function loadLocalLibrary() {
     applyLocalCatalog(result.catalog);
      } catch (error) {
     if (generation !== localLibraryGeneration) return;
-    localLibraryError.value = error instanceof Error ? error.message : 'Não foi possível carregar a biblioteca local.';
+    localLibraryError.value = error instanceof Error ? error.message : t('error.loadLibrary');
   } finally {
     if (generation === localLibraryGeneration) localLibraryLoading.value = false;
   }
@@ -562,7 +569,7 @@ function summarizeImport(files: LocalImportFileResult[]) {
 async function importNativePaths(paths: string[], playlistId = selectedPlaylistId.value) {
   const target = localPlaylistTarget(playlistId);
   if (!target) {
-    showToast('Arquivos locais só podem ser importados em playlists locais ou mistas.');
+    showToast(t('import.onlyLocal'));
     return;
   }
   const isLibrary = localLibraryIds.value.has(target.id);
@@ -583,9 +590,9 @@ async function runLocalImport(paths: string[], request: Partial<ImportLocalPaths
     applyLocalCatalog(result.catalog);
     localImport.value = { ...(localImport.value as NonNullable<typeof localImport.value>), files: result.files, cancelled: result.cancelled, processed: result.files.length, total: result.files.length, currentPath: '' };
     const summary = summarizeImport(result.files);
-    showToast(`${summary.imported} importada(s), ${summary.duplicates} duplicata(s), ${summary.unsupported} não suportada(s), ${summary.failed} falha(s).`, summary.failed || summary.unsupported ? 'error' : 'success');
+    showToast(t('import.summary', { imported: summary.imported, duplicates: summary.duplicates, unsupported: summary.unsupported, failed: summary.failed }), summary.failed || summary.unsupported ? 'error' : 'success');
   } catch (error) {
-    if (generation === localLibraryGeneration) showToast(error instanceof Error ? error.message : 'Não foi possível importar os arquivos locais.');
+    if (generation === localLibraryGeneration) showToast(error instanceof Error ? error.message : t('error.import'));
   } finally {
     libraryBusy.value = false;
     if (generation === localLibraryGeneration) window.setTimeout(() => { if (localImport.value?.operationId === operationId) localImport.value = null; }, 5000);
@@ -597,7 +604,7 @@ async function cancelLocalImport() {
   if (!operation) return;
   ++localLibraryGeneration;
   localImport.value = { ...operation, cancelled: true };
-  try { await localLibraryService.cancel(operation.operationId); } catch (error) { showToast(error instanceof Error ? error.message : 'Não foi possível cancelar a importação.'); }
+  try { await localLibraryService.cancel(operation.operationId); } catch (error) { showToast(error instanceof Error ? error.message : t('error.cancelImport')); }
 }
 
 function applyNativePlayerSnapshot(snapshot: PlayerSnapshot) {
@@ -769,7 +776,7 @@ async function toggleWebviewVisibility(webview: AppWebviewInfo) {
     await setAppWebviewVisible(webview.label, !webview.visible);
     await refreshAppWebviews();
   } catch (error) {
-    showToast(error instanceof Error ? error.message : 'Não foi possível alterar a visibilidade da WebView.');
+    showToast(error instanceof Error ? error.message : t('error.webview'));
   } finally {
     changingWebviewLabel.value = null;
   }
@@ -778,9 +785,9 @@ async function toggleWebviewVisibility(webview: AppWebviewInfo) {
 async function exportLogs() {
   try {
     const path = await exportAppLogs();
-    showToast(`Logs exportados para ${path}`, 'success');
+    showToast(t('logs.exported', { path: String(path) }), 'success');
   } catch (error) {
-    showToast(error instanceof Error ? error.message : 'Não foi possível exportar os logs.');
+    showToast(error instanceof Error ? error.message : t('error.exportLogs'));
   }
 }
 
@@ -812,7 +819,7 @@ function updateLogsPolling() {
 }
 
 function enableSeekControl() {
-  const control = document.querySelector<HTMLInputElement>('input[aria-label="Posição da música"]');
+  const control = document.querySelector<HTMLInputElement>('input.position-slider');
   if (control && currentTrack.value) control.disabled = false;
 }
 
@@ -835,10 +842,10 @@ async function loadAllPlaylistTracks(playlistId: string, _initialPage?: unknown,
   if (!providerId) return;
   try {
     const result = await libraryOrchestrator.ensureLoaded(providerId, playlistId, { priority: 'high' });
-    if (result.status === 'partial') showToast(`A playlist carregou ${result.loaded} faixas, mas a paginação não confirmou o fim. Tente novamente.`);
+    if (result.status === 'partial') showToast(t('playlist.unconfirmedEnd', { count: result.loaded }));
   } catch (error) {
     if (isAbortError(error)) return;
-    if (activePlaylist.value?.id === playlistId) showToast(error instanceof Error ? error.message : 'Não foi possível carregar todas as faixas da playlist.');
+    if (activePlaylist.value?.id === playlistId) showToast(error instanceof Error ? error.message : t('error.loadAllTracks'));
   }
 }
 
@@ -846,7 +853,7 @@ async function refreshProviderListing(providerId: string) {
   try {
     await libraryOrchestrator.refreshListing(providerId);
   } catch (error) {
-    if (!isAbortError(error)) showToast(error instanceof Error ? error.message : 'Não foi possível atualizar a lista de playlists.');
+    if (!isAbortError(error)) showToast(error instanceof Error ? error.message : t('error.refreshPlaylists'));
   }
 }
 
@@ -856,7 +863,7 @@ async function retryPlaylistLoad(playlistId: string) {
   try {
     await libraryOrchestrator.retry(providerId, playlistId);
   } catch (error) {
-    if (!isAbortError(error)) showToast(error instanceof Error ? error.message : 'Não foi possível carregar as faixas da playlist.');
+    if (!isAbortError(error)) showToast(error instanceof Error ? error.message : t('error.loadPlaylist'));
   }
 }
 
@@ -948,7 +955,7 @@ function currentRowClasses(item: LibraryItem) {
   };
 }
 function currentRowLabel(item: LibraryItem) {
-  return isCurrentRow(item) ? `Faixa ${item.title}, ${isPlaying.value ? 'reproduzindo agora' : 'selecionada, pausada'}` : undefined;
+  return isCurrentRow(item) ? t(isPlaying.value ? 'track.rowPlaying' : 'track.rowPaused', { title: item.title }) : undefined;
 }
 const trackRowKey = (item: LibraryItem, index: number) => `${item.id}-${index}`;
 
@@ -963,7 +970,7 @@ async function syncGoogle() {
     showToast(`${onlinePlaylists.value.length} playlists carregadas.`, 'success');
   } catch (error) {
     if (isAbortError(error)) return;
-    showToast(error instanceof Error ? error.message : 'Não foi possível conectar ao YouTube Music.');
+    showToast(error instanceof Error ? error.message : t('error.connect'));
   }
 }
 
@@ -991,11 +998,11 @@ async function disconnectGoogle() {
   try {
     await libraryOrchestrator.disconnect(YOUTUBE_PROVIDER_ID);
     clearYouTubeUiState();
-    showToast('Conta Google desconectada.', 'success');
+    showToast(t('account.disconnected'), 'success');
   } catch (error) {
     clearYouTubeUiState();
     const normalized = reportBridgeFailure(error, 'disconnect_youtube_music');
-    showToast(normalized.message || 'Não foi possível desconectar a conta Google.');
+    showToast(normalized.message || t('error.disconnect'));
   }
 }
 
@@ -1276,7 +1283,7 @@ const homeHero = computed<HomeHero>(() => {
   const track = currentTrack.value;
   if (track) {
     const context = playlists.value.find((playlist) => playlist.id === queuePlaylistId.value)?.name;
-    return { mode: isPlaying.value ? 'playing' : 'paused', title: track.title, subtitle: track.artist, context, cover: track.coverUrl ? homeHeroCover.value : undefined, accent: track.accent };
+    return { mode: isPlaying.value ? 'playing' : 'paused', title: track.title, subtitle: shownArtist(track.artist), context, cover: track.coverUrl ? homeHeroCover.value : undefined, accent: track.accent };
   }
   const resume = resumePlaylist.value;
   if (resume) return { mode: 'resume', title: resume.name, subtitle: resume.tracks.length ? trackCountLabel(resume.tracks.length) : sourceLabel(resume.source), cover: playlistCover(resume), accent: playlistAccent(resume) };
@@ -1405,7 +1412,7 @@ async function openHomeList(card: HomeCard) {
   try {
     await loadHomeListTracks(card);
   } catch (error) {
-    if (generation === homeListGeneration) showToast(error instanceof Error ? error.message : 'Não foi possível abrir esta lista.');
+    if (generation === homeListGeneration) showToast(error instanceof Error ? error.message : t('error.openList'));
   } finally {
     if (generation === homeListGeneration) homePlaylistLoading.value = false;
   }
@@ -1452,7 +1459,7 @@ function youtubeUrlOf(target: MenuTarget): string | null {
   return target.card.id.startsWith('VL') ? listUrl(target.card.id) : null;
 }
 function menuHeading(target: MenuTarget): { title: string; subtitle?: string } {
-  if (target.kind === 'track') return { title: target.track.title, subtitle: target.track.artist };
+  if (target.kind === 'track') return { title: target.track.title, subtitle: shownArtist(target.track.artist) };
   if (target.kind === 'playlist') return { title: target.playlist.name, subtitle: target.playlist.tracks.length ? trackCountLabel(target.playlist.tracks.length) : sourceLabel(target.playlist.source) };
   return { title: target.card.title, subtitle: target.card.subtitle };
 }
@@ -1795,14 +1802,14 @@ async function play(item: LibraryItem, fromQueue = false, forceRestart = false, 
     await loadAllPlaylistTracks(playlistId, undefined, generation);
     if (activePlaylist.value.id !== playlistId || !fullyLoadedPlaylists.value.has(playlistId)) {
       logUi(`player queue activation blocked: playlist=${playlistId}, visible=${visiblePlaylist.tracks.length}, terminal=${visiblePlaylist.terminal === true}, active=${activePlaylist.value.id}, generation=${generation}`);
-      showToast('A playlist ainda não confirmou o fim do carregamento; a reprodução não foi iniciada com uma fila parcial.', 'warning');
+      showToast(t('playlist.notConfirmed'), 'warning');
       return;
     }
     visiblePlaylist = activePlaylist.value;
     logUi(`player queue activation resumed: playlist=${playlistId}, visible=${visiblePlaylist.tracks.length}, terminal=${visiblePlaylist.terminal === true}, generation=${generation}`);
   }
   const playlist = fromQueue && queuePlaylistId.value
-    ? { id: queuePlaylistId.value, name: 'Fila do player', source: queueSource.value, mode: queueSource.value === 'youtube' || queueSource.value === 'online' ? 'online' as const : 'local' as const, tracks: [...queue.value] }
+    ? { id: queuePlaylistId.value, name: t('queue.playerQueue'), source: queueSource.value, mode: queueSource.value === 'youtube' || queueSource.value === 'online' ? 'online' as const : 'local' as const, tracks: [...queue.value] }
     : visiblePlaylist;
   if (!fromQueue && visiblePlaylist?.tracks.some((track) => track.id === item.id)) {
     const playable = playableNow(visiblePlaylist.tracks);
@@ -1886,7 +1893,7 @@ async function play(item: LibraryItem, fromQueue = false, forceRestart = false, 
       isPlaying.value = false;
       onPlaybackFailure?.(error);
       logUi(`player queue activation failed: intent=${activationSequence}, request=${requestGeneration}, track=${item.id}, native=true, reason=${activationFailureReason(error)}`, 'error');
-      showToast(error instanceof Error ? error.message : 'Não foi possível resolver o áudio online.');
+      showToast(error instanceof Error ? error.message : t('error.resolveAudio'));
     }
     return;
   }
@@ -1937,10 +1944,10 @@ async function togglePlayback() {
   if (usingNativeAudio.value) {
     if (isPlaying.value) {
        try { await googleSyncService.setAudioPaused(true); isPlaying.value = false; visualizerLevels.value = []; }
-      catch (error) { showToast(error instanceof Error ? error.message : 'Não foi possível pausar o áudio.'); }
+      catch (error) { showToast(error instanceof Error ? error.message : t('error.pause')); }
     } else {
       try { await googleSyncService.setAudioPaused(false); isPlaying.value = true; }
-      catch (error) { showToast(error instanceof Error ? error.message : 'Não foi possível retomar o áudio.'); }
+      catch (error) { showToast(error instanceof Error ? error.message : t('error.resume')); }
     }
     return;
   }
@@ -1960,7 +1967,7 @@ function moveInQueue(direction: 1 | -1) {
   if (usingNativeAudio.value && isTauriRuntime()) {
     logUi(`player queue step requested: direction=${direction}, from=${queueIndex.value}, queue=${queue.value.length}, repeat=${repeatMode.value}, generation=${queueGeneration.value}`);
     void invoke('player_step', { direction }).catch((error) => {
-      showToast(error instanceof Error ? error.message : 'Não foi possível mudar de música.');
+      showToast(error instanceof Error ? error.message : t('error.changeTrack'));
     });
     return;
   }
@@ -2037,7 +2044,7 @@ function moveAfterTrackEnded(expected?: { trackId?: string; queueGeneration: num
   const plainNext = nextQueueIndex(index, queue.value.length, repeatMode.value);
   // Skips what cannot play now (not saved while offline); null when nothing playable is left.
   const nextIndex = firstAllowedIndex(index, queue.value.length, (cursor) => nextQueueIndex(cursor, queue.value.length, repeatMode.value), (candidate) => !isBlocked(queue.value[candidate]));
-  if (nextIndex === null && plainNext !== null) showToast('Sem conexão: não há outra música baixada na fila.', 'warning');
+  if (nextIndex === null && plainNext !== null) showToast(t('offline.noOtherDownloaded'), 'warning');
   if (nextIndex === null) {
     logUi(`player queue terminal reached: track=${currentTrack.value.id}, index=${index}, queue=${queue.value.length}, repeat=${repeatMode.value}, generation=${queueGeneration.value}`);
     isPlaying.value = false;
@@ -2055,7 +2062,7 @@ async function loadFavorites() {
     favoriteItems.value = (await favoritesService.load()).items;
   } catch (error) {
     logUi(`favorites load failed: ${error instanceof Error ? error.message : String(error)}`, 'error');
-    showToast(error instanceof Error ? error.message : 'Não foi possível carregar os favoritos.');
+    showToast(error instanceof Error ? error.message : t('error.loadFavorites'));
   }
 }
 
@@ -2072,7 +2079,7 @@ async function toggleFavorite(item: LibraryItem) {
     if (sequence === favoriteSequence) favoriteItems.value = store.items;
   } catch (error) {
     if (sequence === favoriteSequence) favoriteItems.value = previous;
-    showToast(error instanceof Error ? error.message : 'Não foi possível salvar o favorito.');
+    showToast(error instanceof Error ? error.message : t('error.saveFavorite'));
   }
 }
 
@@ -2114,7 +2121,7 @@ function importFromInput(event: Event) {
   const paths = extractNativePaths(files.map((file) => (file as File & { path?: string }).path).filter((path): path is string => Boolean(path)));
   if (isTauriRuntime()) {
     if (paths.length) void importNativePaths(paths);
-    else showToast('O seletor nativo não forneceu caminhos. Use arrastar e soltar arquivos ou pastas.');
+    else showToast(t('import.noPaths'));
   } else addFilesToPlaylist(files);
   input.value = '';
 }
@@ -2165,7 +2172,7 @@ async function flushNativeSeek() {
     } catch {
       nativeSeekPending.value = null;
       nativeSeekHoldUntil = 0;
-      showToast(error instanceof Error ? error.message : 'Não foi possível buscar a posição da música.');
+      showToast(error instanceof Error ? error.message : t('error.seek'));
     }
   }
 }
@@ -2232,7 +2239,7 @@ function scheduleNativeVolumeSync() {
   if (nativeVolumeTimer !== undefined) window.clearTimeout(nativeVolumeTimer);
   nativeVolumeTimer = window.setTimeout(() => {
     nativeVolumeTimer = undefined;
-    void syncNativeVolume().catch((error) => showToast(error instanceof Error ? error.message : 'Não foi possível alterar o volume.'));
+    void syncNativeVolume().catch((error) => showToast(error instanceof Error ? error.message : t('error.volume')));
   }, 16);
 }
 function updateVolume() {
@@ -2288,7 +2295,7 @@ function toggleMute() {
   applyElementVolume();
 }
 function handleEnded() { moveAfterTrackEnded(); }
-function handleAudioError() { isPlaying.value = false; showToast('Não foi possível reproduzir esta faixa online. Consulte o log do VibeDeck.'); }
+function handleAudioError() { isPlaying.value = false; showToast(t('error.playOnline')); }
 function formatTime(value: number) { return !Number.isFinite(value) || value <= 0 ? '--:--' : `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`; }
 function handlePlayerBackgroundClick(event: MouseEvent) {
   const target = event.target as HTMLElement;
@@ -2325,7 +2332,7 @@ async function openNativePicker(directory: boolean, destination?: { libraryId: s
       await importNativePaths(paths);
     }
   } catch (error) {
-    showToast(error instanceof Error ? error.message : 'Não foi possível abrir o seletor nativo.');
+    showToast(error instanceof Error ? error.message : t('error.openPicker'));
   }
 }
 async function refreshOrphans() {
@@ -2354,17 +2361,17 @@ async function mutateLibraries(action: () => Promise<{ catalog: LocalLibraryCata
 }
 
 async function createLibrary(name: string) {
-  await mutateLibraries(() => localLibraryService.createLibrary(name), 'Não foi possível criar a biblioteca.', `Biblioteca “${name}” criada.`);
+  await mutateLibraries(() => localLibraryService.createLibrary(name), t('error.createLibrary'), t('library.created', { name }));
 }
 
 async function renameLibrary(id: string, name: string) {
-  await mutateLibraries(() => localLibraryService.renameLibrary(id, name), 'Não foi possível renomear a biblioteca.');
+  await mutateLibraries(() => localLibraryService.renameLibrary(id, name), t('error.renameLibrary'));
 }
 
 async function deleteLibrary(id: string) {
-  const name = localCatalog.value.playlists.find((library) => library.id === id)?.name ?? 'Biblioteca';
+  const name = localCatalog.value.playlists.find((library) => library.id === id)?.name ?? t('library.fallbackName');
   const wasActive = selectedPlaylistId.value === id;
-  const done = await mutateLibraries(() => localLibraryService.deleteLibrary(id), 'Não foi possível excluir a biblioteca.', `“${name}” excluída. Arquivos sem uso podem ser limpos em Fontes.`);
+  const done = await mutateLibraries(() => localLibraryService.deleteLibrary(id), t('error.deleteLibrary'), t('library.deleted', { name }));
   if (done && wasActive) { selectedPlaylistId.value = 'local'; screen.value = 'libraries'; }
 }
 
@@ -2373,7 +2380,7 @@ async function purgeOrphans() {
     const result = await localLibraryService.purgeOrphans();
     showToast(`${result.removedCount} arquivo(s) apagado(s).`, 'success');
     return result;
-  }, 'Não foi possível limpar os arquivos sem uso.');
+  }, t('error.cleanFiles'));
 }
 
 /**
@@ -2397,13 +2404,13 @@ async function playPlaylistDirect(id: string, shuffle = false) {
     const loaded = playlists.value.find((item) => item.id === id);
     const playable = loaded ? playableTracks(loaded.tracks) : [];
     if (!playable.length) {
-      showToast(loaded?.tracks.length ? 'Nenhuma faixa desta playlist está disponível agora.' : 'Esta playlist ainda não tem faixas para tocar.', 'warning');
+      showToast(loaded?.tracks.length ? t('playlist.noneAvailable') : t('playlist.nothingYet'), 'warning');
       return;
     }
     if (shuffle && playable.length > 1) shuffleActivePlaylist();
     else await play(playable[0]);
   } catch (error) {
-    showToast(error instanceof Error ? error.message : 'Não foi possível tocar a playlist.');
+    showToast(error instanceof Error ? error.message : t('error.playPlaylist'));
   } finally {
     directPlayPlaylistId.value = null;
   }
@@ -2422,7 +2429,7 @@ function hubImportFolder(libraryId: string | null, subfoldersAsLibraries: boolea
 }
 
 function handlePickerSelection(directory: boolean) { void openNativePicker(directory); }
-function sourceLabel(source: LibrarySource | PlaylistMode) { return source === 'local' ? 'Local' : source === 'youtube' ? 'YouTube Music' : source === 'online' ? 'Online' : 'Misto'; }
+function sourceLabel(source: LibrarySource | PlaylistMode) { return source === 'local' ? t('source.local') : source === 'youtube' ? 'YouTube Music' : source === 'online' ? 'Online' : t('source.mixed'); }
 function handleVisualizerSelection(event: Event) {
   const detail = (event as CustomEvent<string>).detail;
   if (detail === 'spectrogram-toggle') {
@@ -2686,8 +2693,8 @@ const previousCover = useSharpCover(() => previousTrack.value?.coverUrl);
 const followingCover = useSharpCover(() => followingTrack.value?.coverUrl);
 const coverSides = computed(() => (playerExpanded.value
   ? ([
-    { slot: -1 as const, name: 'previous', track: previousTrack.value, cover: previousCover.value, label: 'Faixa anterior' },
-    { slot: 1 as const, name: 'next', track: followingTrack.value, cover: followingCover.value, label: 'Próxima faixa' },
+    { slot: -1 as const, name: 'previous', track: previousTrack.value, cover: previousCover.value, label: t('player.previous') },
+    { slot: 1 as const, name: 'next', track: followingTrack.value, cover: followingCover.value, label: t('player.next') },
   ].filter((side) => side.track))
   : []));
 /** The covers on screen and the distance between them. */
@@ -3165,11 +3172,11 @@ onMounted(async () => {
     // Notices from the backend queue controller (D-021): nothing left to play offline, or a start that failed.
     try {
       unlistenQueueNotice = await listen<{ kind?: string; reason?: string }>('queue-notice', (event) => {
-        if (event.payload?.kind === 'all-blocked') showToast('Sem conexão: não há outra música baixada na fila.', 'warning');
-        else if (event.payload?.kind === 'skipped-unplayable') showToast('Uma música indisponível foi pulada.', 'warning');
+        if (event.payload?.kind === 'all-blocked') showToast(t('offline.noOtherDownloaded'), 'warning');
+        else if (event.payload?.kind === 'skipped-unplayable') showToast(t('offline.skipped'), 'warning');
         else if (event.payload?.kind === 'advance-failed') {
           const reason = event.payload.reason ?? '';
-          showToast(reason === 'youtube_offline' ? 'Sem conexão: a próxima música não está baixada.' : 'Não foi possível iniciar a próxima música.');
+          showToast(reason === 'youtube_offline' ? t('offline.nextNotDownloaded') : t('error.startNext'));
           logUi(`player queue advance failed: reason=${/^[a-z0-9_]{1,80}$/.test(reason) ? reason : 'unknown'}`, 'error');
         }
       });
@@ -3180,7 +3187,7 @@ onMounted(async () => {
       try {
         void importNativePaths(requireNativePaths(event.payload));
       } catch (error) {
-        showToast(error instanceof Error ? error.message : 'O drop nativo não forneceu um caminho utilizável.');
+        showToast(error instanceof Error ? error.message : t('error.drop'));
       }
     });
   }
@@ -3200,7 +3207,7 @@ onMounted(async () => {
 });
 watch([usingNativeAudio, currentTrack], () => {
   void nextTick(() => {
-    const control = document.querySelector<HTMLInputElement>('input[aria-label="Posição da música"]');
+    const control = document.querySelector<HTMLInputElement>('input.position-slider');
     if (control && currentTrack.value) control.disabled = false;
   });
 });
@@ -3300,57 +3307,57 @@ onBeforeUnmount(() => {
 
 <template>
   <div :class="['app-shell', { 'light-theme': !darkMode }]">
-    <aside :class="['sidebar', { open: navOpen }]" :role="narrow ? 'dialog' : undefined" :aria-modal="narrow && navOpen ? 'true' : undefined" :aria-label="narrow ? 'Menu principal' : undefined" :inert="narrow && !navOpen ? true : undefined" @click="closeDrawerOnNavigate" @keydown.esc="navOpen = false">
+    <aside :class="['sidebar', { open: navOpen }]" :role="narrow ? 'dialog' : undefined" :aria-modal="narrow && navOpen ? 'true' : undefined" :aria-label="narrow ? t('nav.mainMenu') : undefined" :inert="narrow && !navOpen ? true : undefined" @click="closeDrawerOnNavigate" @keydown.esc="navOpen = false">
        <div class="brand"><img class="brand-logo" src="/vibedeck-logo.png" alt="VibeDeck" /></div>
       <div class="sidebar-header-slot"></div>
-      <nav class="main-nav" aria-label="Navegacao principal"><button :class="['nav-item', { active: screen === 'home' }]" @click="screen = 'home'"><span><House :size="17" :stroke-width="1.9" aria-hidden="true" /></span> {{ t('nav.home') }}</button><button :class="['nav-item', { active: screen === 'libraries' }]" @click="screen = 'libraries'"><span><Library :size="17" :stroke-width="1.9" aria-hidden="true" /></span> {{ t('nav.sources') }}</button></nav>
-      <div v-for="section in sidebarSections" v-show="section.items.length" :key="section.label" class="playlist-section"><div class="section-label">{{ section.label }}</div><button v-for="playlist in sidebarItems(section.items)" :key="playlist.id" :class="['playlist-item', { active: screen === 'playlist' && selectedPlaylistId === playlist.id, 'drop-target-item': dropTarget === playlist.id }]" @click="openPlaylist(playlist.id)" @contextmenu="openContextMenu($event, { kind: 'playlist', playlist })" :title="playlist.owned ? t('playlist.ownedTitle') : undefined" @dragenter.prevent="dropTarget = playlist.id" @dragover.prevent="dropTarget = playlist.id" @dragleave.prevent="dropTarget = null" @drop.prevent="handleDrop($event, playlist.id)"><span v-if="tvLayout" :class="['playlist-thumb', { playing: queuePlaylistId === playlist.id && isPlaying, queued: queuePlaylistId === playlist.id }]" :style="{ background: playlistAccent(playlist) }"><img v-if="playlistCover(playlist)" :src="playlistCover(playlist)" alt="" /><template v-else>{{ section.icon === 'heart' ? '♥' : playlist.name.slice(0, 1).toUpperCase() }}</template><span class="tv-tab-eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span><Heart v-if="section.icon === 'heart'" :size="14" :stroke-width="2" fill="currentColor" style="color: #ff6b6b" aria-hidden="true" /><UserRound v-else-if="playlist.owned" class="owned-icon" :size="14" :stroke-width="2" :aria-label="t('playlist.ownedTitle')" /><Music v-else :size="14" :stroke-width="2" aria-hidden="true" /></span><span v-if="tvLayout" class="playlist-name"><strong>{{ playlist.name }}</strong><small v-if="playlist.tracks.length || playlist.owned">{{ playlist.owned ? `${t('playlist.owned')}${playlist.tracks.length ? ' · ' : ''}` : '' }}{{ playlist.tracks.length ? trackCountLabel(playlist.tracks.length) : '' }}</small></span><template v-else>{{ playlist.name }}</template><span v-if="section.gear" class="playlist-gear" aria-label="Configurar playlist" @click.stop="openPlaylistSettings(playlist)"><Settings :size="14" :stroke-width="1.9" aria-hidden="true" /></span></button><button v-if="tvLayout && section.items.length > TV_SIDEBAR_LIMIT" class="playlist-item playlist-more" type="button" @click="screen = 'libraries'">{{ t('sidebar.seeAll') }} ({{ section.items.length }})</button></div>
-      <div class="sidebar-footer"><button class="nav-item drawer-only" type="button" @click="settingsOpen = true; navOpen = false"><span><Settings :size="16" :stroke-width="1.9" aria-hidden="true" /></span> Configurações</button><button v-if="developerMode" class="nav-item drawer-only" type="button" @click="navOpen = false; openLogs()"><span><ScrollText :size="16" :stroke-width="1.9" aria-hidden="true" /></span> Logs</button></div>
+      <nav class="main-nav" :aria-label="t('nav.mainNavigation')"><button :class="['nav-item', { active: screen === 'home' }]" @click="screen = 'home'"><span><House :size="17" :stroke-width="1.9" aria-hidden="true" /></span> {{ t('nav.home') }}</button><button :class="['nav-item', { active: screen === 'libraries' }]" @click="screen = 'libraries'"><span><Library :size="17" :stroke-width="1.9" aria-hidden="true" /></span> {{ t('nav.sources') }}</button></nav>
+      <div v-for="section in sidebarSections" v-show="section.items.length" :key="section.label" class="playlist-section"><div class="section-label">{{ section.label }}</div><button v-for="playlist in sidebarItems(section.items)" :key="playlist.id" :class="['playlist-item', { active: screen === 'playlist' && selectedPlaylistId === playlist.id, 'drop-target-item': dropTarget === playlist.id }]" @click="openPlaylist(playlist.id)" @contextmenu="openContextMenu($event, { kind: 'playlist', playlist })" :title="playlist.owned ? t('playlist.ownedTitle') : undefined" @dragenter.prevent="dropTarget = playlist.id" @dragover.prevent="dropTarget = playlist.id" @dragleave.prevent="dropTarget = null" @drop.prevent="handleDrop($event, playlist.id)"><span v-if="tvLayout" :class="['playlist-thumb', { playing: queuePlaylistId === playlist.id && isPlaying, queued: queuePlaylistId === playlist.id }]" :style="{ background: playlistAccent(playlist) }"><img v-if="playlistCover(playlist)" :src="playlistCover(playlist)" alt="" /><template v-else>{{ section.icon === 'heart' ? '♥' : playlist.name.slice(0, 1).toUpperCase() }}</template><span class="tv-tab-eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span><Heart v-if="section.icon === 'heart'" :size="14" :stroke-width="2" fill="currentColor" style="color: #ff6b6b" aria-hidden="true" /><UserRound v-else-if="playlist.owned" class="owned-icon" :size="14" :stroke-width="2" :aria-label="t('playlist.ownedTitle')" /><Music v-else :size="14" :stroke-width="2" aria-hidden="true" /></span><span v-if="tvLayout" class="playlist-name"><strong>{{ playlist.name }}</strong><small v-if="playlist.tracks.length || playlist.owned">{{ playlist.owned ? `${t('playlist.owned')}${playlist.tracks.length ? ' · ' : ''}` : '' }}{{ playlist.tracks.length ? trackCountLabel(playlist.tracks.length) : '' }}</small></span><template v-else>{{ playlist.name }}</template><span v-if="section.gear" class="playlist-gear" :aria-label="t('playlist.configure')" @click.stop="openPlaylistSettings(playlist)"><Settings :size="14" :stroke-width="1.9" aria-hidden="true" /></span></button><button v-if="tvLayout && section.items.length > TV_SIDEBAR_LIMIT" class="playlist-item playlist-more" type="button" @click="screen = 'libraries'">{{ t('sidebar.seeAll') }} ({{ section.items.length }})</button></div>
+      <div class="sidebar-footer"><button class="nav-item drawer-only" type="button" @click="settingsOpen = true; navOpen = false"><span><Settings :size="16" :stroke-width="1.9" aria-hidden="true" /></span> {{ t('settings.title') }}</button><button v-if="developerMode" class="nav-item drawer-only" type="button" @click="navOpen = false; openLogs()"><span><ScrollText :size="16" :stroke-width="1.9" aria-hidden="true" /></span> Logs</button></div>
     </aside>
     <div v-if="navOpen" class="nav-backdrop" aria-hidden="true" @click="navOpen = false"></div>
 
-      <main class="content" :inert="narrow && navOpen ? true : undefined"><Teleport defer to=".sidebar-header-slot" :disabled="!tvLayout"><header class="topbar"><button class="nav-toggle" type="button" aria-label="Abrir menu" :aria-expanded="navOpen" @click="navOpen = !navOpen"><Menu :size="20" :stroke-width="2" aria-hidden="true" /></button><label class="search-box"><span class="search-icon"><Search :size="16" :stroke-width="2" aria-hidden="true" /></span><input v-model="query" :placeholder="screen === 'playlist' ? t('search.playlist') : tvLayout ? t('search.tv') : t('search.library')" @keydown.enter="submitSearch" /></label><div v-if="tvLayout && recentSearches.length && !query.trim()" class="tv-recent-searches" role="group" aria-label="Buscas recentes"><button v-for="term in recentSearches" :key="term" class="tv-recent-chip" type="button" @click="runRecentSearch(term)">{{ term }}</button><button class="tv-recent-clear" type="button" @click="clearRecentSearches">Limpar</button></div><button class="settings header-settings" type="button" @click="settingsOpen = true" aria-label="Configurações" title="Configurações"><Settings :size="18" :stroke-width="1.9" aria-hidden="true" /><span class="btn-label"> Configurações</span></button><ConnectivityBadge /><AccountHub :snapshot="sync" :profile="youtubeProfile.profile.value" @connect="void syncGoogle()" @disconnect="void disconnectGoogle()" @switch="void switchGoogleAccount()" @refresh="void refreshProviderListing($event)" @retry="void retryPlaylistLoad($event)" @prefetch="setPrefetchPreference" /></header></Teleport><p v-if="youtubePlan.plan.value === 'free'" class="access-banner" role="status"><Lock :size="14" :stroke-width="2.2" aria-hidden="true" />{{ t('plan.banner') }}</p>
+      <main class="content" :inert="narrow && navOpen ? true : undefined"><Teleport defer to=".sidebar-header-slot" :disabled="!tvLayout"><header class="topbar"><button class="nav-toggle" type="button" :aria-label="t('nav.openMenu')" :aria-expanded="navOpen" @click="navOpen = !navOpen"><Menu :size="20" :stroke-width="2" aria-hidden="true" /></button><label class="search-box"><span class="search-icon"><Search :size="16" :stroke-width="2" aria-hidden="true" /></span><input v-model="query" :placeholder="screen === 'playlist' ? t('search.playlist') : tvLayout ? t('search.tv') : t('search.library')" @keydown.enter="submitSearch" /></label><div v-if="tvLayout && recentSearches.length && !query.trim()" class="tv-recent-searches" role="group" :aria-label="t('search.recent')"><button v-for="term in recentSearches" :key="term" class="tv-recent-chip" type="button" @click="runRecentSearch(term)">{{ term }}</button><button class="tv-recent-clear" type="button" @click="clearRecentSearches">{{ t('search.clear') }}</button></div><button class="settings header-settings" type="button" @click="settingsOpen = true" :aria-label="t('settings.title')" :title="t('settings.title')"><Settings :size="18" :stroke-width="1.9" aria-hidden="true" /><span class="btn-label"> {{ t('settings.title') }}</span></button><ConnectivityBadge /><AccountHub :snapshot="sync" :profile="youtubeProfile.profile.value" @connect="void syncGoogle()" @disconnect="void disconnectGoogle()" @switch="void switchGoogleAccount()" @refresh="void refreshProviderListing($event)" @retry="void retryPlaylistLoad($event)" @prefetch="setPrefetchPreference" /></header></Teleport><p v-if="youtubePlan.plan.value === 'free'" class="access-banner" role="status"><Lock :size="14" :stroke-width="2.2" aria-hidden="true" />{{ t('plan.banner') }}</p>
       <template v-if="screen === 'playlist' || tvLayout || playerExpanded">
         <Serpents3D v-if="selectedVisualizer === 'serpents'" class="playlist-visualizer" :feed="visualizerFeed" :active="isPlaying" :has-track="Boolean(currentTrack)" :density="serpentDensity" :detail="serpentDetail" :glow="serpentGlow" :resolution="serpentResolution" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" />
         <VisualizerCanvas v-else class="playlist-visualizer" :fill="tvLayout && tvPlayerOpen" :kind="selectedVisualizer" :feed="visualizerFeed" :active="isPlaying" :has-track="Boolean(currentTrack)" :serpent-density="serpentDensity" :serpent-detail="serpentDetail" :serpent-glow="serpentGlow" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" :bass-sensitivity="mascotBassSensitivity" :bass-distance="mascotBassDistance" :bass-min-hz="bassMinHz" :bass-max-hz="bassMaxHz" :energy-min-hz="energyMinHz" :energy-max-hz="energyMaxHz" :voice-min-hz="voiceMinHz" :voice-max-hz="voiceMaxHz" :motion-min-hz="motionMinHz" :motion-max-hz="motionMaxHz" :mascot-logic="mascotLogic" :mascot-quick-line="mascotQuickLine" compact />
       </template>
       <template v-if="screen === 'libraries'">
-        <section class="hero"><div><p class="eyebrow">{{ t('nav.yourLibrary') }}</p><h1>{{ t('nav.sources') }}</h1><p class="hero-copy">Gerencie bibliotecas locais, favoritos e a conta do YouTube Music.</p></div><div class="hero-orbit"><span></span><span></span><span></span></div></section>
+        <section class="hero"><div><p class="eyebrow">{{ t('nav.yourLibrary') }}</p><h1>{{ t('nav.sources') }}</h1><p class="hero-copy">{{ t('sources.subtitle') }}</p></div><div class="hero-orbit"><span></span><span></span><span></span></div></section>
         
       </template>
        <template v-else-if="screen === 'playlist'">
-        <section class="hero hero-playlist hero-tracks"><div><p class="eyebrow">PLAYLIST {{ sourceLabel(activePlaylist.source).toUpperCase() }}</p><h1>{{ activePlaylist.name }}</h1><p class="hero-copy">{{ isActivePlaylistLoading || activeHomeListLoading ? 'Carregando faixas do YouTube Music...' : activePlaylist.tracks.length ? `${activePlaylist.tracks.length} faixas nesta fila.` : 'Esta playlist ainda está vazia.' }}</p><div v-if="activeLocalLibrary" class="hero-actions"><button type="button" @click="hubImportFiles(activeLocalLibrary.id)">Importar arquivos</button><button type="button" @click="libraryManager?.openFolderImport(activeLocalLibrary.id)">Importar pasta</button><button type="button" @click="libraryManager?.openRename(activeLocalLibrary.id)">Renomear</button><button type="button" class="danger" @click="libraryManager?.openDelete(activeLocalLibrary.id)">Excluir</button></div></div><div class="hero-orbit"><span></span><span></span><span></span></div></section>
-          <div v-if="localLibraryLoading && activePlaylist.source === 'local'" class="empty-state playlist-loading" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><strong>Carregando biblioteca local</strong><span>Consultando o catálogo nativo...</span></div>
-          <div v-else-if="localLibraryError && activePlaylist.source === 'local'" class="empty-state local-library-error" role="alert"><strong>Biblioteca local indisponível</strong><span>{{ localLibraryError }}</span><button @click="loadLocalLibrary">Tentar novamente</button></div>
-          <div v-if="activePlaylistLoadError" class="empty-state local-library-error" role="alert"><strong>Não foi possível carregar as faixas</strong><span>{{ activePlaylistLoadError }}</span><button @click="retryPlaylistLoad(activePlaylist.id)">Tentar novamente</button></div>
-          <div v-if="isActivePlaylistLoading || activeHomeListLoading" class="empty-state playlist-loading" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><strong>Carregando {{ activePlaylist.name }}</strong><span>Buscando as faixas no YouTube Music...</span></div>
-          <div v-if="localImport" class="local-import-status" role="status" aria-live="polite"><strong>{{ localImport.cancelled ? 'Cancelando importação...' : 'Importando arquivos locais' }}</strong><span>{{ localImport.processed }} de {{ localImport.total }} processados{{ localImport.currentPath ? ` · ${localImport.currentPath}` : '' }}</span><progress :max="Math.max(localImport.total, 1)" :value="localImport.processed"></progress><button :disabled="localImport.cancelled" @click="cancelLocalImport">Cancelar</button><small v-if="localImport.files.length">{{ summarizeImport(localImport.files).imported }} importada(s) · {{ summarizeImport(localImport.files).duplicates }} duplicata(s) · {{ summarizeImport(localImport.files).unsupported }} não suportada(s) · {{ summarizeImport(localImport.files).failed }} falha(s)</small></div>
-          <section class="library-section"><button v-if="query.trim()" class="search-everywhere" type="button" @click="submitSearch"><Search :size="14" :stroke-width="2" aria-hidden="true" />{{ t('search.everywhere').replace('{query}', query.trim()) }}</button><div class="section-heading"><div><p class="eyebrow">FAIXAS · {{ sourceLabel(activePlaylist.mode) }}</p><h2>{{ query ? 'Resultados da busca' : activePlaylist.name }}</h2></div><div class="heading-actions"><PlaylistDownloadButton v-if="activePlaylist.mode !== 'local' && activePlaylist.id !== 'favorites-local' && !isHomeListId(activePlaylist.id)" :playlist="activePlaylist" /><button v-if="!isFavoritesPlaylistId(activePlaylist.id) && !isHomeListId(activePlaylist.id)" class="heading-gear" aria-label="Configurar playlist" @click="openPlaylistSettings(activePlaylist)"><Settings :size="16" :stroke-width="1.9" aria-hidden="true" /></button></div></div><div class="track-list" @dragenter.prevent="dropTarget = activePlaylist.id" @dragover.prevent="dropTarget = activePlaylist.id" @dragleave.prevent="dropTarget = null" @drop.prevent="handleDrop($event)"><VirtualList :items="filteredTracks" :item-key="trackRowKey" :estimated-height="63"><template #default="{ item, index }"><div data-tv-row :class="['track-row', { 'track-unavailable': isBlocked(item) }, currentRowClasses(item)]" :aria-current="isCurrentRow(item) ? 'true' : undefined" :aria-label="currentRowLabel(item)" :aria-disabled="isBlocked(item) || undefined" :title="isBlocked(item) ? blockedMessage(item) : undefined" role="button" tabindex="0" @click="play(item, false, false, activePlaylist.tracks.indexOf(item))" @contextmenu="openContextMenu($event, { kind: 'track', track: item, index: activePlaylist.tracks.indexOf(item), playlistId: activePlaylist.id })" @keydown.enter="play(item, false, false, activePlaylist.tracks.indexOf(item))" @keydown.space.prevent="play(item, false, false, activePlaylist.tracks.indexOf(item))"><span class="track-index">{{ currentTrack?.id === item.id && isPlaying ? '▶' : String(index + 1).padStart(2, '0') }}</span><span v-if="effectiveReason(item) === 'removed'" class="cover cover-removed" role="img" aria-label="Indisponível" title="Saiu do YouTube Music">!</span><button v-else-if="item.coverUrl" class="cover cover-button" type="button" :aria-label="`Abrir capa de ${item.title}`" @click.stop="openArtwork(item, $event)" @keydown.stop><img :src="item.coverUrl" alt="" draggable="false" /></button><span v-else class="cover cover-fallback" :style="{ background: item.accent }" aria-hidden="true">{{ item.title.slice(0, 1) }}</span><span class="track-info"><strong :class="{ 'title-removed': effectiveReason(item) === 'removed' }">{{ item.title }}<span v-if="trackMark(item) !== 'none'" :class="['saved-badge', trackMark(item)]" role="img" :aria-label="trackMark(item) === 'saved' ? 'Baixada neste dispositivo' : 'Baixando'" :title="trackMark(item) === 'saved' ? 'Baixada neste dispositivo' : 'Baixando'"><CircleCheck v-if="trackMark(item) === 'saved'" :size="13" :stroke-width="2.2" aria-hidden="true" /><LoaderCircle v-else :size="13" :stroke-width="2.2" aria-hidden="true" /></span></strong><em v-if="isBlocked(item)" class="unavailable-badge">{{ unavailableLabel(effectiveReason(item)) }}</em><small>{{ item.artist }} · {{ item.album }}</small></span><span :class="['origin-badge', item.source]"><i></i>{{ sourceLabel(item.source) }}</span><button v-if="effectiveReason(item) !== 'removed'" class="favorite-button" :aria-label="isFavorite(item) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'" @click.stop="toggleFavorite(item)">{{ isFavorite(item) ? '♥︎' : '♡︎' }}</button><span v-else class="favorite-button favorite-placeholder" aria-hidden="true"></span><span class="duration">{{ item.durationSeconds ? formatTime(item.durationSeconds) : item.duration }}</span></div></template></VirtualList><div v-if="!filteredTracks.length && !activeHomeListLoading" class="empty-state"><strong>Playlist vazia</strong><span>{{ activePlaylist.allowLocal ? 'Use a área abaixo para adicionar músicas locais.' : 'Não há faixas para mostrar aqui.' }}</span></div><MusicPickerMenu v-if="activePlaylist.allowLocal" :class="{ 'drop-target': dropTarget === activePlaylist.id }" @select="handlePickerSelection" /></div></section>
+        <section class="hero hero-playlist hero-tracks"><div><p class="eyebrow">PLAYLIST {{ sourceLabel(activePlaylist.source).toUpperCase() }}</p><h1>{{ activePlaylist.name }}</h1><p class="hero-copy">{{ isActivePlaylistLoading || activeHomeListLoading ? t('playlist.loadingYoutube') : activePlaylist.tracks.length ? tn('playlist.inQueue', activePlaylist.tracks.length) : t('playlist.empty') }}</p><div v-if="activeLocalLibrary" class="hero-actions"><button type="button" @click="hubImportFiles(activeLocalLibrary.id)">{{ t('import.files') }}</button><button type="button" @click="libraryManager?.openFolderImport(activeLocalLibrary.id)">{{ t('import.folder') }}</button><button type="button" @click="libraryManager?.openRename(activeLocalLibrary.id)">{{ t('common.rename') }}</button><button type="button" class="danger" @click="libraryManager?.openDelete(activeLocalLibrary.id)">{{ t('common.delete') }}</button></div></div><div class="hero-orbit"><span></span><span></span><span></span></div></section>
+          <div v-if="localLibraryLoading && activePlaylist.source === 'local'" class="empty-state playlist-loading" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><strong>{{ t('library.loading') }}</strong><span>{{ t('library.reading') }}</span></div>
+          <div v-else-if="localLibraryError && activePlaylist.source === 'local'" class="empty-state local-library-error" role="alert"><strong>{{ t('library.unavailable') }}</strong><span>{{ localLibraryError }}</span><button @click="loadLocalLibrary">{{ t('common.tryAgain') }}</button></div>
+          <div v-if="activePlaylistLoadError" class="empty-state local-library-error" role="alert"><strong>{{ t('playlist.loadFailedTitle') }}</strong><span>{{ activePlaylistLoadError }}</span><button @click="retryPlaylistLoad(activePlaylist.id)">{{ t('common.tryAgain') }}</button></div>
+          <div v-if="isActivePlaylistLoading || activeHomeListLoading" class="empty-state playlist-loading" role="status" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><strong>{{ t('card.loading', { name: activePlaylist.name }) }}</strong><span>{{ t('playlist.fetching') }}</span></div>
+          <div v-if="localImport" class="local-import-status" role="status" aria-live="polite"><strong>{{ localImport.cancelled ? t('import.cancelling') : t('import.running') }}</strong><span>{{ t('import.processed', { processed: localImport.processed, total: localImport.total }) }}{{ localImport.currentPath ? ` · ${localImport.currentPath}` : '' }}</span><progress :max="Math.max(localImport.total, 1)" :value="localImport.processed"></progress><button :disabled="localImport.cancelled" @click="cancelLocalImport">{{ t('common.cancel') }}</button><small v-if="localImport.files.length">{{ t('import.counts', { ...summarizeImport(localImport.files) }) }}</small></div>
+          <section class="library-section"><button v-if="query.trim()" class="search-everywhere" type="button" @click="submitSearch"><Search :size="14" :stroke-width="2" aria-hidden="true" />{{ t('search.everywhere').replace('{query}', query.trim()) }}</button><div class="section-heading"><div><p class="eyebrow">{{ t('playlist.tracksEyebrow', { source: sourceLabel(activePlaylist.mode) }) }}</p><h2>{{ query ? t('search.resultsHeading') : activePlaylist.name }}</h2></div><div class="heading-actions"><PlaylistDownloadButton v-if="activePlaylist.mode !== 'local' && activePlaylist.id !== 'favorites-local' && !isHomeListId(activePlaylist.id)" :playlist="activePlaylist" /><button v-if="!isFavoritesPlaylistId(activePlaylist.id) && !isHomeListId(activePlaylist.id)" class="heading-gear" :aria-label="t('playlist.configure')" @click="openPlaylistSettings(activePlaylist)"><Settings :size="16" :stroke-width="1.9" aria-hidden="true" /></button></div></div><div class="track-list" @dragenter.prevent="dropTarget = activePlaylist.id" @dragover.prevent="dropTarget = activePlaylist.id" @dragleave.prevent="dropTarget = null" @drop.prevent="handleDrop($event)"><VirtualList :items="filteredTracks" :item-key="trackRowKey" :estimated-height="63"><template #default="{ item, index }"><div data-tv-row :class="['track-row', { 'track-unavailable': isBlocked(item) }, currentRowClasses(item)]" :aria-current="isCurrentRow(item) ? 'true' : undefined" :aria-label="currentRowLabel(item)" :aria-disabled="isBlocked(item) || undefined" :title="isBlocked(item) ? blockedMessage(item) : undefined" role="button" tabindex="0" @click="play(item, false, false, activePlaylist.tracks.indexOf(item))" @contextmenu="openContextMenu($event, { kind: 'track', track: item, index: activePlaylist.tracks.indexOf(item), playlistId: activePlaylist.id })" @keydown.enter="play(item, false, false, activePlaylist.tracks.indexOf(item))" @keydown.space.prevent="play(item, false, false, activePlaylist.tracks.indexOf(item))"><span class="track-index">{{ currentTrack?.id === item.id && isPlaying ? '▶' : String(index + 1).padStart(2, '0') }}</span><span v-if="effectiveReason(item) === 'removed'" class="cover cover-removed" role="img" :aria-label="t('track.unavailable')" :title="t('track.leftYoutube')">!</span><button v-else-if="item.coverUrl" class="cover cover-button" type="button" :aria-label="t('track.openCover', { title: item.title })" @click.stop="openArtwork(item, $event)" @keydown.stop><img :src="item.coverUrl" alt="" draggable="false" /></button><span v-else class="cover cover-fallback" :style="{ background: item.accent }" aria-hidden="true">{{ item.title.slice(0, 1) }}</span><span class="track-info"><strong :class="{ 'title-removed': effectiveReason(item) === 'removed' }">{{ item.title }}<span v-if="trackMark(item) !== 'none'" :class="['saved-badge', trackMark(item)]" role="img" :aria-label="trackMark(item) === 'saved' ? t('track.downloaded') : t('track.downloading')" :title="trackMark(item) === 'saved' ? t('track.downloaded') : t('track.downloading')"><CircleCheck v-if="trackMark(item) === 'saved'" :size="13" :stroke-width="2.2" aria-hidden="true" /><LoaderCircle v-else :size="13" :stroke-width="2.2" aria-hidden="true" /></span></strong><em v-if="isBlocked(item)" class="unavailable-badge">{{ unavailableLabel(effectiveReason(item)) }}</em><small>{{ shownArtist(item.artist) }} · {{ shownAlbum(item.album) }}</small></span><span :class="['origin-badge', item.source]"><i></i>{{ sourceLabel(item.source) }}</span><button v-if="effectiveReason(item) !== 'removed'" class="favorite-button" :aria-label="isFavorite(item) ? t('favorite.remove') : t('favorite.add')" @click.stop="toggleFavorite(item)">{{ isFavorite(item) ? '♥︎' : '♡︎' }}</button><span v-else class="favorite-button favorite-placeholder" aria-hidden="true"></span><span class="duration">{{ item.durationSeconds ? formatTime(item.durationSeconds) : item.duration }}</span></div></template></VirtualList><div v-if="!filteredTracks.length && !activeHomeListLoading" class="empty-state"><strong>{{ t('playlist.emptyTitle') }}</strong><span>{{ activePlaylist.allowLocal ? t('playlist.addBelow') : t('playlist.nothingHere') }}</span></div><MusicPickerMenu v-if="activePlaylist.allowLocal" :class="{ 'drop-target': dropTarget === activePlaylist.id }" @select="handlePickerSelection" /></div></section>
       </template>
       <SearchView v-else-if="screen === 'search'" :locale="locale" :query="searchQuery" :top="searchTopCard" :rows="searchResultRows" :library-playlists="searchLibraryPlaylists" :library-tracks="libraryMatches.tracks" :state="searchViewState" :more-loading-id="searchMoreLoadingId" :current-track-id="currentTrack?.id ?? null" :playing-id="queuePlaylistId" @open="openHomeCard" @menu="(event, card, row) => openContextMenu(event, { kind: 'card', card, row })" @play-library="playSearchLibraryTrack" @library-menu="(event, track) => openContextMenu(event, { kind: 'track', track })" @more="loadSearchMore" @retry="void runYoutubeSearch(searchQuery)" />
       <ArtistView v-else-if="screen === 'artist'" :locale="locale" :name="currentArtist?.name ?? ''" :page="currentArtistPage" :failed="artistFailed" :current-track-id="currentTrack?.id ?? null" :playing-id="queuePlaylistId" @open="openHomeCard" @menu="(event, card, row) => openContextMenu(event, { kind: 'card', card, row })" @play="playArtist" @radio="(seed: RadioSeed, name: string) => void startRadio(seed, name)" @back="artistBack" @retry="void loadCurrentArtist()" />
       <HomeView v-else :no-access="youtubePlan.plan.value === 'free'" :locale="locale" :greeting="homeGreeting" :hero="homeHero" :rows="homeRows" :feed-state="homeFeedState" :feed-stale="Boolean(homeFeed?.stale)" :playing-id="queuePlaylistId" :player-screen="tvLayout" @hero-primary="homeHeroPrimary" @hero-secondary="homeHeroSecondary" @open="openHomeCard" @menu="(event, card, row) => openContextMenu(event, { kind: 'card', card, row })" @connect="void syncGoogle()" @refresh="void refreshHomeFeed(true)" />
        <LibraryManager ref="libraryManager" :hub="screen === 'libraries'" :libraries="librarySummaries" :favorites="favoriteSummaries" :youtube="youtubeSummary" :youtube-playlists="youtubePlaylistSummaries" :orphans="orphanReport" :busy="libraryBusy" :playing-playlist-id="playingPlaylistId" :busy-playlist-id="directPlayPlaylistId" @open="openPlaylist" @play="playPlaylistDirect($event)" @shuffle="playPlaylistDirect($event, true)" @retry="retryPlaylistLoad($event)" @create="createLibrary" @rename="renameLibrary" @delete="deleteLibrary" @import-files="hubImportFiles" @import-folder="hubImportFolder" @purge="purgeOrphans" @create-playlist="createYoutubePlaylist" @delete-playlist="deleteYoutubePlaylist" @connect="void syncGoogle()" @disconnect="void disconnectGoogle()" />
-       <Teleport defer to=".tv-player-screen .repeat-slot" :disabled="!tvLayout && !phoneGestures"><button v-if="currentTrack" class="repeat-control" :class="repeatMode" :title="repeatMode === 'off' ? 'Sem repetição' : repeatMode === 'playlist' ? 'Repetir playlist' : 'Repetir faixa'" @click="cycleRepeatMode"><Repeat :size="16" :stroke-width="1.8" /><span v-if="repeatMode === 'track'" class="repeat-badge">1</span></button></Teleport></main>
+       <Teleport defer to=".tv-player-screen .repeat-slot" :disabled="!tvLayout && !phoneGestures"><button v-if="currentTrack" class="repeat-control" :class="repeatMode" :title="repeatMode === 'off' ? t('repeat.off') : repeatMode === 'playlist' ? t('repeat.playlist') : t('repeat.track')" @click="cycleRepeatMode"><Repeat :size="16" :stroke-width="1.8" /><span v-if="repeatMode === 'track'" class="repeat-badge">1</span></button></Teleport></main>
 
      <div :class="['tv-player-screen', { open: tvPlayerOpen }]" :inert="tvLayout && !tvPlayerOpen ? true : undefined">
-    <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><p v-if="visualizerOnly" :class="['visualizer-note', { bright: visualizerNoteBright }]" role="status">{{ t('player.visualizerOnlyExit') }}</p><button v-if="playerExpanded" class="player-grabber" type="button" :aria-label="t('player.collapse')" @click="collapsePlayer"><i></i></button><div class="now-playing"><button v-if="phoneGestures && playerExpanded && !queuePanelOpen && !lyricsOpen && currentTrack" class="lyrics-hint" type="button" :aria-label="t('lyrics.open')" @click.stop="openLyrics"><b aria-hidden="true">›</b><span aria-hidden="true">{{ t('lyrics.hint') }}</span></button><button v-if="playerExpanded && !queuePanelOpen && queuePanelTracks.length" class="queue-hint" type="button" :aria-label="t('flow.openQueue')" @click.stop="queuePanelOpen = true"><b aria-hidden="true">‹</b><span aria-hidden="true">{{ t('flow.queue') }}</span></button><span class="cover-stage"><button v-for="side in coverSides" :key="side.name" type="button" :class="['cover-side', side.name]" :style="{ background: side.cover ? undefined : side.track?.accent }" :aria-label="side.label" @click.stop="stepCover(side.slot)"><img v-if="side.cover" :src="side.cover" alt="" referrerpolicy="no-referrer" draggable="false" /><template v-else>{{ side.track?.title.slice(0, 1) }}</template></button><span class="mini-cover" :style="{ background: currentTrack?.coverUrl ? '#b9f36b' : currentTrack?.accent || '#2a2f3a' }"><img v-if="currentTrack?.coverUrl" :src="tvLayout || playerExpanded ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><template v-else-if="currentTrack">{{ currentTrack.title.slice(0, 1) }}</template><Music v-else :size="20" :stroke-width="1.8" aria-hidden="true" /></span></span><div><strong><MarqueeText v-if="tvLayout || playerExpanded" :text="currentTrack?.title || t('player.noTrack')" /><template v-else>{{ currentTrack?.title || t('player.noTrack') }}</template></strong><small>{{ currentTrack?.artist || t('player.openPlaylist') }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><span class="repeat-slot"></span><button :disabled="!currentTrack" aria-label="Faixa anterior" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button class="play-button" :disabled="!currentTrack" :aria-label="isPlaying ? 'Pausar' : 'Reproduzir'" @click="togglePlayback"><Pause v-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :disabled="!currentTrack" aria-label="Próxima faixa" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button><span v-if="tvLayout" class="lyrics-slot"><button :class="['lyrics-toggle', { active: tvLyricsOn }]" type="button" :aria-pressed="tvLyricsOn" :disabled="!currentTrack" @click="toggleTvLyrics"><MicVocal :size="22" :stroke-width="2" aria-hidden="true" />{{ t('lyrics.title') }}</button></span></div><PlayerProgress :position="positionFeed" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? 'Seek nativo ainda não está disponível' : undefined" @input="seek" /></div><div class="player-tools"><button v-if="!tvLayout && !phoneGestures" :class="['lyrics-toggle', { active: lyricsOpen }]" type="button" :aria-pressed="lyricsOpen" :aria-label="t('lyrics.title')" :title="t('lyrics.title')" :disabled="!currentTrack" @click="toggleLyrics"><MicVocal :size="18" :stroke-width="1.8" aria-hidden="true" /></button><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : 'Local' }}</span><template v-if="!fixedVolume"><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? 'Ativar som' : 'Silenciar'" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" aria-label="Volume" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></template></div></footer>
+    <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><p v-if="visualizerOnly" :class="['visualizer-note', { bright: visualizerNoteBright }]" role="status">{{ t('player.visualizerOnlyExit') }}</p><button v-if="playerExpanded" class="player-grabber" type="button" :aria-label="t('player.collapse')" @click="collapsePlayer"><i></i></button><div class="now-playing"><button v-if="phoneGestures && playerExpanded && !queuePanelOpen && !lyricsOpen && currentTrack" class="lyrics-hint" type="button" :aria-label="t('lyrics.open')" @click.stop="openLyrics"><b aria-hidden="true">›</b><span aria-hidden="true">{{ t('lyrics.hint') }}</span></button><button v-if="playerExpanded && !queuePanelOpen && queuePanelTracks.length" class="queue-hint" type="button" :aria-label="t('flow.openQueue')" @click.stop="queuePanelOpen = true"><b aria-hidden="true">‹</b><span aria-hidden="true">{{ t('flow.queue') }}</span></button><span class="cover-stage"><button v-for="side in coverSides" :key="side.name" type="button" :class="['cover-side', side.name]" :style="{ background: side.cover ? undefined : side.track?.accent }" :aria-label="side.label" @click.stop="stepCover(side.slot)"><img v-if="side.cover" :src="side.cover" alt="" referrerpolicy="no-referrer" draggable="false" /><template v-else>{{ side.track?.title.slice(0, 1) }}</template></button><span class="mini-cover" :style="{ background: currentTrack?.coverUrl ? '#b9f36b' : currentTrack?.accent || '#2a2f3a' }"><img v-if="currentTrack?.coverUrl" :src="tvLayout || playerExpanded ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><template v-else-if="currentTrack">{{ currentTrack.title.slice(0, 1) }}</template><Music v-else :size="20" :stroke-width="1.8" aria-hidden="true" /></span></span><div><strong><MarqueeText v-if="tvLayout || playerExpanded" :text="currentTrack?.title || t('player.noTrack')" /><template v-else>{{ currentTrack?.title || t('player.noTrack') }}</template></strong><small>{{ shownArtist(currentTrack?.artist) || t('player.openPlaylist') }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? t('favorite.remove') : t('favorite.add')" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><span class="repeat-slot"></span><button :disabled="!currentTrack" :aria-label="t('player.previous')" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button class="play-button" :disabled="!currentTrack" :aria-label="isPlaying ? t('player.pauseAction') : t('player.playAction')" @click="togglePlayback"><Pause v-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :disabled="!currentTrack" :aria-label="t('player.next')" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button><span v-if="tvLayout" class="lyrics-slot"><button :class="['lyrics-toggle', { active: tvLyricsOn }]" type="button" :aria-pressed="tvLyricsOn" :disabled="!currentTrack" @click="toggleTvLyrics"><MicVocal :size="22" :stroke-width="2" aria-hidden="true" />{{ t('lyrics.title') }}</button></span></div><PlayerProgress :position="positionFeed" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? t('player.seekUnavailable') : undefined" @input="seek" /></div><div class="player-tools"><button v-if="!tvLayout && !phoneGestures" :class="['lyrics-toggle', { active: lyricsOpen }]" type="button" :aria-pressed="lyricsOpen" :aria-label="t('lyrics.title')" :title="t('lyrics.title')" :disabled="!currentTrack" @click="toggleLyrics"><MicVocal :size="18" :stroke-width="1.8" aria-hidden="true" /></button><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : t('source.local') }}</span><template v-if="!fixedVolume"><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? t('player.unmute') : t('player.mute')" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" :aria-label="t('player.volume')" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></template></div></footer>
       <QueuePanel v-model:open="queuePanelOpen" :slide="playerExpanded" :auto-focus="!tvLayout && !phoneGestures" :tracks="queuePanelTracks" :current-track-id="queueMarkTrackId" :current-track-index="queueMarkIndex" :is-playing="isPlaying" @select-track="playQueueTrack" @track-menu="openQueueMenu" />
-      <Transition name="lyrics"><LyricsPanel v-if="lyricsTv" :locale="locale" variant="tv" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="currentTrack?.artist || ''" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
+      <Transition name="lyrics"><LyricsPanel v-if="lyricsTv" :locale="locale" variant="tv" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="shownArtist(currentTrack?.artist)" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
     </div>
-    <Transition name="lyrics"><LyricsPanel v-if="lyricsDrawer" :locale="locale" variant="drawer" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="currentTrack?.artist || ''" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
-    <Transition name="lyrics"><LyricsPanel v-if="lyricsSheet" :locale="locale" variant="sheet" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="currentTrack?.artist || ''" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
+    <Transition name="lyrics"><LyricsPanel v-if="lyricsDrawer" :locale="locale" variant="drawer" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="shownArtist(currentTrack?.artist)" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
+    <Transition name="lyrics"><LyricsPanel v-if="lyricsSheet" :locale="locale" variant="sheet" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="shownArtist(currentTrack?.artist)" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
     <Transition name="lyrics-strip"><LyricsStrip v-if="lyricsStrip" :position-ms="currentTime * 1000" :label="t('lyrics.open')" @open="openLyrics" /></Transition>
     <SubscriptionNotice :locale="locale" />
     <UpdateNotice :locale="locale" />
     <FlowIndicator v-if="phoneGestures && !playerExpanded && !settingsOpen && !logsOpen && !visualizerOpen && !contextMenu" :current="flowPlace" :labels="flowLabels" :available="flowAvailable" @go="goToFlowPlace" />
-    <div v-if="tvLayout && !tvPlayerOpen" ref="tvEdgeElement" :class="['tv-edge', { playing: isPlaying }]" aria-hidden="true"></div><button ref="tvTabElement" v-if="tvLayout && !tvPlayerOpen" :class="['tv-player-tab', { playing: isPlaying }]" type="button" :aria-label="t('tv.openPlayer')" @click="openTvPlayer()"><span ref="tvTabCover" class="tv-tab-cover"><img v-if="currentTrack?.coverUrl" :src="tvLayout ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><span v-else class="tv-tab-fallback"><Music :size="24" :stroke-width="1.8" aria-hidden="true" /></span><span class="tv-tab-eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="tv-tab-text"><strong>{{ currentTrack?.title || t('player.noTrack') }}</strong><small>{{ currentTrack?.artist || t('player.openPlaylist') }}</small></span><span class="tv-tab-arrow" aria-hidden="true">›</span></button>
+    <div v-if="tvLayout && !tvPlayerOpen" ref="tvEdgeElement" :class="['tv-edge', { playing: isPlaying }]" aria-hidden="true"></div><button ref="tvTabElement" v-if="tvLayout && !tvPlayerOpen" :class="['tv-player-tab', { playing: isPlaying }]" type="button" :aria-label="t('tv.openPlayer')" @click="openTvPlayer()"><span ref="tvTabCover" class="tv-tab-cover"><img v-if="currentTrack?.coverUrl" :src="tvLayout ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><span v-else class="tv-tab-fallback"><Music :size="24" :stroke-width="1.8" aria-hidden="true" /></span><span class="tv-tab-eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="tv-tab-text"><strong>{{ currentTrack?.title || t('player.noTrack') }}</strong><small>{{ shownArtist(currentTrack?.artist) || t('player.openPlaylist') }}</small></span><span class="tv-tab-arrow" aria-hidden="true">›</span></button>
      <ToastStack :locale="locale" :tv="tvLayout" />
        <input ref="fileInput" class="hidden-input" type="file" accept="audio/*" multiple @change="importFromInput" />
        <input ref="folderInput" class="hidden-input" type="file" accept="audio/*" webkitdirectory multiple @change="importFromInput" />
 <audio ref="audio" @loadedmetadata="handleMetadata" @ended="handleEnded" @timeupdate="handleTimeUpdate" @error="handleAudioError" />
-       <Transition name="visualizer-drawer"><div v-if="visualizerOpen" class="visualizer-drawer"><section class="visualizer-drawer-content"><div class="visualizer-drawer-heading"><div><p class="eyebrow">VISUALIZADOR</p><h2>{{ currentTrack?.title || 'VibeDeck' }}</h2><small>{{ currentTrack?.artist || 'Selecione uma faixa para começar' }}</small></div><button class="visualizer-close" type="button" aria-label="Fechar visualizador" @click="visualizerOpen = false">×</button></div><VisualizerControls v-model:mascot-logic="mascotLogic" v-model:mascot-scope="mascotScope" v-model:mascot-quick-line="mascotQuickLine" v-model:sensitivity="visualizerSensitivity" v-model:smoothing="visualizerSmoothing" v-model:intensity="visualizerIntensity" v-model:motion="visualizerMotion" v-model:bass-sensitivity="mascotBassSensitivity" v-model:bass-distance="mascotBassDistance" v-model:bass-min-hz="bassMinHz" v-model:bass-max-hz="bassMaxHz" v-model:energy-min-hz="energyMinHz" v-model:energy-max-hz="energyMaxHz" v-model:voice-min-hz="voiceMinHz" v-model:voice-max-hz="voiceMaxHz" v-model:motion-min-hz="motionMinHz" v-model:motion-max-hz="motionMaxHz" :kind="selectedVisualizer" :visible="developerMode" /><Serpents3D v-if="selectedVisualizer === 'serpents'" :feed="visualizerFeed" :active="isPlaying" :density="serpentDensity" :detail="serpentDetail" :glow="serpentGlow" :resolution="serpentResolution" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" /><VisualizerCanvas v-else :kind="selectedVisualizer" :feed="visualizerFeed" :active="isPlaying" :serpent-density="serpentDensity" :serpent-detail="serpentDetail" :serpent-glow="serpentGlow" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" :bass-sensitivity="mascotBassSensitivity" :bass-distance="mascotBassDistance" :bass-min-hz="bassMinHz" :bass-max-hz="bassMaxHz" :energy-min-hz="energyMinHz" :energy-max-hz="energyMaxHz" :voice-min-hz="voiceMinHz" :voice-max-hz="voiceMaxHz" :motion-min-hz="motionMinHz" :motion-max-hz="motionMaxHz" :mascot-logic="mascotLogic" :mascot-scope="developerMode && mascotScope" :mascot-quick-line="mascotQuickLine" :mascot-indicators="developerMode" /><div v-if="!isPlaying" class="visualizer-drawer-status">Dê play para ativar o movimento</div></section></div></Transition>
-     <div v-if="settingsOpen" class="settings-overlay" @click.self="settingsOpen = false"><section class="settings-panel settings-shell" role="dialog" aria-modal="true" aria-label="Configurações" @keydown.esc="settingsOpen = false"><button class="close-settings" type="button" aria-label="Fechar preferências" @click="settingsOpen = false">×</button><aside class="settings-nav"><h2>{{ t('settings.title') }}</h2><button :class="{ selected: settingsSection === 'general' }" @click="settingsSection = 'general'">{{ t('settings.nav.general') }}<small>{{ t('settings.nav.generalHint') }}</small></button><button :class="{ selected: settingsSection === 'audio' }" @click="settingsSection = 'audio'">{{ t('settings.nav.audio') }}<small>{{ t('settings.nav.audioHint') }}</small></button><button :class="{ selected: settingsSection === 'visualizer' }" @click="settingsSection = 'visualizer'">{{ t('settings.nav.visualizer') }}<small>{{ t('settings.nav.visualizerHint') }}</small></button><button :class="{ selected: settingsSection === 'developer' }" @click="settingsSection = 'developer'">{{ t('settings.nav.developer') }}<small>{{ t('settings.nav.developerHint') }}</small></button></aside><div class="settings-content"><template v-if="settingsSection === 'general'"><p class="eyebrow">{{ t('settings.general.eyebrow') }}</p><h2>{{ t('settings.general.heading') }}</h2><div class="setting-row"><span><strong>{{ t('settings.language.label') }}</strong><small>{{ t('settings.language.hint') }}</small></span><span class="theme-switch"><button :class="{ selected: locale === 'pt-BR' }" @click="locale = 'pt-BR'">{{ t('settings.language.pt') }}</button><button :class="{ selected: locale === 'en' }" @click="locale = 'en'">{{ t('settings.language.en') }}</button></span></div><label class="setting-row"><span><strong>{{ t('settings.theme.label') }}</strong><small>{{ t('settings.theme.hint') }}</small></span><span class="theme-switch"><button :class="{ selected: darkMode }" @click="darkMode = true">{{ t('settings.theme.dark') }}</button><button :class="{ selected: !darkMode }" @click="darkMode = false">{{ t('settings.theme.light') }}</button></span></label><div class="setting-row"><span><strong>{{ t('settings.layout.label') }}</strong><small>{{ t('settings.layout.hint') }}</small></span><span class="theme-switch"><button :class="{ selected: layoutMode === 'auto' }" @click="layoutMode = 'auto'">{{ t('settings.layout.auto') }}</button><button :class="{ selected: layoutMode === 'desktop' }" @click="layoutMode = 'desktop'">{{ t('settings.layout.desktop') }}</button><button :class="{ selected: layoutMode === 'mobile' }" @click="layoutMode = 'mobile'">{{ t('settings.layout.mobile') }}</button><button :class="{ selected: layoutMode === 'tv' }" @click="layoutMode = 'tv'">{{ t('settings.layout.tv') }}</button></span></div><label v-if="isAndroidDevice()" class="setting-row"><span><strong>{{ t('settings.wifi.label') }}</strong><small>{{ t('settings.wifi.hint') }}</small></span><span class="switch-control"><input type="checkbox" :checked="wifiOnly" @change="setWifiOnly(($event.target as HTMLInputElement).checked)" /><i></i></span></label><UpdateSettings :locale="locale" /></template><template v-else-if="settingsSection === 'audio'"><p class="eyebrow">{{ t('eq.eyebrow') }}</p><h2>{{ t('eq.heading') }}</h2><AudioSettingsPanel v-model="audioSettings" :locale="locale" /></template><template v-else-if="settingsSection === 'developer'"><p class="eyebrow">{{ t('settings.developer.eyebrow') }}</p><h2>{{ t('settings.developer.heading') }}</h2><label v-if="canSimulateTouch && !isAndroidDevice()" class="setting-row"><span><strong>{{ t('dev.touch.label') }}</strong><small>{{ t(layoutMode === 'mobile' ? 'dev.touch.hint' : 'dev.touch.needsMobile') }}</small></span><span class="switch-control"><input v-model="simulateTouch" type="checkbox" /><i></i></span></label><label class="setting-row"><span><strong>{{ t('settings.developerMode.label') }}</strong><small>{{ t('settings.developerMode.hint') }}</small></span><span class="switch-control"><input type="checkbox" :checked="developerMode" @change="setDeveloperMode(($event.target as HTMLInputElement).checked)" /><i></i></span></label><div v-if="developerMode" class="setting-row"><span><strong>{{ t('settings.logs.label') }}</strong><small>{{ t('settings.logs.hint') }}</small></span><button type="button" class="settings-action" @click="settingsOpen = false; openLogs()"><ScrollText :size="15" :stroke-width="1.9" aria-hidden="true" />{{ t('settings.logs.open') }}</button></div></template><template v-else><p class="eyebrow">VISUALIZADOR</p><h2>Escolha como o som aparece</h2><div class="visualizer-options"><button :class="{ selected: selectedVisualizer === 'mascot' }" @click="setVisualizer('mascot')"><span class="visualizer-preview mascot-preview"><VisualizerCanvas kind="mascot" compact /></span><span class="visualizer-card-title"><b>Mascote</b><em>2D</em></span><small>Órbitas e partículas</small></button><button :class="{ selected: selectedVisualizer === 'bars' }" @click="setVisualizer('bars')"><span class="visualizer-preview"><VisualizerCanvas kind="bars" compact /></span><span class="visualizer-card-title"><b>Barras</b><em>2D</em></span><small>Espectro minimalista</small></button><button :class="{ selected: selectedVisualizer === 'serpents' }" @click="setVisualizer('serpents')"><span class="visualizer-preview serpents-preview"><Serpents3D :density="serpentDensity" :detail="serpentDetail" :glow="serpentGlow" :resolution="serpentResolution" compact /></span><span class="visualizer-card-title"><b>Serpentes</b><em>3D</em></span><small>Escamas, volume e bloom</small></button></div><div v-if="selectedVisualizer === 'serpents'" class="serpent-controls"><label><span>Densidade <b>{{ serpentDensity.toFixed(1) }}</b></span><input v-model.number="serpentDensity" type="range" min="0.6" max="1.6" step="0.1" /></label><label><span>Detalhe das escamas <b>{{ serpentDetail.toFixed(1) }}</b></span><input v-model.number="serpentDetail" type="range" min="0.6" max="1.8" step="0.1" /></label><label><span>Glow vermelho <b>{{ serpentGlow.toFixed(1) }}</b></span><input v-model.number="serpentGlow" type="range" min="0" max="1.8" step="0.1" /></label><label><span>Resolução 3D <b>{{ serpentResolution.toFixed(1) }}x</b></span><input v-model.number="serpentResolution" type="range" min="0.5" max="2" step="0.1" /></label></div></template></div></section></div><div v-if="playlistSettingsOpen" class="settings-overlay" @click.self="playlistSettingsOpen = false"><section class="settings-panel"><button class="close-settings" @click="playlistSettingsOpen = false">×</button><p class="eyebrow">PLAYLIST</p><h2>Configurar playlist</h2><p class="settings-description">Defina quais tipos de música podem entrar nesta playlist.</p><div class="playlist-mode-options"><label v-for="mode in (['local', 'online', 'mixed'] as PlaylistMode[])" :key="mode" :class="['mode-option', { selected: playlistSettingsMode === mode }]" @click="playlistSettingsMode = mode"><input v-model="playlistSettingsMode" type="radio" :value="mode" /><span><strong>{{ mode === 'local' ? 'Somente local' : mode === 'online' ? 'Somente online' : 'Online e local' }}</strong><small>{{ mode === 'local' ? 'Aceita arquivos deste dispositivo.' : mode === 'online' ? 'Aceita apenas faixas sincronizadas.' : 'Mistura as duas bibliotecas.' }}</small></span></label></div><button class="save-settings" @click="savePlaylistSettings">Salvar configuração</button></section></div>
+       <Transition name="visualizer-drawer"><div v-if="visualizerOpen" class="visualizer-drawer"><section class="visualizer-drawer-content"><div class="visualizer-drawer-heading"><div><p class="eyebrow">{{ t('visualizer.eyebrow') }}</p><h2>{{ currentTrack?.title || 'VibeDeck' }}</h2><small>{{ shownArtist(currentTrack?.artist) || t('visualizer.pickTrack') }}</small></div><button class="visualizer-close" type="button" :aria-label="t('visualizer.close')" @click="visualizerOpen = false">×</button></div><VisualizerControls v-model:mascot-logic="mascotLogic" v-model:mascot-scope="mascotScope" v-model:mascot-quick-line="mascotQuickLine" v-model:sensitivity="visualizerSensitivity" v-model:smoothing="visualizerSmoothing" v-model:intensity="visualizerIntensity" v-model:motion="visualizerMotion" v-model:bass-sensitivity="mascotBassSensitivity" v-model:bass-distance="mascotBassDistance" v-model:bass-min-hz="bassMinHz" v-model:bass-max-hz="bassMaxHz" v-model:energy-min-hz="energyMinHz" v-model:energy-max-hz="energyMaxHz" v-model:voice-min-hz="voiceMinHz" v-model:voice-max-hz="voiceMaxHz" v-model:motion-min-hz="motionMinHz" v-model:motion-max-hz="motionMaxHz" :kind="selectedVisualizer" :visible="developerMode" @select-visualizer="setVisualizer" /><Serpents3D v-if="selectedVisualizer === 'serpents'" :feed="visualizerFeed" :active="isPlaying" :density="serpentDensity" :detail="serpentDetail" :glow="serpentGlow" :resolution="serpentResolution" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" /><VisualizerCanvas v-else :kind="selectedVisualizer" :feed="visualizerFeed" :active="isPlaying" :serpent-density="serpentDensity" :serpent-detail="serpentDetail" :serpent-glow="serpentGlow" :sensitivity="visualizerSensitivity" :smoothing="visualizerSmoothing" :intensity="visualizerIntensity" :motion="visualizerMotion" :bass-sensitivity="mascotBassSensitivity" :bass-distance="mascotBassDistance" :bass-min-hz="bassMinHz" :bass-max-hz="bassMaxHz" :energy-min-hz="energyMinHz" :energy-max-hz="energyMaxHz" :voice-min-hz="voiceMinHz" :voice-max-hz="voiceMaxHz" :motion-min-hz="motionMinHz" :motion-max-hz="motionMaxHz" :mascot-logic="mascotLogic" :mascot-scope="developerMode && mascotScope" :mascot-quick-line="mascotQuickLine" :mascot-indicators="developerMode" /><div v-if="!isPlaying" class="visualizer-drawer-status">{{ t('visualizer.pressPlay') }}</div></section></div></Transition>
+     <div v-if="settingsOpen" class="settings-overlay" @click.self="settingsOpen = false"><section class="settings-panel settings-shell" role="dialog" aria-modal="true" :aria-label="t('settings.title')" @keydown.esc="settingsOpen = false"><button class="close-settings" type="button" :aria-label="t('settings.close')" @click="settingsOpen = false">×</button><aside class="settings-nav"><h2>{{ t('settings.title') }}</h2><button :class="{ selected: settingsSection === 'general' }" @click="settingsSection = 'general'">{{ t('settings.nav.general') }}<small>{{ t('settings.nav.generalHint') }}</small></button><button :class="{ selected: settingsSection === 'audio' }" @click="settingsSection = 'audio'">{{ t('settings.nav.audio') }}<small>{{ t('settings.nav.audioHint') }}</small></button><button :class="{ selected: settingsSection === 'visualizer' }" @click="settingsSection = 'visualizer'">{{ t('settings.nav.visualizer') }}<small>{{ t('settings.nav.visualizerHint') }}</small></button><button :class="{ selected: settingsSection === 'developer' }" @click="settingsSection = 'developer'">{{ t('settings.nav.developer') }}<small>{{ t('settings.nav.developerHint') }}</small></button></aside><div class="settings-content"><template v-if="settingsSection === 'general'"><p class="eyebrow">{{ t('settings.general.eyebrow') }}</p><h2>{{ t('settings.general.heading') }}</h2><div class="setting-row"><span><strong>{{ t('settings.language.label') }}</strong><small>{{ t('settings.language.hint') }}</small></span><SegmentedControl v-model="locale" :label="t('settings.language.label')" :options="[{ value: 'pt-BR', label: t('settings.language.pt') }, { value: 'en', label: t('settings.language.en') }]" /></div><div class="setting-row"><span><strong>{{ t('settings.theme.label') }}</strong><small>{{ t('settings.theme.hint') }}</small></span><SegmentedControl v-model="darkMode" :label="t('settings.theme.label')" :options="[{ value: true, label: t('settings.theme.dark') }, { value: false, label: t('settings.theme.light') }]" /></div><div class="setting-row"><span><strong>{{ t('settings.layout.label') }}</strong><small>{{ t('settings.layout.hint') }}</small></span><SegmentedControl v-model="layoutMode" :label="t('settings.layout.label')" :options="(['auto', 'desktop', 'mobile', 'tv'] as const).map((value) => ({ value, label: t(`settings.layout.${value}`) }))" /></div><label v-if="isAndroidDevice()" class="setting-row"><span><strong>{{ t('settings.wifi.label') }}</strong><small>{{ t('settings.wifi.hint') }}</small></span><span class="switch-control"><input type="checkbox" :checked="wifiOnly" @change="setWifiOnly(($event.target as HTMLInputElement).checked)" /><i></i></span></label><UpdateSettings :locale="locale" /></template><template v-else-if="settingsSection === 'audio'"><p class="eyebrow">{{ t('eq.eyebrow') }}</p><h2>{{ t('eq.heading') }}</h2><AudioSettingsPanel v-model="audioSettings" :locale="locale" /></template><template v-else-if="settingsSection === 'developer'"><p class="eyebrow">{{ t('settings.developer.eyebrow') }}</p><h2>{{ t('settings.developer.heading') }}</h2><label v-if="canSimulateTouch && !isAndroidDevice()" class="setting-row"><span><strong>{{ t('dev.touch.label') }}</strong><small>{{ t(layoutMode === 'mobile' ? 'dev.touch.hint' : 'dev.touch.needsMobile') }}</small></span><span class="switch-control"><input v-model="simulateTouch" type="checkbox" /><i></i></span></label><label class="setting-row"><span><strong>{{ t('settings.developerMode.label') }}</strong><small>{{ t('settings.developerMode.hint') }}</small></span><span class="switch-control"><input type="checkbox" :checked="developerMode" @change="setDeveloperMode(($event.target as HTMLInputElement).checked)" /><i></i></span></label><div v-if="developerMode" class="setting-row"><span><strong>{{ t('settings.logs.label') }}</strong><small>{{ t('settings.logs.hint') }}</small></span><button type="button" class="settings-action" @click="settingsOpen = false; openLogs()"><ScrollText :size="15" :stroke-width="1.9" aria-hidden="true" />{{ t('settings.logs.open') }}</button></div></template><template v-else><p class="eyebrow">{{ t('visualizer.eyebrow') }}</p><h2>{{ t('visualizer.choose') }}</h2><div class="visualizer-options"><button :class="{ selected: selectedVisualizer === 'mascot' }" @click="setVisualizer('mascot')"><span class="visualizer-preview mascot-preview"><VisualizerCanvas kind="mascot" compact /></span><span class="visualizer-card-title"><b>{{ t('visualizer.mascot') }}</b><em>2D</em></span><small>{{ t('visualizer.mascotAbout') }}</small></button><button :class="{ selected: selectedVisualizer === 'bars' }" @click="setVisualizer('bars')"><span class="visualizer-preview"><VisualizerCanvas kind="bars" compact /></span><span class="visualizer-card-title"><b>{{ t('visualizer.bars') }}</b><em>2D</em></span><small>{{ t('visualizer.barsAbout') }}</small></button><button :class="{ selected: selectedVisualizer === 'serpents' }" @click="setVisualizer('serpents')"><span class="visualizer-preview serpents-preview"><Serpents3D :density="serpentDensity" :detail="serpentDetail" :glow="serpentGlow" :resolution="serpentResolution" compact /></span><span class="visualizer-card-title"><b>{{ t('visualizer.serpents') }}</b><em>3D</em></span><small>{{ t('visualizer.serpentsAbout') }}</small></button></div><div v-if="selectedVisualizer === 'serpents'" class="serpent-controls"><label><span>{{ t('serpents.density') }} <b>{{ serpentDensity.toFixed(1) }}</b></span><input v-model.number="serpentDensity" type="range" min="0.6" max="1.6" step="0.1" /></label><label><span>{{ t('serpents.detail') }} <b>{{ serpentDetail.toFixed(1) }}</b></span><input v-model.number="serpentDetail" type="range" min="0.6" max="1.8" step="0.1" /></label><label><span>{{ t('serpents.glow') }} <b>{{ serpentGlow.toFixed(1) }}</b></span><input v-model.number="serpentGlow" type="range" min="0" max="1.8" step="0.1" /></label><label><span>{{ t('serpents.resolution') }} <b>{{ serpentResolution.toFixed(1) }}x</b></span><input v-model.number="serpentResolution" type="range" min="0.5" max="2" step="0.1" /></label></div></template></div></section></div><div v-if="playlistSettingsOpen" class="settings-overlay" @click.self="playlistSettingsOpen = false"><section class="settings-panel"><button class="close-settings" @click="playlistSettingsOpen = false">×</button><p class="eyebrow">PLAYLIST</p><h2>{{ t('playlist.configure') }}</h2><p class="settings-description">{{ t('playlist.configureHint') }}</p><div class="playlist-mode-options"><label v-for="mode in (['local', 'online', 'mixed'] as PlaylistMode[])" :key="mode" :class="['mode-option', { selected: playlistSettingsMode === mode }]" @click="playlistSettingsMode = mode"><input v-model="playlistSettingsMode" type="radio" :value="mode" /><span><strong>{{ mode === 'local' ? t('playlist.mode.local') : mode === 'online' ? t('playlist.mode.online') : t('playlist.mode.mixed') }}</strong><small>{{ mode === 'local' ? t('playlist.mode.localHint') : mode === 'online' ? t('playlist.mode.onlineHint') : t('playlist.mode.mixedHint') }}</small></span></label></div><button class="save-settings" @click="savePlaylistSettings">{{ t('playlist.save') }}</button></section></div>
      <PlaylistShuffleButton v-if="screen === 'playlist' && activePlaylist?.tracks.length" />
      <PlaylistLoadingOverlay v-if="isActivePlaylistLoading" />
     <VisualizerTrackArtwork v-if="visualizerOpen" :track="currentTrack" /><ContextMenu :open="Boolean(contextMenu)" :x="contextMenu?.x ?? 0" :y="contextMenu?.y ?? 0" :title="contextMenu?.title ?? ''" :subtitle="contextMenu?.subtitle" :items="contextMenu?.items ?? []" :origin="contextMenu?.origin" @select="runMenuAction" @close="closeContextMenu" /><TrackArtworkViewer :track="artworkViewerTrack" :origin="artworkViewerOrigin" @close="artworkViewerTrack = null" />

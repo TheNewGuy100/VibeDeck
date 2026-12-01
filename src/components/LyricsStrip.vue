@@ -24,9 +24,9 @@ const shown = computed(() => {
 </template>
 
 <style>
-.lyrics-strip { position: fixed; right: 16px; bottom: calc(28px + env(safe-area-inset-bottom)); left: 16px; z-index: 46; display: grid; gap: 6px; padding: 14px 16px; border: 0; border-radius: 14px; background: #0b0e14cc; color: #fff; font-family: 'DM Sans', sans-serif; text-align: center; cursor: pointer; }
+.lyrics-strip { position: fixed; right: 16px; bottom: calc(28px + env(safe-area-inset-bottom)); left: 16px; z-index: 46; display: grid; gap: 6px; padding: 14px 16px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--stage) 80%, transparent); color: var(--strong-text); font-family: 'DM Sans', sans-serif; text-align: center; cursor: pointer; }
 .lyrics-strip strong { font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
-.lyrics-strip span { overflow: hidden; color: #c4cad6; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+.lyrics-strip span { overflow: hidden; color: var(--text-soft); font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
 .player-moving .lyrics-strip { display: none; }
 .lyrics-strip-enter-active, .lyrics-strip-leave-active { transition: transform .24s ease, opacity .24s ease; }
 .lyrics-strip-enter-from, .lyrics-strip-leave-to { opacity: 0; transform: translateY(16px); }

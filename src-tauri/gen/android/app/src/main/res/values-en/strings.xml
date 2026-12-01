@@ -1,0 +1,26 @@
+<resources>
+    <string name="updates_channel">Updates</string>
+    <string name="updated_title">VibeDeck updated</string>
+    <string name="updated_text">Tap to open.</string>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_channel_about">Progress of the songs downloaded to listen offline</string>
+    <string name="download_count">%1$d of %2$d</string>
+    <string name="downloading_title">Downloading songs</string>
+    <string name="waiting_network">Offline: waiting for the network · %1$s</string>
+    <string name="waiting_space">No space on the device: free some to continue · %1$s</string>
+    <string name="waiting_wifi">Waiting for Wi-Fi (Wi-Fi only is on) · %1$s</string>
+    <string name="waiting_player">Waiting for the player to load · %1$s</string>
+    <string name="waiting_server">YouTube asked to slow down: trying again shortly · %1$s</string>
+    <string name="downloads_paused">Downloads paused</string>
+    <string name="paused_system">Android limits long downloads in the background. Tap to continue · %1$s</string>
+    <string name="paused_plan">The YouTube Music account has no subscription · %1$s</string>
+    <string name="downloads_done">All downloaded</string>
+    <string name="done_songs">%1$d songs</string>
+    <string name="done_songs_failed">%1$d songs · %2$d failed</string>
+    <string name="media_previous">Previous</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_play">Play</string>
+    <string name="media_next">Next</string>
+    <string name="playback_channel">Playback</string>
+    <string name="playback_channel_about">Controls of the song that is playing</string>
+</resources>

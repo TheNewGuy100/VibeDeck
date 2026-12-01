@@ -38,6 +38,20 @@ describe('VisualizerControls', () => {
     wrapper.unmount();
   });
 
+  it('keeps one drawer open at a time and offers the visualizers without developer mode', async () => {
+    const stubs = { VisualizerGallery: { props: ['modelValue'], emits: ['select'], template: '<button class="pick" @click="$emit(`select`, `bars`)" />' } };
+    const wrapper = mount(VisualizerControls, { props: baseProps, global: { stubs } });
+    const expanded = () => [wrapper.get('.gallery-tab').attributes('aria-expanded'), wrapper.get('.controls-tab').attributes('aria-expanded')];
+    await wrapper.get('.gallery-tab').trigger('click');
+    expect(expanded()).toEqual(['true', 'false']);
+    await wrapper.get('.pick').trigger('click');
+    expect(wrapper.emitted('select-visualizer')).toEqual([['bars']]);
+    await wrapper.get('.controls-tab').trigger('click');
+    expect(expanded()).toEqual(['false', 'true']);
+    await wrapper.setProps({ visible: false });
+    expect([wrapper.find('.gallery-tab').exists(), wrapper.find('.controls-tab').exists(), wrapper.find('.controls-wrap').exists()]).toEqual([true, false, false]);
+  });
+
   it('restores only what the drawer shows, and can take it back', async () => {
     const wrapper = mount(VisualizerControls, { props: { ...baseProps, sensitivity: 2, kind: 'bars' } });
     await wrapper.get('.restore-button').trigger('click');

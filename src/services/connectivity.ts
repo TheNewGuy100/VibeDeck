@@ -1,9 +1,10 @@
+import { t } from '../i18n/current';
 /**
  * The interface's view of the network (D-020). The native side decides; this mirrors its verdict and
  * hands it the page's own hints (the browser saw the network go or come back), which only ask for a
  * probe: the page's idea of "online" is not trusted on its own.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
@@ -19,8 +20,8 @@ export function parseNetState(value: unknown): NetState | null {
 
 /** What to tell the user, or `null` when everything works. */
 export function connectivityLabel(state: NetState): { short: string; long: string } | null {
-  if (state === 'offline') return { short: 'Sem rede', long: 'Sem conexão com a internet. O app continua com o que está baixado e retoma quando a rede voltar.' };
-  if (state === 'service-down') return { short: 'YouTube indisponível', long: 'A internet funciona, mas o YouTube Music não está respondendo. O app tenta de novo sozinho.' };
+  if (state === 'offline') return { short: t('net.offlineShort'), long: t('net.offlineLong') };
+  if (state === 'service-down') return { short: t('net.serviceShort'), long: t('net.serviceLong') };
   return null;
 }
 

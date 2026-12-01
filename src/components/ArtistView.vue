@@ -93,18 +93,18 @@ const kindLabel = (card: HomeCard) => card.subtitle || t(`home.kind.${card.kind 
 
 <style>
 .artist-view { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; padding-bottom: 32px; min-width: 0; }
-.artist-back { display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-height: 34px; padding: 0 14px 0 10px; border: 1px solid #ffffff1f; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
+.artist-back { display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-height: 34px; padding: 0 14px 0 10px; border: 1px solid var(--ghost-line); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
 .artist-hero { display: flex; align-items: center; gap: 28px; min-width: 0; }
-.artist-photo { display: grid; place-items: center; flex: 0 0 auto; width: 176px; height: 176px; overflow: hidden; border-radius: 50%; background: #1a1e27; color: #ffffff80; box-shadow: 0 18px 44px #0009; }
+.artist-photo { display: grid; place-items: center; flex: 0 0 auto; width: 176px; height: 176px; overflow: hidden; border-radius: 50%; background: var(--cover-empty); color: var(--dim); box-shadow: 0 18px 44px var(--lift-shadow); }
 .artist-photo img { width: 100%; height: 100%; object-fit: cover; }
 .artist-heading { display: grid; gap: 8px; min-width: 0; }
 .artist-heading .eyebrow, .artist-audience { margin: 0; }
 .artist-heading h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.1; overflow-wrap: anywhere; }
-.artist-audience { color: #ffffff99; }
+.artist-audience { color: var(--dim); }
 .artist-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
-.artist-actions button { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 20px; border: 1px solid #ffffff26; border-radius: 999px; background: #ffffff0a; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
-.artist-actions .artist-play { border-color: transparent; background: #b9f36b; color: #0b0e14; }
-.artist-about { display: -webkit-box; max-width: 760px; margin: 0; overflow: hidden; color: #ffffffa6; line-height: 1.6; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.artist-actions button { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 20px; border: 1px solid var(--ghost-line); border-radius: 999px; background: var(--ghost); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.artist-actions .artist-play { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.artist-about { display: -webkit-box; max-width: 760px; margin: 0; overflow: hidden; color: var(--dim-strong); line-height: 1.6; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .artist-about.open { display: block; }
 /* An artist is a person, here and in the search: a round picture with the name under its middle. */
 .home-card.kind-artist { text-align: center; }
@@ -113,6 +113,4 @@ const kindLabel = (card: HomeCard) => card.subtitle || t(`home.kind.${card.kind 
 html.layout-mobile .artist-hero { flex-direction: column; gap: 14px; text-align: center; }
 html.layout-mobile .artist-photo { width: 148px; height: 148px; }
 html.layout-mobile .artist-actions { justify-content: center; }
-.light-theme .artist-audience, .light-theme .artist-about { color: #6f7782; }
-.light-theme .artist-back, .light-theme .artist-actions button:not(.artist-play) { border-color: #c9d0c6; }
 </style>

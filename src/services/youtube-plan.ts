@@ -2,7 +2,8 @@
  * What the interface knows about the account's subscription. The backend decides and refuses
  * (`youtube_plan.rs`); this only shows the notice. Only a confirmed free account is told anything.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { LOCALES, translate } from '../i18n';
+import { invoke } from './native';
 import { listen } from '@tauri-apps/api/event';
 import { computed, ref } from 'vue';
 
@@ -10,7 +11,9 @@ export type YouTubePlan = 'subscriber' | 'free' | 'unconfirmed';
 export const isYouTubePlan = (value: unknown): value is YouTubePlan => value === 'subscriber' || value === 'free' || value === 'unconfirmed';
 
 /** The backend's refusal, as the code or as the sentence some commands answer with. */
-export const isPlanRefusal = (message: string) => message.includes('youtube_subscription_required') || message.includes('Contas sem assinatura');
+export const isPlanRefusal = (message: string) => message.includes('youtube_subscription_required') || message.includes('native.plan.refused')
+  // The sentence, translated on its way in: in whichever language the app was then.
+  || LOCALES.some((locale) => message.includes(translate(locale, 'native.plan.refused')));
 
 export interface PlanBridge {
   invoke(command: string): Promise<unknown>;

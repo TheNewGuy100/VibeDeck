@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalLibraryCatalog, ManagedTrackReference } from '../interfaces/library';
-import { buildSourceCards, formatBytes, isSourceId, pickCovers, normalizeLibraryName, pluralize, summarizeLibraries, uniqueLocalTracks, validateLibraryName } from './library-manager';
+import { buildSourceCards, formatBytes, isSourceId, pickCovers, normalizeLibraryName, summarizeLibraries, uniqueLocalTracks, validateLibraryName } from './library-manager';
 
 const track = (id: string, byteLength: number, available = true): ManagedTrackReference => ({
   id, managedPath: `blobs/${id}.mp3`, contentHash: id, byteLength, extension: 'mp3', fileName: `${id}.mp3`, available,
@@ -55,11 +55,6 @@ describe('formatting', () => {
     expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
     expect(formatBytes(250 * 1024 * 1024)).toBe('250 MB');
     expect(formatBytes(Number.NaN)).toBe('0 B');
-  });
-
-  it('pluralises', () => {
-    expect(pluralize(1, 'faixa', 'faixas')).toBe('1 faixa');
-    expect(pluralize(0, 'faixa', 'faixas')).toBe('0 faixas');
   });
 });
 

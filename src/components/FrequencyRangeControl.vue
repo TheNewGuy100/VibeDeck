@@ -4,6 +4,7 @@
  * kept and sent in Hz; only the way the handle travels is logarithmic. A click on the values lets them be typed.
  */
 import { computed, nextTick, ref } from 'vue';
+import { t } from '../i18n/current';
 import { LOG_POSITIONS, movedValue, shortHz, valueToPosition } from '../services/log-scale';
 
 const props = withDefaults(defineProps<{
@@ -57,15 +58,15 @@ function leaveFields(event: FocusEvent) {
   <div class="frequency-range-control">
     <div class="control-line">
       <span>{{ label }}</span>
-      <button v-if="!typing" type="button" :class="['control-value', { changed }]" :aria-label="`${label}: de ${minValue} a ${maxValue} Hz. Digitar os valores`" @click="type">{{ shortHz(minValue) }}–{{ shortHz(maxValue) }} Hz</button>
+      <button v-if="!typing" type="button" :class="['control-value', { changed }]" :aria-label="t('range.type', { label, min: minValue, max: maxValue })" @click="type">{{ shortHz(minValue) }}–{{ shortHz(maxValue) }} Hz</button>
       <span v-else ref="fields" class="frequency-values" @focusout="leaveFields" @keydown.enter="typing = false" @keydown.esc.prevent.stop="typing = false">
-        <input :value="minValue" class="control-value-input" type="number" :min="minLimit" :max="maxValue - 1" step="1" aria-label="Frequência mínima" @change="setMin(Number(($event.target as HTMLInputElement).value))" />
-        <input :value="maxValue" class="control-value-input" type="number" :min="minValue + 1" :max="maxLimit" step="1" aria-label="Frequência máxima" @change="setMax(Number(($event.target as HTMLInputElement).value))" />
+        <input :value="minValue" class="control-value-input" type="number" :min="minLimit" :max="maxValue - 1" step="1" :aria-label="t('range.min')" @change="setMin(Number(($event.target as HTMLInputElement).value))" />
+        <input :value="maxValue" class="control-value-input" type="number" :min="minValue + 1" :max="maxLimit" step="1" :aria-label="t('range.max')" @change="setMax(Number(($event.target as HTMLInputElement).value))" />
       </span>
     </div>
-    <div class="frequency-dual-slider" :style="band" :title="defaultMin === undefined ? undefined : 'Duplo clique volta ao padrão'" @dblclick="reset">
-      <input :class="['min-slider', { active: activeHandle === 'min' }]" :value="position(minValue)" type="range" min="0" :max="LOG_POSITIONS" step="1" :aria-label="`${label}: frequência mínima`" :aria-valuetext="`${minValue} Hz`" @pointerdown="activeHandle = 'min'" @focus="activeHandle = 'min'" @input="setMin(dragged($event, minValue))" />
-      <input :class="['max-slider', { active: activeHandle === 'max' }]" :value="position(maxValue)" type="range" min="0" :max="LOG_POSITIONS" step="1" :aria-label="`${label}: frequência máxima`" :aria-valuetext="`${maxValue} Hz`" @pointerdown="activeHandle = 'max'" @focus="activeHandle = 'max'" @input="setMax(dragged($event, maxValue))" />
+    <div class="frequency-dual-slider" :style="band" :title="defaultMin === undefined ? undefined : t('slider.reset')" @dblclick="reset">
+      <input :class="['min-slider', { active: activeHandle === 'min' }]" :value="position(minValue)" type="range" min="0" :max="LOG_POSITIONS" step="1" :aria-label="t('range.minOf', { label })" :aria-valuetext="`${minValue} Hz`" @pointerdown="activeHandle = 'min'" @focus="activeHandle = 'min'" @input="setMin(dragged($event, minValue))" />
+      <input :class="['max-slider', { active: activeHandle === 'max' }]" :value="position(maxValue)" type="range" min="0" :max="LOG_POSITIONS" step="1" :aria-label="t('range.maxOf', { label })" :aria-valuetext="`${maxValue} Hz`" @pointerdown="activeHandle = 'max'" @focus="activeHandle = 'max'" @input="setMax(dragged($event, maxValue))" />
     </div>
   </div>
 </template>
@@ -74,10 +75,10 @@ function leaveFields(event: FocusEvent) {
 .frequency-range-control { display: grid; gap: 3px; min-width: 0; }
 .frequency-values { display: flex; gap: 4px; }
 .frequency-dual-slider { position: relative; height: 16px; }
-.frequency-dual-slider::before { content: ''; position: absolute; top: 5.5px; right: 0; left: 0; height: 5px; border-radius: 5px; background: linear-gradient(90deg, #2b313d var(--from), var(--band) var(--from) var(--to), #2b313d var(--to)); }
+.frequency-dual-slider::before { content: ''; position: absolute; top: 5.5px; right: 0; left: 0; height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--track-empty) var(--from), var(--band) var(--from) var(--to), var(--track-empty) var(--to)); }
 .frequency-dual-slider input { position: absolute; inset: 0; z-index: 1; width: 100%; margin: 0; pointer-events: none; appearance: none; background: transparent; }
 .frequency-dual-slider input.active { z-index: 2; }
 .frequency-dual-slider input::-webkit-slider-runnable-track { height: 16px; background: transparent; }
-.frequency-dual-slider input::-webkit-slider-thumb { width: 13px; height: 13px; margin-top: 1.5px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0009; pointer-events: auto; appearance: none; cursor: pointer; }
-.frequency-dual-slider input:focus-visible::-webkit-slider-thumb { outline: 2px solid #b9f36b; outline-offset: 2px; }
+.frequency-dual-slider input::-webkit-slider-thumb { width: 13px; height: 13px; margin-top: 1.5px; border: 0; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 4px var(--drop-shadow); pointer-events: auto; appearance: none; cursor: pointer; }
+.frequency-dual-slider input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 </style>

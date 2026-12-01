@@ -1,10 +1,10 @@
 /** Draws the mascot of the new logic: the same three arcs and dots, each pair at its own depth. */
 import { drawingOrder, type ArcMotion } from './mascot-onset-response';
+import { rgb, visualizerPalette } from './visualizer-palette';
+import { t } from '../i18n/current';
 
-const COLORS: [number, number, number][] = [[255, 95, 85], [193, 166, 255], [185, 243, 107]];
-const REST: [number, number, number] = [103, 119, 151];
 const RADII = [[0.25, 0.14], [0.31, 0.18], [0.37, 0.22]] as const;
-const NAMES = ['Bass', 'Voz', 'Energia'];
+const NAMES = ['arcs.bass', 'arcs.voice', 'arcs.energy'] as const;
 
 export interface MascotOnsetLook {
   width: number;
@@ -22,6 +22,7 @@ export interface MascotOnsetLook {
 export function drawOnsetMascot(context: CanvasRenderingContext2D, arcs: ArcMotion[], look: MascotOnsetLook) {
   const { width, height, rotation, intensity } = look;
   const size = Math.min(width, height);
+  const { arcs: colors, rest } = visualizerPalette();
   context.save();
   context.translate(width / 2, height / 2);
   // The whole body only breathes with the kick.
@@ -32,8 +33,8 @@ export function drawOnsetMascot(context: CanvasRenderingContext2D, arcs: ArcMoti
     const forward = Math.min(1, Math.max(0, arc.depth));
     const scale = Math.max(0.85, 1 + arc.depth * 0.26 * look.depthGain);
     const lit = Math.min(1, Math.max(forward, arc.presence * 0.8) * intensity);
-    const peak = COLORS[index]!;
-    const color = `rgb(${peak.map((value, channel) => Math.round(REST[channel]! + (value - REST[channel]!) * lit)).join(', ')})`;
+    const peak = colors[index]!;
+    const color = `rgb(${peak.map((value, channel) => Math.round(rest[channel]! + (value - rest[channel]!) * lit)).join(', ')})`;
     const [radiusX, radiusY] = [size * RADII[index]![0] * scale, size * RADII[index]![1] * scale];
     const orientation = rotation + index * (Math.PI / 3);
 
@@ -68,6 +69,7 @@ export function drawOnsetMascot(context: CanvasRenderingContext2D, arcs: ArcMoti
 function drawIndicators(context: CanvasRenderingContext2D, arcs: ArcMotion[], width: number, height: number, counted: boolean) {
   const size = Math.min(width, height);
   const text = Math.max(11, size * 0.018);
+  const palette = visualizerPalette();
   context.save();
   context.font = `600 ${text}px "DM Sans", sans-serif`;
   context.textBaseline = 'middle';
@@ -76,15 +78,16 @@ function drawIndicators(context: CanvasRenderingContext2D, arcs: ArcMotion[], wi
   arcs.forEach((arc, index) => {
     const x = text * 2;
     const y = height - text * (2 + (arcs.length - 1 - index) * 1.8);
-    const color = `rgb(${COLORS[index]!.join(', ')})`;
+    const color = rgb(palette.arcs[index]!);
     context.globalAlpha = 0.18 + arc.flash * 0.82;
     context.fillStyle = color;
     context.beginPath();
     context.arc(x, y, text * 0.55, 0, Math.PI * 2);
     context.fill();
     context.globalAlpha = 0.75;
-    context.fillStyle = '#dce2ec';
-    context.fillText(counted ? `${NAMES[index]} ${arc.hits}` : NAMES[index]!, x + text, y);
+    context.fillStyle = palette.text;
+    const name = t(NAMES[index]!);
+    context.fillText(counted ? `${name} ${arc.hits}` : name, x + text, y);
   });
   context.restore();
 }

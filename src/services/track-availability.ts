@@ -1,3 +1,4 @@
+import { t } from '../i18n/current';
 import type { LibraryItem, UnavailableReason } from '../models/library';
 
 type MaybeUnavailable = Pick<LibraryItem, 'available' | 'unavailableReason'>;
@@ -16,9 +17,9 @@ export function unavailableReasonOf(track: MaybeUnavailable): UnavailableReason 
 }
 
 export function unavailableLabel(reason: UnavailableReason | undefined): string {
-  return reason === 'signed-out' ? 'Conecte a conta'
-    : reason === 'file-missing' ? 'Arquivo ausente'
-      : reason === 'offline' ? 'Sem rede' : 'Indisponível';
+  return reason === 'signed-out' ? t('unavailable.signedOut')
+    : reason === 'file-missing' ? t('unavailable.fileMissing')
+      : reason === 'offline' ? t('unavailable.offline') : t('track.unavailable');
 }
 
 /**
@@ -30,11 +31,11 @@ export function isOfflineBlocked(track: Pick<LibraryItem, 'source'>, offline: bo
 }
 
 export function unavailableMessage(track: MaybeUnavailable & Pick<LibraryItem, 'title'>, reason: UnavailableReason | undefined = unavailableReasonOf(track)): string {
-  if (reason === 'removed') return `“${track.title}” saiu do YouTube Music e não pode ser tocada nem baixada.`;
-  if (reason === 'offline') return `“${track.title}” não está baixada e o app está sem conexão. Só as músicas baixadas tocam agora.`;
-  if (reason === 'signed-out') return `“${track.title}” é do YouTube Music. Conecte sua conta para ouvir.`;
-  if (reason === 'file-missing') return `O arquivo de “${track.title}” não está mais no app. Importe-o de novo.`;
-  return `“${track.title}” está indisponível.`;
+  if (reason === 'removed') return t('unavailable.removed', { title: track.title });
+  if (reason === 'offline') return t('unavailable.offlineTrack', { title: track.title });
+  if (reason === 'signed-out') return t('unavailable.needsAccount', { title: track.title });
+  if (reason === 'file-missing') return t('unavailable.gone', { title: track.title });
+  return t('unavailable.other', { title: track.title });
 }
 
 /** The tracks a queue may contain: unavailable ones are skipped, keeping their order. */

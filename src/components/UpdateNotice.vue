@@ -49,9 +49,7 @@ function accept() {
 </template>
 
 <style>
-.update-dialog p { margin: 0; font-size: 13px; line-height: 1.5; color: #aab2c0; }
+.update-dialog p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--panel-soft); }
 .update-dialog .update-notes { max-height: 30vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.update-dialog .update-error { color: #ffb4a8; }
-.light-theme .update-dialog p { color: #46505c; }
-.light-theme .update-dialog .update-error { color: #a3261a; }
+.update-dialog .update-error { color: var(--danger-text); }
 </style>

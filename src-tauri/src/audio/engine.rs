@@ -1717,22 +1717,22 @@ impl AudioEngine {
     /// Shared by seeks that restart a captured-UMP stream instead of re-reading a file or URL.
     pub fn validate_seek(request: &SeekRequest) -> Result<(), String> {
         if !request.seconds.is_finite() {
-            return Err("A posição solicitada é inválida.".to_string());
+            return Err("native.audio.badPosition".to_string());
         }
         if !Self::is_active() {
-            return Err("Nenhuma faixa nativa está carregada.".to_string());
+            return Err("native.audio.noTrack".to_string());
         }
         let metadata = PLAYER_METADATA
             .get_or_init(|| Mutex::new(None))
             .lock()
             .map_err(|_| "Audio state poisoned".to_string())?
             .clone()
-            .ok_or_else(|| "Nenhuma faixa nativa está carregada.".to_string())?;
+            .ok_or_else(|| "native.audio.noTrack".to_string())?;
         if metadata.track.id != request.track_id
             || metadata.queue_generation != request.queue_generation
             || REVISION.load(Ordering::Acquire) != request.revision
         {
-            return Err("A solicitação de seek está obsoleta.".to_string());
+            return Err("native.audio.staleSeek".to_string());
         }
         Ok(())
     }
@@ -1773,7 +1773,7 @@ impl AudioEngine {
             .lock()
             .map_err(|_| "Audio state poisoned".to_string())?
             .clone()
-            .ok_or_else(|| "Nenhuma faixa nativa está carregada.".to_string())?;
+            .ok_or_else(|| "native.audio.noTrack".to_string())?;
         let paused = PAUSED.load(Ordering::Acquire);
         if let Some(state) = STOP.get() {
             if let Ok(mut current) = state.lock() {
@@ -1865,18 +1865,18 @@ impl AudioEngine {
             if let Some(activation) = current.as_mut() {
                 if request.queue_generation < activation.queue_generation {
                     return Err(
-                        "A solicitação pertence a uma geração de fila obsoleta.".to_string()
+                        "native.audio.staleQueue".to_string()
                     );
                 }
                 if !request.track_id.is_empty() && request.track_id != activation.track.id {
-                    return Err("A solicitação de repetição pertence a outra faixa.".to_string());
+                    return Err("native.audio.repeatOtherTrack".to_string());
                 }
                 if request.queue_generation == activation.queue_generation
                     && (request.base_revision != REVISION.load(Ordering::Acquire)
                         || (!request.track_id.is_empty()
                             && request.track_id != activation.track.id))
                 {
-                    return Err("A solicitação de repetição está obsoleta.".to_string());
+                    return Err("native.audio.staleRepeat".to_string());
                 }
                 activation.repeat_mode = request.repeat_mode;
                 activation.terminal_behavior = request.terminal_behavior;
@@ -2114,29 +2114,29 @@ impl AudioEngine {
 
     pub fn seek(request: SeekRequest) -> Result<(), String> {
         if !request.seconds.is_finite() {
-            return Err("A posição solicitada é inválida.".to_string());
+            return Err("native.audio.badPosition".to_string());
         }
         if !Self::is_active() {
-            return Err("Nenhuma faixa nativa está carregada.".to_string());
+            return Err("native.audio.noTrack".to_string());
         }
         let metadata = PLAYER_METADATA
             .get_or_init(|| Mutex::new(None))
             .lock()
             .map_err(|_| "Audio state poisoned".to_string())?
             .clone()
-            .ok_or_else(|| "Nenhuma faixa nativa está carregada.".to_string())?;
+            .ok_or_else(|| "native.audio.noTrack".to_string())?;
         if metadata.track.id != request.track_id
             || metadata.queue_generation != request.queue_generation
             || REVISION.load(Ordering::Acquire) != request.revision
         {
-            return Err("A solicitação de seek está obsoleta.".to_string());
+            return Err("native.audio.staleSeek".to_string());
         }
         let source = CURRENT_SOURCE
             .get_or_init(|| Mutex::new(None))
             .lock()
             .map_err(|_| "Audio state poisoned".to_string())?
             .clone()
-            .ok_or_else(|| "Nenhuma faixa nativa está carregada.".to_string())?;
+            .ok_or_else(|| "native.audio.noTrack".to_string())?;
         let paused = PAUSED.load(Ordering::Acquire);
         if let Some(state) = STOP.get() {
             if let Ok(mut current) = state.lock() {
@@ -2294,7 +2294,7 @@ impl AudioEngine {
             .lock()
             .map_err(|_| "Audio state poisoned".to_string())?;
         if activation_is_stale(&activation, metadata.as_ref()) {
-            return Err("A ativação pertence a uma geração/intenção obsoleta.".to_string());
+            return Err("native.audio.staleActivation".to_string());
         }
         *metadata = Some(activation);
         REVISION.fetch_add(1, Ordering::AcqRel);

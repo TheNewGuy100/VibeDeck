@@ -1,6 +1,7 @@
+import { t } from '../i18n/current';
 import type { LibraryItem, Playlist } from '../models/library';
 import type { PlaylistCatalogSnapshot, SavePlaylistPageRequest } from '../interfaces/library';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { decryptSecureRecord, encryptSecureRecord } from './secure-storage';
 import type { PaginationPage } from './playlist-loader';
@@ -49,7 +50,7 @@ export class GoogleSyncService {
 
   async connect(): Promise<GoogleSyncResult> {
     if (!this.clientId) {
-      throw new Error('Configure VITE_GOOGLE_CLIENT_ID para iniciar o OAuth do Google.');
+      throw new Error(t('oauth.missingClient'));
     }
 
     const port = await invoke<number>('start_oauth_listener');
@@ -62,9 +63,9 @@ export class GoogleSyncService {
 
     const callback = await this.waitForCallback();
     const callbackUrl = new URL(`http://127.0.0.1${callback}`);
-    if (callbackUrl.searchParams.get('state') !== state) throw new Error('Resposta OAuth inválida.');
+    if (callbackUrl.searchParams.get('state') !== state) throw new Error(t('oauth.badResponse'));
     const code = callbackUrl.searchParams.get('code');
-    if (!code) throw new Error(callbackUrl.searchParams.get('error') ?? 'Autorização Google cancelada.');
+    if (!code) throw new Error(callbackUrl.searchParams.get('error') ?? t('oauth.cancelled'));
     let tokens: GoogleTokens;
     try {
       const tokenBody = await invoke<string>('exchange_google_code', { code, clientId: this.clientId, redirectUri, verifier });
@@ -74,7 +75,7 @@ export class GoogleSyncService {
       let googleError: { error?: string; error_description?: string };
       try { googleError = JSON.parse(message) as { error?: string; error_description?: string }; }
       catch { throw new Error(message); }
-      throw new Error(`Google recusou o token (${googleError.error ?? 'invalid_request'}): ${googleError.error_description ?? 'resposta inválida'}`);
+      throw new Error(t('oauth.refused', { error: googleError.error ?? 'invalid_request', detail: googleError.error_description ?? t('oauth.invalidAnswer') }));
     }
     await this.storeTokens(tokens);
     return this.fetchLibrary(this.accessToken as string);
@@ -96,7 +97,7 @@ export class GoogleSyncService {
   }
 
   async resolveAudio(videoId: string, activationSequence: number, signal?: AbortSignal) {
-    if (!this.youtubeSession) throw new Error('Faça login no YouTube Music antes de reproduzir uma faixa online.');
+    if (!this.youtubeSession) throw new Error(t('oauth.signInFirst'));
     this.throwIfAborted(signal);
     const stream = await this.invokeBridge<YouTubeAudioStream>('resolve_youtube_audio_bridge', { videoId, activationSequence }, (payload) => this.validateAudioStream(payload));
     this.throwIfAborted(signal);
@@ -230,7 +231,7 @@ export class GoogleSyncService {
         seek: false;
       }>('play_youtube_audio_ump_stream', { videoId, activation });
       if (result.scope !== 'continuous_sabr_relay' || !result.audioEngineStarted) {
-        throw new Error('O relay nativo não iniciou a reprodução contínua do UMP.');
+        throw new Error(t('bridge.noRelay'));
       }
     } catch (error) {
       throw new Error(bridgeErrorMessage(error, 'play_youtube_audio_ump_stream'), { cause: error });
@@ -332,12 +333,12 @@ export class GoogleSyncService {
       if (callback) return callback;
       await new Promise((resolve) => window.setTimeout(resolve, 1000));
     }
-    throw new Error('Tempo limite aguardando autorização Google.');
+    throw new Error(t('oauth.timeout'));
   }
 
   private async fetchLibrary(accessToken: string): Promise<GoogleSyncResult> {
     const playlistsResponse = await fetch('https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50', { headers: { Authorization: `Bearer ${accessToken}` } });
-    if (!playlistsResponse.ok) throw new Error('A conta foi autorizada, mas a biblioteca não pôde ser carregada.');
+    if (!playlistsResponse.ok) throw new Error(t('oauth.noLibrary'));
     const playlistsData = await playlistsResponse.json() as { items?: Array<{ id: string; snippet: { title: string }; contentDetails: { itemCount: number } }> };
     const playlists: Playlist[] = [];
     const tracks: LibraryItem[] = [];
@@ -361,12 +362,12 @@ export class GoogleSyncService {
   }
 
   private validateArrayPayload<T>(payload: unknown, resultName: string): T[] {
-    if (!Array.isArray(payload) || payload.some((item) => !item || typeof item !== 'object')) throw new Error(`O bridge retornou ${resultName} inválidos.`);
+    if (!Array.isArray(payload) || payload.some((item) => !item || typeof item !== 'object')) throw new Error(t('bridge.badResult', { name: resultName }));
     return payload as T[];
   }
 
   private validatePlaylistPage(payload: unknown, resultName: string): YouTubePlaylistPage {
-    if (!payload || typeof payload !== 'object') throw new Error(`O bridge retornou ${resultName} inválidos.`);
+    if (!payload || typeof payload !== 'object') throw new Error(t('bridge.badResult', { name: resultName }));
     const page = payload as { tracks?: unknown; hasMore?: unknown; continuation?: unknown };
     return {
       items: this.validateArrayPayload<LibraryItem>(page.tracks, resultName),
@@ -376,19 +377,19 @@ export class GoogleSyncService {
   }
 
   private validateAudioStream(payload: unknown): YouTubeAudioStream {
-    if (!payload || typeof payload !== 'object') throw new Error('O bridge retornou um stream inválido.');
+    if (!payload || typeof payload !== 'object') throw new Error(t('bridge.badStream'));
     const stream = payload as Partial<YouTubeAudioStream>;
-    if (typeof stream.url !== 'string' || !/^https?:\/\/\S+$/i.test(stream.url)) throw new Error('O bridge retornou uma URL de stream inválida.');
-    if (typeof stream.mimeType !== 'string' || !stream.mimeType.trim()) throw new Error('O bridge retornou um tipo de mídia inválido.');
-    if (stream.bitrate !== undefined && (typeof stream.bitrate !== 'number' || !Number.isFinite(stream.bitrate))) throw new Error('O bridge retornou um bitrate inválido.');
+    if (typeof stream.url !== 'string' || !/^https?:\/\/\S+$/i.test(stream.url)) throw new Error(t('bridge.badStreamUrl'));
+    if (typeof stream.mimeType !== 'string' || !stream.mimeType.trim()) throw new Error(t('bridge.badMime'));
+    if (stream.bitrate !== undefined && (typeof stream.bitrate !== 'number' || !Number.isFinite(stream.bitrate))) throw new Error(t('bridge.badBitrate'));
     for (const value of [stream.expiresInSeconds, stream.durationSeconds]) {
-      if (value !== undefined && typeof value !== 'string' && (typeof value !== 'number' || !Number.isFinite(value))) throw new Error('O bridge retornou metadados de duração inválidos.');
+      if (value !== undefined && typeof value !== 'string' && (typeof value !== 'number' || !Number.isFinite(value))) throw new Error(t('bridge.badDuration'));
     }
     return stream as YouTubeAudioStream;
   }
 
   private throwIfAborted(signal?: AbortSignal) {
-    if (signal?.aborted) throw new DOMException('A operação do player foi cancelada.', 'AbortError');
+    if (signal?.aborted) throw new DOMException(t('bridge.playerCancelled'), 'AbortError');
   }
 }
 

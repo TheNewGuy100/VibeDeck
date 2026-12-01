@@ -24,10 +24,22 @@ class MediaUpdateArgs {
   var artworkUrl: String = ""
 }
 
+@InvokeArg
+class LanguageArgs {
+  var language: String = ""
+}
+
 /** The interface's side of the media session: it tells what is playing, [MediaPlaybackService] shows it. */
 @TauriPlugin
 class MediaControlPlugin(private val activity: Activity) : Plugin(activity) {
   private var askedForNotifications = false
+
+  @Command
+  fun setLanguage(invoke: Invoke) {
+    val language = invoke.parseArgs(LanguageArgs::class.java).language
+    if (language.isNotEmpty()) AppLanguage.save(activity, language)
+    invoke.resolve()
+  }
 
   @Command
   fun update(invoke: Invoke) {

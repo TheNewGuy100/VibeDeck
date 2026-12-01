@@ -1,3 +1,4 @@
+import { t } from '../i18n/current';
 import type { NativeAudioPlaybackDiagnostic } from '../interfaces/player';
 
 const SAFE_ERROR_CODES = new Set([
@@ -19,7 +20,7 @@ export function formatSandboxAudioDiagnostic(
   expectedPlayerActivationSequence: number,
 ): string {
   if (diagnostic.playerActivationSequence !== expectedPlayerActivationSequence) {
-    return 'Falha nativa; o diagnóstico disponível pertence a outra ativação.';
+    return t('diag.otherActivation');
   }
 
   const errorCode = diagnostic.errorCode && SAFE_ERROR_CODES.has(diagnostic.errorCode)
@@ -30,7 +31,7 @@ export function formatSandboxAudioDiagnostic(
     ? diagnostic.mediaBytes
     : 0;
 
-  return `Falha nativa: código=${errorCode}; etapa=${stage}; decoder=${diagnostic.decoderStarted ? 'sim' : 'não'}; saída=${diagnostic.outputStarted ? 'sim' : 'não'}; mídia=${mediaBytes} bytes.`;
+  return t('diag.full', { code: errorCode, stage, decoder: t(diagnostic.decoderStarted ? 'diag.yes' : 'diag.no'), output: t(diagnostic.outputStarted ? 'diag.yes' : 'diag.no'), bytes: mediaBytes });
 }
 
 export function formatSandboxPlaybackFailure(error: unknown): string {
@@ -76,5 +77,5 @@ export function formatSandboxPlaybackFailure(error: unknown): string {
     stage = 'activation';
   }
 
-  return `Falha nativa: código=${code}; etapa=${stage}.`;
+  return t('diag.short', { code, stage });
 }

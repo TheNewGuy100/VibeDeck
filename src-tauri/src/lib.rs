@@ -879,12 +879,12 @@ fn set_app_webview_visible(
 ) -> Result<(), String> {
     if label == "main" {
         return Err(
-            "A janela principal nÃ£o pode ser ocultada pelo painel de diagnÃ³stico.".to_string(),
+            "native.window.mainCannotHide".to_string(),
         );
     }
     let window = app
         .get_webview_window(&label)
-        .ok_or_else(|| format!("A WebView '{label}' nÃ£o estÃ¡ ativa."))?;
+        .ok_or_else(|| format!("native.window.webviewInactive|label={label}"))?;
     if visible {
         window.show()
     } else {
@@ -1126,7 +1126,7 @@ async fn exchange_google_code(
     verifier: String,
 ) -> Result<String, String> {
     let client_secret = option_env!("VIBE_GOOGLE_CLIENT_SECRET")
-        .ok_or_else(|| "GOOGLE_CLIENT_SECRET nÃ£o foi configurado antes do build.".to_string())?;
+        .ok_or_else(|| "native.oauth.noSecret".to_string())?;
     let response = reqwest::Client::new()
         .post("https://oauth2.googleapis.com/token")
         .form(&[
@@ -1331,7 +1331,7 @@ async fn resolve_youtube_audio(
         .get("streamingData")
         .and_then(|data| data.get("adaptiveFormats"))
         .and_then(|formats| formats.as_array())
-        .ok_or_else(|| "O YouTube nÃ£o retornou formatos de Ã¡udio para esta faixa.".to_string())?;
+        .ok_or_else(|| "native.youtube.noFormats".to_string())?;
     let selected = formats
         .iter()
         .filter(|format| {
@@ -1348,7 +1348,7 @@ async fn resolve_youtube_audio(
         })
         .ok_or_else(|| {
             write_native_log(&app, "No direct audio format returned");
-            "Nenhum stream de Ã¡udio direto foi disponibilizado.".to_string()
+            "native.youtube.noStream".to_string()
         })?;
     write_native_log(&app, "Online audio stream resolved successfully");
     Ok(
@@ -1978,12 +1978,12 @@ async fn load_youtube_playlists(app: tauri::AppHandle) -> Result<Vec<serde_json:
         }
         Err(code) if code == "youtube_session_rejected" => {
             write_native_log(&app, "YouTube native library: session rejected by the service");
-            Err("youtube_session_rejected: A sessao do YouTube Music expirou. Conecte a conta de novo.".to_string())
+            Err("youtube_session_rejected: native.youtube.sessionExpired".to_string())
         }
         Err(code) if code == youtube_plan::REFUSAL => Err(code),
         Err(code) => {
             write_native_log(&app, &format!("YouTube native library failed ({code})"));
-            Err("Nao foi possivel carregar as playlists do YouTube Music. Sincronize a sessao novamente.".to_string())
+            Err("native.youtube.playlistsFailed".to_string())
         }
     }
 }
@@ -2162,7 +2162,7 @@ async fn load_youtube_playlist_tracks(
             &format!("YouTube native browse unavailable ({code}): playlist_id={playlist_id}"),
         ),
     }
-    Err("Nao foi possivel carregar as faixas da playlist.".to_string())
+    Err("native.youtube.tracksFailed".to_string())
 }
 
 #[tauri::command]
@@ -3432,7 +3432,7 @@ async fn resolve_youtube_audio_bridge_inner(
         &app,
         "YouTube stream bridge closed after resolution timeout",
     );
-    Err("Tempo limite ao resolver o stream de Ã¡udio do YouTube Music.".to_string())
+    Err("native.youtube.streamTimeout".to_string())
 }
 
 #[cfg(windows)]
@@ -4527,9 +4527,19 @@ mod youtube_healthcheck_tests {
     }
 }
 
+/// The interface says which language it is in; only Android needs to keep it, for its notifications.
+#[tauri::command]
+fn set_app_language(language: String) {
+    #[cfg(target_os = "android")]
+    android_media::set_language(language);
+    #[cfg(not(target_os = "android"))]
+    let _ = language;
+}
+
 #[cfg(all(windows, debug_assertions))]
 fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
     tauri::generate_handler![
+        set_app_language,
         sabr::bootstrap_probe::debug_youtube_bootstrap_once,
         sabr::bootstrap_structure_probe::debug_youtube_bootstrap_structure_once,
         sabr::bootstrap_structure_probe::debug_youtube_bootstrap_structure_counted,
@@ -4664,6 +4674,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
 #[cfg(all(windows, not(debug_assertions)))]
 fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
     tauri::generate_handler![
+        set_app_language,
         get_visualizer_controls_preference,
         set_visualizer_controls_preference,
         get_serpents_preference,
@@ -4781,6 +4792,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
     #[cfg(not(target_os = "android"))]
     use android_stubs as media;
     tauri::generate_handler![
+        set_app_language,
         get_visualizer_controls_preference,
         set_visualizer_controls_preference,
         get_serpents_preference,

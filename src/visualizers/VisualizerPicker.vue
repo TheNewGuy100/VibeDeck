@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onErrorCaptured, onMounted, ref } from 'vue';
 import VisualizerCanvas, { type VisualizerKind } from './VisualizerCanvas.vue';
+import { t } from '../i18n/current';
 
 defineProps<{ modelValue: VisualizerKind }>();
 const emit = defineEmits<{ 'update:modelValue': [value: VisualizerKind] }>();
@@ -51,9 +52,9 @@ onBeforeUnmount(() => {
     <button class="visualizer-option-card" :class="{ selected: modelValue === 'spectrogram' }" type="button" :aria-pressed="modelValue === 'spectrogram'" @click="emit('update:modelValue', 'spectrogram')">
       <span class="visualizer-preview">
         <VisualizerCanvas v-if="!previewFailed" kind="spectrogram" compact />
-        <span v-else class="visualizer-preview-fallback">Preview indisponível</span>
+        <span v-else class="visualizer-preview-fallback">{{ t('visualizer.previewFailed') }}</span>
       </span>
-      <span class="visualizer-card-title"><b>Espectrograma</b><em>2D</em></span><small>Frequência ao longo do tempo</small>
+      <span class="visualizer-card-title"><b>{{ t('visualizer.spectrogram') }}</b><em>2D</em></span><small>{{ t('visualizer.spectrogramAbout') }}</small>
     </button>
   </Teleport>
 </template>
@@ -61,5 +62,5 @@ onBeforeUnmount(() => {
 <style scoped>
 .visualizer-option-card { min-width: 0; }
 .visualizer-option-card :deep(canvas) { width: 100%; height: 100%; }
-.visualizer-preview-fallback { display: grid; width: 100%; height: 100%; place-items: center; color: rgba(233, 245, 223, .58); font-size: 9px; }
+.visualizer-preview-fallback { display: grid; width: 100%; height: 100%; place-items: center; color: var(--panel-soft); font-size: 9px; }
 </style>

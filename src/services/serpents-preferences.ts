@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import { ref, watch } from 'vue';
 import { parseSerpentsPreference, type SerpentsPreference, type SetSerpentsPreferenceRequest } from '../interfaces/visualizer';
 import { defaultSerpentLights, defaultSnakeLayout, normalizeSerpentLights, normalizeSnakeLayout, type SerpentLight, type SerpentSnake } from '../visualizers/serpents-layout';

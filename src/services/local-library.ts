@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import { t } from '../i18n/current';
+import { invoke } from './native';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { LibraryItem, Playlist } from '../models/library';
@@ -27,7 +28,7 @@ export function extractNativePaths(payload: unknown): string[] {
 
 export function requireNativePaths(payload: unknown): string[] {
   const paths = extractNativePaths(payload);
-  if (!paths.length) throw new Error('A operação nativa não forneceu um caminho utilizável.');
+  if (!paths.length) throw new Error(t('local.noPath'));
   return paths;
 }
 
@@ -53,8 +54,8 @@ export function localPlaybackErrorMessage(error: unknown) {
   const normalized = normalizeBridgeError(error, 'play_local_audio');
   const detail = normalized.details?.detail;
   if (typeof detail === 'string' && detail) return detail;
-  if (normalized.code !== 'bridge_error') return `Falha de reprodução local (${normalized.code}).`;
-  return normalized.message || 'Não foi possível reproduzir o arquivo local.';
+  if (normalized.code !== 'bridge_error') return t('local.failedCode', { code: normalized.code });
+  return normalized.message || t('local.cannotPlay');
 }
 
 export function localPlaybackLogEntry(error: unknown) {
@@ -148,13 +149,13 @@ export class LocalLibraryService {
 
   async playTrack(trackId: string, managedPath: string | undefined, activation: NativePlayerActivation) {
     if (activation.track.source !== 'local' || activation.track.id !== trackId) {
-      return Promise.reject(new Error('A ativação da faixa local não corresponde ao catálogo.'));
+      return Promise.reject(new Error(t('local.activationMismatch')));
     }
     const request = { trackId, managedPath, correlationId: createCorrelationId() };
     try {
       const snapshot = await invoke<PlayerSnapshot>('play_local_audio', { request, activation });
       if (!snapshot.nativeMode || snapshot.track?.id !== trackId || snapshot.queueGeneration !== activation.queueGeneration || !snapshot.isPlaying) {
-        throw normalizeBridgeError({ code: 'activation_not_confirmed', message: 'O áudio local não confirmou o início da saída de áudio.' }, 'play_local_audio', request.correlationId);
+        throw normalizeBridgeError({ code: 'activation_not_confirmed', message: t('local.noOutput') }, 'play_local_audio', request.correlationId);
       }
       return snapshot;
     } catch (error) {

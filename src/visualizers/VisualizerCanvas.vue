@@ -6,6 +6,8 @@ import { bandRangeHz } from './audio-bands';
 import { createMascotOnsetState, quietOnsets, readOnsets, stepMascotOnsets } from './mascot-onset-response';
 import { drawOnsetMascot } from './mascot-onset-draw';
 import OnsetScope from './OnsetScope.vue';
+import { t } from '../i18n/current';
+import { onThemeChange, rgb, visualizerPalette } from './visualizer-palette';
 import type { MascotLogic } from './mascot-logic';
 import { googleSyncService } from '../services/google-sync';
 import { capDevicePixelRatio, clampSpectrogramCaptureMs, getBarsGradientPeakMix, shouldAnimateVisualizer, shouldCaptureSpectrogram, smoothVisualizerValue, SPECTROGRAM_HISTORY_MS } from './visualizer-performance';
@@ -61,6 +63,7 @@ let reducedMotionQuery: MediaQueryList | undefined;
 let handleReducedMotionChange: ((event: MediaQueryListEvent) => void) | undefined;
 let animationFrame = 0;
 let observer: ResizeObserver | undefined;
+let stopThemeWatch: (() => void) | undefined;
 let startedAt = performance.now();
 let smoothedLevels: number[] = [];
 let levelsSource: number[] | undefined;
@@ -137,16 +140,17 @@ function mixGradientColor(start: [number, number, number], end: [number, number,
 function getBarsGradient(context: CanvasRenderingContext2D, baseline: number, barHeight: number, normalizedLevel: number) {
   const heightBucket = Math.max(1, Math.round(barHeight));
   const peakMixBucket = Math.round(getBarsGradientPeakMix(normalizedLevel) * 32);
+  const { bars } = visualizerPalette();
   const key = `${heightBucket}:${peakMixBucket}`;
   const cached = barsGradientCache.get(key);
   if (cached) return cached;
   if (barsGradientCache.size >= 512) barsGradientCache.clear();
   const peakMix = peakMixBucket / 32;
   const gradient = context.createLinearGradient(0, baseline - heightBucket, 0, baseline);
-  gradient.addColorStop(0, mixGradientColor([200, 255, 109], [255, 95, 85], peakMix));
-  gradient.addColorStop(0.42, mixGradientColor([185, 243, 107], [255, 95, 85], peakMix * 0.58));
-  gradient.addColorStop(0.7, '#75df7d');
-  gradient.addColorStop(1, 'rgba(70, 141, 149, .18)');
+  gradient.addColorStop(0, mixGradientColor(bars.top, bars.hot, peakMix));
+  gradient.addColorStop(0.42, mixGradientColor(bars.middle, bars.hot, peakMix * 0.58));
+  gradient.addColorStop(0.7, bars.low);
+  gradient.addColorStop(1, bars.foot);
   barsGradientCache.set(key, gradient);
   return gradient;
 }
@@ -210,14 +214,13 @@ function drawMascot(context: CanvasRenderingContext2D, width: number, height: nu
   const orbitResponses = getMascotArcResponses(audioResponse);
   const mascotScale = 1 + depthPulse * 0.22 * props.bassSensitivity * props.bassDistance;
   context.lineWidth = Math.max(1.5, size * 0.004);
-  context.fillStyle = '#b9f36b';
   const elapsed = Math.min(50, Math.max(0, time - lastOrbitTime));
   lastOrbitTime = time;
   // The energy of the track speeds the orbits up as well, not only the bass beats.
   const orbitSpeed = 0.00028 + depthPulse * 0.0008 + audioResponse.energy * 0.0005;
   orbitPhase += elapsed * orbitSpeed * props.motion;
   const orbitRotation = orbitPhase;
-  const orbitColors = [[255, 95, 85], [193, 166, 255], [185, 243, 107]];
+  const { arcs: orbitColors, rest } = visualizerPalette();
   const sharedDepthScale = 1 + depthPulse * 0.7;
   const orbitRadii = [
     [size * 0.27 * sharedDepthScale, size * 0.15 * sharedDepthScale],
@@ -237,9 +240,9 @@ function drawMascot(context: CanvasRenderingContext2D, width: number, height: nu
     const colorAmount = Math.min(1, Math.max(0, (response - 0.12) / 0.7));
     const peakColor = orbitColors[index];
     const colorMix = colorAmount * props.intensity;
-    const red = Math.round(103 + (peakColor[0] - 103) * colorMix);
-    const green = Math.round(119 + (peakColor[1] - 119) * colorMix);
-    const blue = Math.round(151 + (peakColor[2] - 151) * colorMix);
+    const red = Math.round(rest[0] + (peakColor[0] - rest[0]) * colorMix);
+    const green = Math.round(rest[1] + (peakColor[1] - rest[1]) * colorMix);
+    const blue = Math.round(rest[2] + (peakColor[2] - rest[2]) * colorMix);
     context.strokeStyle = `rgb(${red}, ${green}, ${blue})`;
     context.lineWidth = Math.min(size * 0.006, Math.max(1.5, size * (0.003 + response * 0.002 + depthPulse * 0.001)));
     context.beginPath();
@@ -248,7 +251,7 @@ function drawMascot(context: CanvasRenderingContext2D, width: number, height: nu
     context.restore();
   }
   context.globalAlpha = 1;
-  const colors = ['#ff5f55', '#c1a6ff', '#b9f36b'];
+  const colors = orbitColors.map(rgb);
   [0.11, 0.52, 0.84].forEach((position, index) => {
     const angle = orbitPhase * (index === 0 ? 2.1 : 1.45 + index * 0.12) + index * 2.1;
     const orientation = orbitRotation + index * (Math.PI / 3);
@@ -394,14 +397,15 @@ function drawSerpents(context: CanvasRenderingContext2D, width: number, height: 
 }
 
 function drawSpectrogram(context: CanvasRenderingContext2D, width: number, height: number, time: number) {
-  context.fillStyle = '#03070b';
+  const look = visualizerPalette().spectrogram;
+  context.fillStyle = look.background;
   context.fillRect(0, 0, width, height);
   if (isIdle()) {
     const sweep = (Math.sin(time * 0.00045) + 1) * 0.5;
     const glow = context.createLinearGradient(width * sweep - width * 0.18, 0, width * sweep + width * 0.18, 0);
-    glow.addColorStop(0, 'rgba(90, 220, 190, 0)');
-    glow.addColorStop(0.5, 'rgba(90, 220, 190, 0.12)');
-    glow.addColorStop(1, 'rgba(90, 220, 190, 0)');
+    glow.addColorStop(0, `rgba(${look.sweep}, 0)`);
+    glow.addColorStop(0.5, `rgba(${look.sweep}, 0.12)`);
+    glow.addColorStop(1, `rgba(${look.sweep}, 0)`);
     context.fillStyle = glow;
     context.fillRect(0, 0, width, height);
   }
@@ -424,7 +428,7 @@ function drawSpectrogram(context: CanvasRenderingContext2D, width: number, heigh
       const energy = Math.min(1, Math.max(0, (rawEnergy - spectrogramMinIntensity.value) / Math.max(0.01, spectrogramMaxIntensity.value - spectrogramMinIntensity.value)));
       const hue = 195 - (rowIndex / column.levels.length) * 210;
       const alpha = 0.08 + energy * 0.92;
-      context.fillStyle = `hsla(${hue}, 88%, ${35 + energy * 35}%, ${alpha})`;
+      context.fillStyle = `hsla(${hue}, 88%, ${look.lightness(energy)}%, ${alpha})`;
       context.fillRect(columnIndex * columnWidth, height - (rowIndex + 1) * rowHeight, Math.ceil(columnWidth + 1), Math.ceil(rowHeight + 1));
     });
   });
@@ -524,6 +528,11 @@ onMounted(() => {
   handleReducedMotionChange = (event: MediaQueryListEvent) => { prefersReducedMotion.value = event.matches; };
   reducedMotionQuery.addEventListener?.('change', handleReducedMotionChange);
   context = canvas.value?.getContext('2d') ?? undefined;
+  stopThemeWatch = onThemeChange(() => {
+    barsGradientCache.clear();
+    // A drawing that is moving takes the new colours on its next frame.
+    if (!props.active && !isIdle()) render();
+  });
   observer = new ResizeObserver(resize);
   if (canvas.value) observer.observe(canvas.value);
   if (props.visible) animationFrame = requestAnimationFrame(render);
@@ -532,6 +541,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cancelAnimationFrame(animationFrame);
   observer?.disconnect();
+  stopThemeWatch?.();
   if (reducedMotionQuery && handleReducedMotionChange) reducedMotionQuery.removeEventListener?.('change', handleReducedMotionChange);
 });
 </script>
@@ -541,33 +551,33 @@ onBeforeUnmount(() => {
     <canvas ref="canvas" class="visualizer-canvas" aria-hidden="true" @pointermove="handleSpectrogramPointerMove" @pointerleave="hideSpectrogramTooltip" />
     <OnsetScope v-if="mascotScope && kind === 'mascot' && !compact" :active="active" :line="mascotLogic !== 'flow'" :ranges="onsetRanges" />
     <div v-if="kind === 'spectrogram' && !compact" class="spectrogram-intensity-control">
-      <strong>Faixa de intensidade</strong>
-      <label><span>Mínimo <b>{{ Math.round(spectrogramMinIntensity * 100) }}%</b></span><input v-model.number="spectrogramMinIntensity" type="range" min="0" :max="Math.max(0, spectrogramMaxIntensity - 0.01)" step="0.01" /></label>
-      <label><span>Máximo <b>{{ Math.round(spectrogramMaxIntensity * 100) }}%</b></span><input v-model.number="spectrogramMaxIntensity" type="range" :min="Math.min(0.99, spectrogramMinIntensity + 0.01)" max="1" step="0.01" /></label>
-      <label><span>Captura <b>{{ spectrogramCaptureMs }} ms</b></span><input v-model.number="spectrogramCaptureMs" type="range" min="10" max="100" step="5" /></label>
+      <strong>{{ t('spectrogram.range') }}</strong>
+      <label><span>{{ t('spectrogram.min') }} <b>{{ Math.round(spectrogramMinIntensity * 100) }}%</b></span><input v-model.number="spectrogramMinIntensity" type="range" min="0" :max="Math.max(0, spectrogramMaxIntensity - 0.01)" step="0.01" /></label>
+      <label><span>{{ t('spectrogram.max') }} <b>{{ Math.round(spectrogramMaxIntensity * 100) }}%</b></span><input v-model.number="spectrogramMaxIntensity" type="range" :min="Math.min(0.99, spectrogramMinIntensity + 0.01)" max="1" step="0.01" /></label>
+      <label><span>{{ t('spectrogram.capture') }} <b>{{ spectrogramCaptureMs }} ms</b></span><input v-model.number="spectrogramCaptureMs" type="range" min="10" max="100" step="5" /></label>
     </div>
   </div>
   <Teleport to="body">
     <div v-if="spectrogramTooltip && kind === 'spectrogram'" ref="spectrogramTooltipElement" class="spectrogram-tooltip" :style="{ left: `${spectrogramTooltip.x}px`, top: `${spectrogramTooltip.y}px` }">
-      <strong>{{ spectrogramTooltip.timeAgo < 0.01 ? 'Agora' : `-${spectrogramTooltip.timeAgo.toFixed(2)} s` }}</strong>
+      <strong>{{ spectrogramTooltip.timeAgo < 0.01 ? t('spectrogram.now') : `-${spectrogramTooltip.timeAgo.toFixed(2)} s` }}</strong>
       <span>{{ formatFrequency(spectrogramTooltip.lowHz) }} - {{ formatFrequency(spectrogramTooltip.highHz) }}</span>
-      <span>Intensidade: {{ Math.round(spectrogramTooltip.intensity * 100) }}%</span>
+      <span>{{ t('spectrogram.intensity', { percent: Math.round(spectrogramTooltip.intensity * 100) }) }}</span>
     </div>
   </Teleport>
 </template>
 
 <style scoped>
-.spectrogram-tooltip { position: fixed; z-index: 20; min-width: 142px; padding: 8px 10px; border: 1px solid rgba(185, 243, 107, .45); border-radius: 7px; color: #e9f5df; background: rgba(7, 12, 15, .94); box-shadow: 0 8px 24px rgba(0, 0, 0, .3); pointer-events: none; font-size: 10px; line-height: 1.45; }
+.spectrogram-tooltip { position: fixed; z-index: 20; min-width: 142px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--accent-line) 45%, transparent); border-radius: 7px; color: var(--card-text); background: color-mix(in srgb, var(--stage-panel) 94%, transparent); box-shadow: 0 8px 24px var(--drop-shadow); pointer-events: none; font-size: 10px; line-height: 1.45; }
 .spectrogram-tooltip strong, .spectrogram-tooltip span { display: block; }
-.spectrogram-tooltip strong { color: #b9f36b; font-size: 11px; }
-.spectrogram-tooltip span { color: rgba(233, 245, 223, .72); }
+.spectrogram-tooltip strong { color: var(--accent-ink); font-size: 11px; }
+.spectrogram-tooltip span { color: var(--panel-soft); }
 .visualizer-canvas-shell { width: 100%; height: 100%; min-height: 0; position: relative; }
-:global(.playlist-visualizer.visualizer-canvas-shell) { position: fixed !important; top: 72px; right: 0; bottom: 92px; left: 244px; z-index: 0; width: auto; height: auto; margin: 0; opacity: .18; pointer-events: none; }
-.spectrogram-intensity-control { width: 190px; padding: 9px 11px; position: absolute; top: 14px; left: 14px; z-index: 4; border: 1px solid rgba(255, 255, 255, .14); border-radius: 9px; color: rgba(255, 255, 255, .82); background: rgba(5, 8, 12, .78); backdrop-filter: blur(10px); font-size: 10px; }
-.spectrogram-intensity-control strong { display: block; margin-bottom: 8px; color: #b9f36b; }
+:global(.playlist-visualizer.visualizer-canvas-shell) { position: fixed !important; top: 72px; right: 0; bottom: 92px; left: 244px; z-index: 0; width: auto; height: auto; margin: 0; opacity: var(--backdrop-art-strength); pointer-events: none; }
+.spectrogram-intensity-control { width: 190px; padding: 9px 11px; position: absolute; top: 14px; left: 14px; z-index: 4; border: 1px solid var(--ghost-line); border-radius: 9px; color: var(--card-text); background: color-mix(in srgb, var(--stage-panel) 78%, transparent); backdrop-filter: blur(10px); font-size: 10px; }
+.spectrogram-intensity-control strong { display: block; margin-bottom: 8px; color: var(--accent-ink); }
 .spectrogram-intensity-control label, .spectrogram-intensity-control span { display: grid; gap: 4px; }
 .spectrogram-intensity-control label + label { margin-top: 8px; }
 .spectrogram-intensity-control span { display: flex; justify-content: space-between; }
-.spectrogram-intensity-control b { color: #b9f36b; }
-.spectrogram-intensity-control input { width: 100%; accent-color: #b9f36b; }
+.spectrogram-intensity-control b { color: var(--accent-ink); }
+.spectrogram-intensity-control input { width: 100%; accent-color: var(--accent-line); }
 </style>

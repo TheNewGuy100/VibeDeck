@@ -22,20 +22,20 @@
 .tv-layout .sidebar .topbar .search-box { width: 100%; min-height: 56px; }
 .tv-layout .sidebar .topbar .search-box input { font-size: 20px; }
 .tv-layout .tv-recent-searches { display: flex; flex-wrap: wrap; gap: 8px; }
-.tv-recent-chip, .tv-recent-clear { min-height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: inherit; font: inherit; font-size: 18px; cursor: pointer; }
+.tv-recent-chip, .tv-recent-clear { min-height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--ghost-line); background: var(--ghost); color: inherit; font: inherit; font-size: 18px; cursor: pointer; }
 .tv-recent-clear { opacity: .75; }
-.tv-recent-chip:focus-visible, .tv-recent-clear:focus-visible, .tv-layout .search-box:focus-within { outline: 3px solid #fff; outline-offset: 3px; }
+.tv-recent-chip:focus-visible, .tv-recent-clear:focus-visible, .tv-layout .search-box:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .tv-layout .sidebar .topbar .header-settings { margin-left: 0; width: 100%; justify-content: center; }
 .tv-layout .content { padding-top: 28px; }
 .tv-layout .playlist-visualizer, .tv-layout .visualizer-drawer { top: 0; }
 
 .setting-row > span:first-child { min-width: 0; }
-.setting-row > .theme-switch { flex: 0 0 auto; flex-wrap: nowrap; }
-.setting-row .theme-switch button { white-space: nowrap; }
+.setting-row > .segmented { flex: 0 0 auto; flex-wrap: nowrap; }
+.setting-row .segmented button { white-space: nowrap; }
 
 /* TV rail: the side menu is an icon rail until focus (or the menu toggle) opens it over the content. */
 .tv-layout .sidebar { width: 96px; overflow: hidden; transition: width 180ms ease; }
-.tv-layout .sidebar.open, .tv-layout .sidebar:focus-within { width: 380px; z-index: var(--z-panel); box-shadow: 14px 0 40px #000a; }
+.tv-layout .sidebar.open, .tv-layout .sidebar:focus-within { width: 380px; z-index: var(--z-panel); box-shadow: 14px 0 40px var(--lift-shadow); }
 .tv-layout .sidebar:not(.open):not(:focus-within) .nav-item { font-size: 0; justify-content: center; padding-left: 0; padding-right: 0; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .nav-item > span { font-size: 24px; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .section-label,
@@ -47,7 +47,7 @@
 .tv-layout .app-shell { grid-template-columns: 96px minmax(0, 1fr); }
 .tv-layout .nav-toggle { display: grid; width: 56px; height: 56px; margin: 0 auto 8px; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .brand-logo { width: 56px; height: 56px; object-fit: cover; object-position: left center; }
-.tv-layout .nav-toggle { background: #161b25; border: 1px solid #2a3140; border-radius: 14px; color: #d8dde6; font-size: 22px; }
+.tv-layout .nav-toggle { background: var(--button-bg); border: 1px solid var(--field-border); border-radius: 14px; color: var(--panel-text); font-size: 22px; }
 /* Collapsed rail: every item shares one 56px column, so icons, hearts and playlist dots line up on the same axis. */
 .tv-layout .sidebar:not(.open):not(:focus-within) { padding-left: 0; padding-right: 0; align-items: stretch; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .main-nav,
@@ -58,19 +58,19 @@
 .tv-layout .sidebar:not(.open):not(:focus-within) .nav-item > span { width: 24px; text-align: center; display: inline-block; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button { display: flex; align-items: center; justify-content: center; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button > * { display: none; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #7c8493; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--idle-dot); }
 
 /* TV now-playing panel: the right side, full height above the player. The visualizer shows through it. */
 .tv-layout .queue-widget { position: fixed; top: 0; right: 0; bottom: 92px; width: min(480px, 36vw); pointer-events: none; }
 .tv-layout .queue-trigger { display: none; }
-.tv-layout .queue-backdrop { background: #05060966; }
-.tv-layout .queue-panel { pointer-events: auto; position: absolute; inset: 0; width: auto; max-height: none; border-radius: 0; border: 0; border-left: 1px solid #303744; background: #0b0e14b3; }
-.tv-layout .queue-now { display: flex; gap: 18px; align-items: center; padding: 28px 28px 22px; border-bottom: 1px solid #2a3140; }
-.queue-now-cover { width: 150px; height: 150px; flex: 0 0 auto; border-radius: 16px; overflow: hidden; box-shadow: 0 16px 40px #000a; }
+.tv-layout .queue-backdrop { background: var(--backdrop); }
+.tv-layout .queue-panel { pointer-events: auto; position: absolute; inset: 0; width: auto; max-height: none; border-radius: 0; border: 0; border-left: 1px solid var(--panel-border); background: color-mix(in srgb, var(--stage) 70%, transparent); }
+.tv-layout .queue-now { display: flex; gap: 18px; align-items: center; padding: 28px 28px 22px; border-bottom: 1px solid var(--panel-border); }
+.queue-now-cover { width: 150px; height: 150px; flex: 0 0 auto; border-radius: 16px; overflow: hidden; box-shadow: 0 16px 40px var(--drop-shadow); }
 .queue-now-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.queue-now small { display: block; color: #b9f36b; font-size: 12px; letter-spacing: .12em; }
+.queue-now small { display: block; color: var(--accent-ink); font-size: 12px; letter-spacing: .12em; }
 .queue-now strong { display: block; margin-top: 6px; font-size: 22px; line-height: 1.25; }
-.queue-now span { display: block; margin-top: 4px; color: #9aa3b2; font-size: 16px; }
+.queue-now span { display: block; margin-top: 4px; color: var(--panel-muted); font-size: 16px; }
 
 :root { --z-player-screen: 45; }
 html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 44; visibility: visible; }
@@ -85,7 +85,7 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
    the screen, the cover with the title and artist sit at the top left, and the controls at the bottom. The queue waits
    at the right edge, only a sliver showing, and slides in when focus reaches it (to pick another track). */
 :root { --z-player-screen: 45; --tv-queue-peek: 72px; --tv-queue-width: 520px; --tv-player-inset: 96px; }
-.tv-layout .tv-player-screen { position: fixed; inset: 0; z-index: var(--z-player-screen); display: block; transform: translateX(100%); transition: transform 260ms ease; background: linear-gradient(180deg, #05070cc7 0%, #05070c40 38%, #05070c40 62%, #05070cd9 100%); }
+.tv-layout .tv-player-screen { position: fixed; inset: 0; z-index: var(--z-player-screen); display: block; transform: translateX(100%); transition: transform 260ms ease; background: linear-gradient(180deg, color-mix(in srgb, var(--stage) 78%, transparent) 0%, color-mix(in srgb, var(--stage) 25%, transparent) 38%, color-mix(in srgb, var(--stage) 25%, transparent) 62%, color-mix(in srgb, var(--stage) 85%, transparent) 100%); }
 .tv-layout .tv-player-screen.open { transform: none; }
 .tv-layout.tv-player-open .content, .tv-layout.tv-player-open .sidebar { visibility: hidden; }
 .tv-layout .tv-player-screen .queue-backdrop, .tv-layout .tv-player-screen .queue-now, .tv-layout .tv-player-screen .player-tools { display: none; }
@@ -93,11 +93,11 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .tv-layout .tv-player-screen .player-bar { position: absolute; inset: 0; width: auto; height: auto; display: block; padding: 0; background: transparent; border: 0; }
 /* The track's block (cover, title, artist) and the controls share one box: inset from the edges, with a width limit. */
 .tv-layout .tv-player-screen .now-playing { position: absolute; top: 72px; left: var(--tv-player-inset); right: calc(var(--tv-queue-peek) + var(--tv-player-inset)); display: flex; flex-direction: row; align-items: center; gap: 32px; max-width: 920px; margin: 0 auto; text-align: left; }
-.tv-layout .tv-player-screen .mini-cover { width: 176px; height: 176px; flex: 0 0 auto; border-radius: 18px; font-size: 64px; box-shadow: 0 20px 52px #000b; }
+.tv-layout .tv-player-screen .mini-cover { width: 176px; height: 176px; flex: 0 0 auto; border-radius: 18px; font-size: 64px; box-shadow: 0 20px 52px var(--drop-shadow); }
 .tv-layout .tv-player-screen .now-playing > div { min-width: 0; }
 .tv-layout .tv-player-screen .now-playing strong { font-size: 46px; line-height: 1.2; }
 .tv-layout .tv-player-screen:not(.open) .marquee-text { animation-play-state: paused; }
-.tv-layout .tv-player-screen .now-playing small { margin-top: 12px; overflow: hidden; font-size: 24px; color: #b4bccb; white-space: nowrap; text-overflow: ellipsis; }
+.tv-layout .tv-player-screen .now-playing small { margin-top: 12px; overflow: hidden; font-size: 24px; color: var(--text-soft); white-space: nowrap; text-overflow: ellipsis; }
 .tv-layout .tv-player-screen .now-playing button { width: 56px; height: 56px; flex: 0 0 auto; }
 
 .tv-layout .tv-player-screen .player-controls { position: absolute; left: var(--tv-player-inset); right: calc(var(--tv-queue-peek) + var(--tv-player-inset)); bottom: 56px; display: grid; gap: 22px; justify-items: center; width: auto; }
@@ -107,18 +107,18 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .tv-layout .tv-player-screen .control-buttons svg { width: 34px; height: 34px; }
 .tv-layout .tv-player-screen .progress, .tv-layout .tv-player-screen .time-label { width: 100%; }
 .tv-layout .tv-player-screen .time-label { font-size: 18px; }
-.tv-layout .tv-player-screen button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.tv-layout .tv-player-screen button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 4px; }
 /* Repeat is teleported into the transport row, so it slides and fades with the player. It hangs to the left of the
    row, which keeps Play in the middle. */
 .tv-layout .tv-player-screen .repeat-slot { position: absolute; top: 50%; right: calc(100% + 40px); display: flex; transform: translateY(-50%); }
 .tv-layout .tv-player-screen .repeat-slot .repeat-control { position: relative; inset: auto; z-index: auto; width: 56px; height: 56px; }
-.tv-layout .tv-player-screen .repeat-slot .repeat-control:not(.playlist, .track) { color: #a4abba; background: #1a1e27; }
+.tv-layout .tv-player-screen .repeat-slot .repeat-control:not(.playlist, .track) { color: var(--panel-soft); background: var(--control-fill); }
 .tv-layout .tv-player-screen .repeat-slot .repeat-control svg { width: 22px; height: 22px; }
 
 .tv-layout .tv-player-screen .queue-widget { position: absolute; top: 0; right: 0; bottom: 0; width: var(--tv-queue-width); transform: translateX(calc(100% - var(--tv-queue-peek))); transition: transform 240ms ease; pointer-events: auto; }
 .tv-layout .tv-player-screen .queue-widget:focus-within { transform: none; }
-.tv-layout .tv-player-screen .queue-panel { position: relative; inset: auto; width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0; border-left: 1px solid #303744; background: #0b0e14e6; animation: none; }
-.tv-layout .tv-player-screen .queue-widget:not(:focus-within) .queue-panel { background: linear-gradient(90deg, #0b0e14cc, #0b0e14f2 40%); }
+.tv-layout .tv-player-screen .queue-panel { position: relative; inset: auto; width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0; border-left: 1px solid var(--panel-border); background: color-mix(in srgb, var(--stage) 90%, transparent); animation: none; }
+.tv-layout .tv-player-screen .queue-widget:not(:focus-within) .queue-panel { background: linear-gradient(90deg, color-mix(in srgb, var(--stage) 80%, transparent), color-mix(in srgb, var(--stage) 95%, transparent) 40%); }
 /* The queue is part of the player screen on TV: it is not closed on its own. */
 .tv-layout .tv-player-screen .queue-close { display: none; }
 .tv-layout .tv-player-screen .player-controls { justify-items: stretch; }
@@ -143,7 +143,7 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 /* Open menu: the account and sync controls sized for the TV, full width of the menu. */
 .tv-layout .sidebar .sync-root { width: 100%; position: relative; }
 .tv-layout .sidebar .sync-panel { left: 0; right: 0; width: auto; }
-.tv-layout .sidebar .hub-button:focus-visible, .tv-layout .sidebar .header-settings:focus-visible, .tv-layout .sidebar .nav-item:focus-visible, .tv-layout .sidebar .playlist-item:focus-visible, .tv-layout .sidebar .nav-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.tv-layout .sidebar .hub-button:focus-visible, .tv-layout .sidebar .header-settings:focus-visible, .tv-layout .sidebar .nav-item:focus-visible, .tv-layout .sidebar .playlist-item:focus-visible, .tv-layout .sidebar .nav-toggle:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 
 /* The visualizer is back behind the content, filling the area right of the rail. */
 .tv-layout .playlist-visualizer.visualizer-canvas-shell { top: 0; left: 96px; bottom: 0; }
@@ -172,8 +172,8 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 
 /* Collapsed rail: the nav items are buttons in the same 56px boxes as the controls above, the active one marked. */
 .tv-layout .sidebar:not(.open):not(:focus-within) .main-nav { gap: 10px; margin-top: 8px; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item { height: 56px; border-radius: 16px; background: #161b25; border: 1px solid #2a3140; }
-.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item.active { background: #1f2a18; border-color: #b9f36b66; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item { height: 56px; border-radius: 16px; background: var(--button-bg); border: 1px solid var(--panel-border); }
+.tv-layout .sidebar:not(.open):not(:focus-within) .nav-item.active { background: var(--item-active-bg); border-color: var(--accent-line); }
 .tv-layout .sidebar:not(.open):not(:focus-within) .nav-item > span { font-size: 22px; line-height: 1; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section { margin-top: 18px; }
 /* The brand mark: only the planet, centered in the rail (the wordmark would be cut). */
@@ -188,19 +188,19 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
      (or a mouse over it) it opens to the left with the title, the artist and an arrow.
    The pulse is a CSS animation tied to playing, not to the audio, so it costs nothing per frame on a TV chip. */
 .tv-edge { display: none; }
-.tv-layout .tv-edge { display: block; position: fixed; top: 0; right: 0; bottom: 0; width: 3px; z-index: var(--z-panel); background: #3a4150; pointer-events: none; transition: background .3s ease; }
-.tv-layout .tv-edge::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 120px; background: linear-gradient(270deg, #b9f36b2e, transparent); opacity: 0; transition: opacity .3s ease; }
+.tv-layout .tv-edge { display: block; position: fixed; top: 0; right: 0; bottom: 0; width: 3px; z-index: var(--z-panel); background: var(--panel-border); pointer-events: none; transition: background .3s ease; }
+.tv-layout .tv-edge::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 120px; background: linear-gradient(270deg, color-mix(in srgb, var(--accent-line) 18%, transparent), transparent); opacity: 0; transition: opacity .3s ease; }
 /* Animations here move only transform and opacity: height or box-shadow would repaint on every frame. */
-.tv-layout .tv-edge.playing { background: #b9f36b; box-shadow: 0 0 14px #b9f36baa; animation: tv-edge-pulse 2.4s ease-in-out infinite; }
+.tv-layout .tv-edge.playing { background: var(--accent-line); box-shadow: 0 0 14px color-mix(in srgb, var(--accent-line) 67%, transparent); animation: tv-edge-pulse 2.4s ease-in-out infinite; }
 .tv-layout .tv-edge.playing::before { animation: tv-edge-bleed 2.4s ease-in-out infinite; }
 .tv-layout .tv-edge[data-hint]::before { animation: none; opacity: 1; }
 @keyframes tv-edge-pulse { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 @keyframes tv-edge-bleed { 0%, 100% { opacity: .3; } 50% { opacity: .7; } }
 
 .tv-player-tab { display: none; }
-.tv-layout .tv-player-tab { display: flex; align-items: center; position: fixed; right: 3px; top: 50%; transform: translateY(-50%); z-index: calc(var(--z-panel) + 1); padding: 8px; border: 1px solid #2a3140; border-right: 0; border-radius: 18px 0 0 18px; background: #11151df2; color: #e6e9ef; font: inherit; text-align: left; box-shadow: -12px 0 32px #0009; cursor: pointer; }
-.tv-tab-cover { position: relative; flex: 0 0 auto; width: 60px; height: 60px; padding: 3px; border-radius: 15px; background: conic-gradient(#b9f36b calc(var(--progress, 0) * 1turn), #ffffff1c 0); }
-.tv-tab-cover img, .tv-tab-fallback { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 12px; object-fit: cover; background: #1b2130; color: #9aa3b2; font-size: 24px; }
+.tv-layout .tv-player-tab { display: flex; align-items: center; position: fixed; right: 3px; top: 50%; transform: translateY(-50%); z-index: calc(var(--z-panel) + 1); padding: 8px; border: 1px solid var(--panel-border); border-right: 0; border-radius: 18px 0 0 18px; background: var(--float-bg-blur); color: var(--card-text); font: inherit; text-align: left; box-shadow: -12px 0 32px var(--drop-shadow); cursor: pointer; }
+.tv-tab-cover { position: relative; flex: 0 0 auto; width: 60px; height: 60px; padding: 3px; border-radius: 15px; background: conic-gradient(var(--accent-line) calc(var(--progress, 0) * 1turn), var(--hover-wash) 0); }
+.tv-tab-cover img, .tv-tab-fallback { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 12px; object-fit: cover; background: var(--chip-bg); color: var(--panel-muted); font-size: 24px; }
 .tv-tab-eq { position: absolute; left: 50%; bottom: 9px; display: flex; align-items: flex-end; gap: 3px; height: 16px; transform: translateX(-50%); opacity: 0; transition: opacity .25s ease; }
 .tv-tab-eq i { width: 4px; height: 16px; transform: scaleY(.31); transform-origin: bottom; border-radius: 2px; background: #b9f36b; box-shadow: 0 0 6px #000c; }
 .tv-player-tab.playing .tv-tab-eq { opacity: 1; }
@@ -210,11 +210,11 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 @keyframes tv-eq { 0%, 100% { transform: scaleY(.31); } 50% { transform: scaleY(1); } }
 .tv-tab-text, .tv-tab-arrow { max-width: 0; overflow: hidden; opacity: 0; white-space: nowrap; transition: max-width .25s ease, opacity .2s ease, margin .25s ease; }
 .tv-tab-text strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 17px; }
-.tv-tab-text small { display: block; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; color: #9aa3b2; font-size: 14px; }
-.tv-tab-arrow { color: #b9f36b; font-size: 32px; line-height: 1; }
+.tv-tab-text small { display: block; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; color: var(--panel-muted); font-size: 14px; }
+.tv-tab-arrow { color: var(--accent-ink); font-size: 32px; line-height: 1; }
 .tv-player-tab[data-hint] .tv-tab-text, .tv-player-tab:hover .tv-tab-text { max-width: 280px; margin-left: 14px; opacity: 1; }
 .tv-player-tab[data-hint] .tv-tab-arrow, .tv-player-tab:hover .tv-tab-arrow { max-width: 32px; margin: 0 8px 0 12px; opacity: 1; }
-.tv-player-tab[data-hint] { border-color: #b9f36b66; }
+.tv-player-tab[data-hint] { border-color: var(--accent-line); }
 @media (prefers-reduced-motion: reduce) {
   .tv-layout .tv-edge.playing, .tv-layout .tv-edge.playing::before, .tv-player-tab.playing .tv-tab-eq i { animation: none; }
 }
@@ -230,22 +230,22 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .tv-layout .sidebar .search-box { order: 1; }
 .tv-layout .sidebar .tv-recent-searches { order: 2; }
 .tv-layout .sidebar .main-nav { order: 3; margin-top: 0; }
-.tv-layout .sidebar .playlist-section { order: 4; margin-top: 0; padding-top: 14px; border-top: 1px solid #1f2430; }
-.tv-layout .sidebar .sync-root { order: 5; margin-top: auto; padding-top: 14px; border-top: 1px solid #1f2430; }
+.tv-layout .sidebar .playlist-section { order: 4; margin-top: 0; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.tv-layout .sidebar .sync-root { order: 5; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .tv-layout .sidebar .connectivity-slot { order: 6; }
 .tv-layout .sidebar .header-settings { order: 8; }
 
 /* The account, a card in the open menu and its avatar in the rail. Settings follows it as a full row. */
-.tv-layout .sidebar .topbar .header-settings { display: flex; gap: 12px; width: 100%; height: auto; margin: 0; border-radius: 16px; background: #151923; }
+.tv-layout .sidebar .topbar .header-settings { display: flex; gap: 12px; width: 100%; height: auto; margin: 0; border-radius: 16px; background: var(--button-bg); }
 .tv-layout .sidebar .topbar .header-settings .btn-label { display: inline; }
-.tv-layout .sidebar .hub-button { width: 100%; min-height: 72px; justify-content: flex-start; gap: 14px; padding: 12px 16px; border-radius: 16px; background: #12151c; text-align: left; }
+.tv-layout .sidebar .hub-button { width: 100%; min-height: 72px; justify-content: flex-start; gap: 14px; padding: 12px 16px; border-radius: 16px; background: var(--panel-bg); text-align: left; }
 .tv-layout .sidebar .hub-button .hub-chip { display: none; }
-.tv-layout .sidebar .hub-button .hub-avatar { width: 46px; height: 46px; color: #231a3d; background: #c1a6ff; }
+.tv-layout .sidebar .hub-button .hub-avatar { width: 46px; height: 46px; color: var(--avatar-text); background: var(--avatar-bg); }
 .tv-layout .sidebar .hub-button .hub-text { display: grid; gap: 3px; min-width: 0; }
 .tv-layout .sidebar .hub-text strong { font-size: 17px; }
-.tv-layout .sidebar .hub-button .hub-text small { display: block; color: #9aa3b2; font-size: 14px; }
-.tv-layout .sidebar .hub-button.noAccess .hub-text small { color: #ffd978; }
-.tv-layout .sidebar .hub-button.problem .hub-text small { color: #ffb4ac; }
+.tv-layout .sidebar .hub-button .hub-text small { display: block; color: var(--panel-muted); font-size: 14px; }
+.tv-layout .sidebar .hub-button.noAccess .hub-text small { color: var(--warn-text); }
+.tv-layout .sidebar .hub-button.problem .hub-text small { color: var(--danger-text); }
 /* The wrapper takes the icon column too, so the avatar sits centered in the rail. */
 .tv-layout .sidebar:not(.open):not(:focus-within) .sync-root { width: 56px; align-self: center; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .hub-button { width: 56px; min-height: 56px; justify-content: center; padding: 0; background: transparent; }
@@ -258,7 +258,7 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .playlist-thumb { display: none; }
 .tv-layout .playlist-thumb { position: relative; display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; overflow: hidden; border-radius: 10px; color: #dfe4ec; font-size: 16px; font-weight: 700; }
 .tv-layout .playlist-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.tv-layout .playlist-thumb.queued { box-shadow: 0 0 0 2px #b9f36b; }
+.tv-layout .playlist-thumb.queued { box-shadow: 0 0 0 2px var(--accent-line); }
 .tv-layout .playlist-thumb .tv-tab-eq { bottom: 6px; height: 12px; }
 .tv-layout .playlist-thumb.playing .tv-tab-eq { opacity: 1; }
 /* Still bars here: animated inside the scrolling menu, they alone took Home from 59 to 30 FPS on a TV. */
@@ -273,7 +273,7 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section button { min-height: 52px; }
 .tv-layout .sidebar:not(.open):not(:focus-within) .playlist-more,
 .tv-layout .sidebar:not(.open):not(:focus-within) .playlist-section,
-.tv-layout .sidebar:not(.open):not(:focus-within) .sync-root { border-top-color: #1a1e28; }
+.tv-layout .sidebar:not(.open):not(:focus-within) .sync-root { border-top-color: var(--line-soft); }
 .tv-layout .sidebar:not(.open):not(:focus-within) .playlist-more { display: none; }
 
 /* Open menu: rows sized for the TV, with the playlist's name and how many tracks it has. */
@@ -281,10 +281,10 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .tv-layout .sidebar .nav-item { min-height: 56px; border-radius: 14px; font-size: 18px; }
 .tv-layout .sidebar .playlist-item { min-height: 56px; padding: 8px 12px; gap: 14px; border-radius: 14px; font-size: 16px; }
 .tv-layout .playlist-name { display: grid; min-width: 0; gap: 2px; color: inherit; }
-.tv-layout .playlist-name strong { overflow: hidden; color: #e3e7ee; font-size: 16px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.tv-layout .playlist-name small { margin-left: 0; color: #7c8493; font-size: 13px; }
+.tv-layout .playlist-name strong { overflow: hidden; color: var(--card-text); font-size: 16px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.tv-layout .playlist-name small { margin-left: 0; color: var(--panel-muted); font-size: 13px; }
 .tv-layout .sidebar .playlist-gear { margin-left: auto; font-size: 16px; }
-.tv-layout .sidebar .playlist-more { min-height: 48px; justify-content: center; color: #b9f36b; font-size: 15px; }
+.tv-layout .sidebar .playlist-more { min-height: 48px; justify-content: center; color: var(--accent-ink); font-size: 15px; }
 
 /* While the menu is open, the content steps back so the focus is obvious. (Opacity, not a filter: a filter would
    become the containing block of the fixed visualizer inside the content and move it.) */
@@ -293,8 +293,8 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 
 /* Lyrics: a button at the right end of the transport row, mirroring repeat, so Play stays in the middle. */
 .tv-layout .tv-player-screen .lyrics-slot { position: absolute; top: 50%; left: calc(100% + 40px); display: flex; transform: translateY(-50%); }
-.tv-layout .tv-player-screen .control-buttons .lyrics-toggle { display: flex; align-items: center; gap: 8px; width: auto; height: 56px; padding: 0 18px; border: 1px solid #343a46; border-radius: 999px; background: #1a1e27; color: #c4cad6; font: 700 16px 'DM Sans', sans-serif; white-space: nowrap; }
-.tv-layout .tv-player-screen .control-buttons .lyrics-toggle.active { border-color: #c9ff84; background: #b9f36b; color: #17200e; }
+.tv-layout .tv-player-screen .control-buttons .lyrics-toggle { display: flex; align-items: center; gap: 8px; width: auto; height: 56px; padding: 0 18px; border: 1px solid var(--control-line); border-radius: 999px; background: var(--control-fill); color: var(--text-soft); font: 700 16px 'DM Sans', sans-serif; white-space: nowrap; }
+.tv-layout .tv-player-screen .control-buttons .lyrics-toggle.active { border-color: var(--accent-line); background: var(--accent); color: var(--on-accent); }
 .tv-layout .tv-player-screen .control-buttons .lyrics-toggle svg { width: 22px; height: 22px; }
 .tv-layout .tv-player-screen { --tv-lyrics-width: 31vw; }
 /* With the panel on, the cover, the title and the controls move into the room left of it. */
@@ -319,7 +319,7 @@ html.tv-layout.tv-lyrics .tv-player-screen .control-buttons .lyrics-toggle { pad
 .tv-layout.tv-player-idle .tv-player-screen .now-playing button { opacity: 0; pointer-events: none; }
 .tv-layout.tv-player-idle .tv-player-screen .queue-widget,
 .tv-layout.tv-player-idle .tv-player-screen .queue-widget:focus-within { transform: translateX(100%); transition: transform .6s ease; }
-.tv-layout.tv-player-idle .tv-player-screen { cursor: none; background: linear-gradient(180deg, #05070ca6 0%, #05070c1f 40%, #05070c1f 70%, #05070c80 100%); transition: background .6s ease; }
+.tv-layout.tv-player-idle .tv-player-screen { cursor: none; background: linear-gradient(180deg, color-mix(in srgb, var(--stage) 65%, transparent) 0%, color-mix(in srgb, var(--stage) 12%, transparent) 40%, color-mix(in srgb, var(--stage) 12%, transparent) 70%, color-mix(in srgb, var(--stage) 50%, transparent) 100%); transition: background .6s ease; }
 
 /* Side menu scrolling: the brand is sticky at the top of the menu, so items keep clear of it when scrolled into view. */
 .tv-layout .sidebar :is(button, input, a, [tabindex="0"]) { scroll-margin-top: 120px; scroll-margin-bottom: 24px; }
@@ -344,14 +344,14 @@ html.tv-layout.tv-player-open.tv-player-idle .playlist-visualizer.visualizer-can
 
 /* Settings and logs on TV: readable from the sofa, with a visible focus ring on every control. */
 .tv-layout .settings-shell { zoom: 1.35; width: min(820px, calc((100vw - 80px) / 1.35)); max-height: calc((100vh - 80px) / 1.35); min-height: 0; }
-.tv-layout :is(.settings-overlay, .logs-drawer) :is(button, input, select, textarea, [tabindex="0"]):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tv-layout :is(.settings-overlay, .logs-drawer) :is(button, input, select, textarea, [tabindex="0"]):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .tv-layout .logs-drawer .logs-stream:focus-visible { outline-offset: -3px; }
 
 /* Home: bigger cards and hero for the distance; the focused card grows instead of only getting a ring. */
 .tv-layout .home-view { gap: 36px; }
 .tv-layout .home-hero-cover { width: 220px; height: 220px; }
 .tv-layout .home-hero-actions button { min-height: 50px; padding: 0 26px; font-size: 1.05rem; }
-.tv-layout .home-hero-actions button:focus-visible, .tv-layout .home-feed-callout button:focus-visible, .tv-layout .home-refresh:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.tv-layout .home-hero-actions button:focus-visible, .tv-layout .home-feed-callout button:focus-visible, .tv-layout .home-refresh:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .tv-layout .home-row-heading h2 { font-size: 1.45rem; }
 .tv-layout .home-row-cards { gap: 22px; padding: 12px 10px 14px; margin: -12px -10px 0; }
 .tv-layout .home-row-cards::-webkit-scrollbar { display: none; }
@@ -369,7 +369,7 @@ html.tv-layout.tv-player-open.tv-player-idle .playlist-visualizer.visualizer-can
 .tv-layout .context-menu-heading small { font-size: .95rem; }
 .tv-layout .context-menu-item { min-height: 56px; padding: 0 16px; gap: 14px; font-size: 1.1rem; }
 .tv-layout .context-menu-item svg { width: 22px; height: 22px; }
-.tv-layout .context-menu-item:focus-visible { box-shadow: inset 0 0 0 3px #fff; background: #ffffff1a; }
+.tv-layout .context-menu-item:focus-visible { box-shadow: inset 0 0 0 3px var(--focus-ring); background: var(--hover-wash); }
 .tv-layout .queue-upnext { font-size: 11px; }
 @keyframes tv-context-in { from { opacity: 0; transform: translate(24px, -50%); } }
 
@@ -382,5 +382,5 @@ html.tv-layout.tv-player-open.tv-player-idle .playlist-visualizer.visualizer-can
 .tv-layout .search-song-cover { width: 56px; height: 56px; }
 .tv-layout .search-song-text strong { font-size: 1.1rem; }
 .tv-layout .search-song-text small, .tv-layout .search-song-duration { font-size: .95rem; }
-.tv-layout .search-song:focus-visible { box-shadow: inset 0 0 0 3px #fff; background: #ffffff14; }
+.tv-layout .search-song:focus-visible { box-shadow: inset 0 0 0 3px var(--focus-ring); background: var(--hover-wash); }
 .tv-layout .search-more, .tv-layout .search-everywhere { min-height: 44px; padding: 0 20px; font-size: 1rem; }

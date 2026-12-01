@@ -66,19 +66,19 @@ const offsetLabel = (value: number) => `${value > 0 ? '+' : ''}${(value / 1000).
 </template>
 
 <style>
-.lyrics-panel { display: flex; flex-direction: column; min-height: 0; color: #eef1f6; }
+.lyrics-panel { display: flex; flex-direction: column; min-height: 0; color: var(--card-text); }
 .lyrics-head { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
 .lyrics-heading { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .lyrics-heading strong, .lyrics-heading small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.lyrics-heading small { color: #9aa3b2; font-size: 12px; }
-.lyrics-head button { display: grid; flex: 0 0 auto; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: #c4cad6; cursor: pointer; }
-.lyrics-head button:hover { background: #ffffff14; }
-.lyrics-panel :is(.lyrics-head, .lyrics-options, .lyrics-transport) :is(button, input):focus-visible { outline: 2px solid #b9f36b; outline-offset: 2px; }
-.lyrics-options { display: grid; gap: 12px; margin-top: 10px; padding: 12px; border: 1px solid #ffffff1f; border-radius: 12px; background: #0b0e14d9; font-size: 13px; }
+.lyrics-heading small { color: var(--panel-muted); font-size: 12px; }
+.lyrics-head button { display: grid; flex: 0 0 auto; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-soft); cursor: pointer; }
+.lyrics-head button:hover { background: var(--hover-wash); }
+.lyrics-panel :is(.lyrics-head, .lyrics-options, .lyrics-transport) :is(button, input):focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.lyrics-options { display: grid; gap: 12px; margin-top: 10px; padding: 12px; border: 1px solid var(--ghost-line); border-radius: 12px; background: color-mix(in srgb, var(--stage) 85%, transparent); font-size: 13px; }
 .lyrics-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.lyrics-option small { display: block; margin-top: 3px; color: #9aa3b2; font-size: 11px; }
+.lyrics-option small { display: block; margin-top: 3px; color: var(--panel-muted); font-size: 11px; }
 .lyrics-offset { display: flex; gap: 4px; }
-.lyrics-offset button { min-width: 32px; height: 30px; border: 1px solid #ffffff26; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lyrics-offset button { min-width: 32px; height: 30px; border: 1px solid var(--ghost-line); border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
 
 /* In and out, each from its own side: the drawer and the TV panel from the right, the phone's screen from the
    left, where the swipe that brings it comes from. What is leaving takes no more touches. */
@@ -90,23 +90,23 @@ const offsetLabel = (value: number) => `${value > 0 ? '+' : ''}${(value / 1000).
 @media (prefers-reduced-motion: reduce) { .lyrics-panel.lyrics-enter-active, .lyrics-panel.lyrics-leave-active { transition: none; } }
 
 /* Desktop: on the right, between the top bar and the player. */
-.lyrics-drawer { position: fixed; top: 72px; right: 0; bottom: 92px; z-index: var(--z-panel); width: min(400px, 100vw); padding: 14px 14px 12px; border-left: 1px solid #292d38; background: #121620; }
+.lyrics-drawer { position: fixed; top: 72px; right: 0; bottom: 92px; z-index: var(--z-panel); width: min(400px, 100vw); padding: 14px 14px 12px; border-left: 1px solid var(--panel-border); background: var(--stage-panel); }
 
 /* TV: the right third of the player screen. The queue, when it slides in, covers it. */
-.lyrics-tv { position: absolute; top: 0; right: var(--tv-queue-peek); bottom: 0; width: var(--tv-lyrics-width); padding: 64px 24px; border-left: 1px solid #ffffff1f; background: #0b0e14b3; }
+.lyrics-tv { position: absolute; top: 0; right: var(--tv-queue-peek); bottom: 0; width: var(--tv-lyrics-width); padding: 64px 24px; border-left: 1px solid var(--ghost-line); background: color-mix(in srgb, var(--stage) 70%, transparent); }
 .tv-player-idle .lyrics-tv { right: 0; }
 
 /* Phone: a screen over the player, the blurred cover behind it. The picture is blurred once: it does not move. */
-.lyrics-sheet { position: fixed; inset: 0; z-index: 47; overflow: hidden; padding: calc(10px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); background: #05070c; touch-action: pan-y; user-select: none; }
+.lyrics-sheet { position: fixed; inset: 0; z-index: 47; overflow: hidden; padding: calc(10px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); background: var(--stage); touch-action: pan-y; user-select: none; }
 .lyrics-sheet > :not(.lyrics-backdrop) { position: relative; z-index: 1; }
 .lyrics-backdrop { position: absolute; inset: 0; overflow: hidden; }
 .lyrics-backdrop img { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(44px) saturate(1.2); }
-.lyrics-backdrop::after { content: ''; position: absolute; inset: 0; background: #05070cad; }
-.lyrics-sheet .lyrics-line { color: #c4cad6; font-size: 19px; }
-.lyrics-sheet .lyrics-line.past { color: #9aa3b2; }
-.lyrics-sheet .lyrics-line.current { color: #fff; font-size: 25px; }
-.lyrics-sheet .lyrics-credit { color: #c4cad6; }
+.lyrics-backdrop::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--stage) 68%, transparent); }
+.lyrics-sheet .lyrics-line { color: var(--text-soft); font-size: 25px; scale: .76; }
+.lyrics-sheet .lyrics-line.past { color: var(--panel-muted); }
+.lyrics-sheet .lyrics-line.current { color: var(--strong-text); scale: 1; }
+.lyrics-sheet .lyrics-credit { color: var(--text-soft); }
 .lyrics-transport { display: flex; flex: 0 0 auto; justify-content: center; align-items: center; gap: 36px; padding-top: 14px; }
-.lyrics-transport button { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: none; color: #eef1f6; cursor: pointer; }
-.lyrics-transport .lyrics-play { width: 64px; height: 64px; background: #b9f36b; color: #0b0e14; }
+.lyrics-transport button { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--card-text); cursor: pointer; }
+.lyrics-transport .lyrics-play { width: 64px; height: 64px; background: var(--accent); color: var(--on-accent); }
 </style>

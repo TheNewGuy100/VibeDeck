@@ -1,4 +1,6 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
+import { t } from '../i18n/current';
+import type { MessageKey } from '../i18n';
 import type { LibraryItem, Playlist } from '../models/library';
 import type { HomeCard, HomeFeedItem, HomeRow } from './home-feed';
 
@@ -23,10 +25,13 @@ export function searchYoutubeMore(query: string, params: string) {
 export function cardOf(item: HomeFeedItem): HomeCard {
   return { key: `${item.kind}-${item.id}`, kind: item.kind, id: item.id, title: item.title, subtitle: item.subtitle, cover: item.cover ?? undefined, track: item.track };
 }
+/** By the section's kind, in the app's language: the answer's own titles are in the language YouTube is asked in. */
+const SECTION_TITLES: Record<SearchSectionKind, MessageKey> = { songs: 'search.section.songs', artists: 'search.section.artists', albums: 'search.section.albums', playlists: 'search.section.playlists' };
+
 export function searchRows(results: YoutubeSearchResults | null): SearchRow[] {
   return (results?.sections ?? []).map((section, index) => ({
     id: `search-${index}`,
-    title: section.title,
+    title: SECTION_TITLES[section.kind] ? t(SECTION_TITLES[section.kind]) : section.title,
     source: 'youtube' as const,
     kind: section.kind,
     moreParams: section.moreParams ?? undefined,

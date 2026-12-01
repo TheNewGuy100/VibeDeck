@@ -364,15 +364,15 @@ async fn fetch(app: &tauri::AppHandle, queue_id: String, body: Value, token: Opt
 #[tauri::command]
 pub async fn start_youtube_radio(app: tauri::AppHandle, seed: RadioSeed, queue_id: String) -> Result<Vec<Value>, String> {
     if !seed.valid() || queue_id.is_empty() || queue_id.len() > 128 {
-        return Err("Descoberta inválida.".into());
+        return Err("native.radio.invalid".into());
     }
     let body = seed.body();
     let batch = request(&app, &body, None).await.map_err(|code| {
         crate::write_native_log(&app, &format!("YouTube radio did not start ({code})"));
-        if code == crate::youtube_plan::REFUSAL { crate::youtube_plan::REFUSAL_MESSAGE } else { "Não foi possível abrir a descoberta." }.to_string()
+        if code == crate::youtube_plan::REFUSAL { crate::youtube_plan::REFUSAL_MESSAGE } else { "native.radio.failed" }.to_string()
     })?;
     if batch.tracks.is_empty() {
-        return Err("Esta descoberta não tem músicas disponíveis.".into());
+        return Err("native.radio.empty".into());
     }
     crate::write_native_log(&app, &format!("YouTube radio started: {} tracks", batch.tracks.len()));
     let mut sessions = sessions();

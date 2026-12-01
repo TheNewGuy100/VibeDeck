@@ -107,22 +107,18 @@ onBeforeUnmount(() => window.removeEventListener('resize', closeOnResize));
 
 <style>
 .context-menu-layer { position: fixed; inset: 0; z-index: var(--z-popover, 35); }
-.context-menu { position: fixed; display: grid; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); padding: 6px; overflow-y: auto; border: 1px solid #ffffff1f; border-radius: 12px; background: #141922f2; box-shadow: 0 18px 44px #00000080; color: #eef1f5; backdrop-filter: blur(10px); animation: context-menu-in .12s ease-out; }
-.context-menu-heading { display: grid; gap: 2px; padding: 8px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid #ffffff14; }
+.context-menu { position: fixed; display: grid; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); padding: 6px; overflow-y: auto; border: 1px solid var(--ghost-line); border-radius: 12px; background: var(--menu-bg); box-shadow: 0 18px 44px var(--drop-shadow); color: var(--card-text); backdrop-filter: blur(10px); animation: context-menu-in .12s ease-out; }
+.context-menu-heading { display: grid; gap: 2px; padding: 8px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line-soft); }
 .context-menu-heading strong { overflow: hidden; font-size: .88rem; text-overflow: ellipsis; white-space: nowrap; }
-.context-menu-heading small { overflow: hidden; color: #ffffff80; font-size: .76rem; text-overflow: ellipsis; white-space: nowrap; }
+.context-menu-heading small { overflow: hidden; color: var(--dim); font-size: .76rem; text-overflow: ellipsis; white-space: nowrap; }
 .context-menu-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: .9rem; text-align: left; cursor: pointer; }
-.context-menu-item svg { display: block; flex: 0 0 auto; color: #ffffffa6; }
-.context-menu-item:hover, .context-menu-item:focus-visible { outline: none; background: #b9f36b22; }
-.context-menu-item:focus-visible { box-shadow: inset 0 0 0 2px #b9f36b; }
-.context-menu-item.danger { color: #ff8a80; }
+.context-menu-item svg { display: block; flex: 0 0 auto; color: var(--dim-strong); }
+.context-menu-item:hover, .context-menu-item:focus-visible { outline: none; background: color-mix(in srgb, var(--accent-line) 13%, transparent); }
+.context-menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-line); }
+.context-menu-item.danger { color: var(--danger-ink); }
 .context-menu-item.danger svg { color: currentColor; }
 .context-menu-item.separated { margin-top: 5px; position: relative; }
-.context-menu-item.separated::before { content: ''; position: absolute; top: -3px; right: 6px; left: 6px; height: 1px; background: #ffffff14; }
-.light-theme .context-menu { border-color: #dbe0d9; background: #fbfcfaf5; color: #20252e; }
-.light-theme .context-menu-heading { border-color: #e2e5e1; }
-.light-theme .context-menu-heading small, .light-theme .context-menu-item svg { color: #6f7782; }
-.light-theme .context-menu-item:hover, .light-theme .context-menu-item:focus-visible { background: #e2eddc; }
+.context-menu-item.separated::before { content: ''; position: absolute; top: -3px; right: 6px; left: 6px; height: 1px; background: var(--hover-wash); }
 @keyframes context-menu-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .context-menu { animation: none; } }
 </style>

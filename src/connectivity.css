@@ -1,12 +1,10 @@
 /* Network state badge in the top bar (D-020): shown only when something is wrong. */
 
 .connectivity-slot { display: inline-flex; align-items: center; }
-.connectivity-badge { height: 30px; padding: 0 10px; border: 1px solid #5a3a36; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; color: #ffb4a9; background: #2a1a18; font-size: 11px; font-weight: 600; white-space: nowrap; }
-.connectivity-badge.service-down { border-color: #5b4a2b; color: #f5cf86; background: #2a2315; }
+.connectivity-badge { height: 30px; padding: 0 10px; border: 1px solid var(--net-border); border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; color: var(--net-text); background: var(--net-bg); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.connectivity-badge.service-down { border-color: var(--net-warn-border); color: var(--net-warn-text); background: var(--net-warn-bg); }
 .connectivity-badge .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.light-theme .connectivity-badge { border-color: #e2b8b2; color: #8f2f24; background: #fbeae7; }
-.light-theme .connectivity-badge.service-down { border-color: #e1cd9a; color: #77561a; background: #faf1d9; }
 
 /* On a phone the icon alone is enough; the text stays for screen readers and the tooltip. */
 @media (max-width: 760px) {

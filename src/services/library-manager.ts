@@ -1,3 +1,4 @@
+import { t, tn } from '../i18n/current';
 import type { LocalLibraryCatalog } from '../interfaces/library';
 
 export const MAX_LIBRARY_NAME = 80;
@@ -18,10 +19,10 @@ export function normalizeLibraryName(name: string): string {
 /** Mirrors the native checks so the dialog can explain a problem before calling the backend. */
 export function validateLibraryName(name: string, existing: readonly { id: string; name: string }[], exceptId?: string): string | null {
   const normalized = normalizeLibraryName(name);
-  if (!normalized) return 'Informe um nome para a biblioteca.';
-  if ([...normalized].length > MAX_LIBRARY_NAME) return `Use no máximo ${MAX_LIBRARY_NAME} caracteres.`;
+  if (!normalized) return t('library.nameRequired');
+  if ([...normalized].length > MAX_LIBRARY_NAME) return t('library.nameTooLong', { max: MAX_LIBRARY_NAME });
   const wanted = normalized.toLowerCase();
-  if (existing.some((library) => library.id !== exceptId && library.name.toLowerCase() === wanted)) return 'Já existe uma biblioteca com este nome.';
+  if (existing.some((library) => library.id !== exceptId && library.name.toLowerCase() === wanted)) return t('library.nameTaken');
   return null;
 }
 
@@ -57,10 +58,6 @@ export function formatBytes(bytes: number): string {
   return `${exponent === 0 || value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[exponent]}`;
 }
 
-export function pluralize(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 export type SourceId = 'local' | 'youtube' | 'favorites';
 
 export type SourceStatusTone = 'ok' | 'off' | 'neutral';
@@ -84,9 +81,9 @@ export function buildSourceCards(input: {
 }): SourceCard[] {
   const localTracks = input.libraries.reduce((total, library) => total + library.count, 0);
   return [
-    { id: 'local', name: 'Biblioteca local', description: 'Arquivos copiados para este dispositivo.', count: input.libraries.length, countLabel: `${pluralize(input.libraries.length, 'biblioteca', 'bibliotecas')} · ${pluralize(localTracks, 'faixa', 'faixas')}`, image: '/sources/local.svg', status: { label: 'Neste dispositivo', tone: 'neutral' } },
-    { id: 'youtube', name: 'YouTube Music', description: input.youtube.connected ? 'Playlists sincronizadas com a sua conta.' : 'Conecte a conta para sincronizar.', count: input.youtube.playlists, countLabel: input.youtube.connected ? pluralize(input.youtube.playlists, 'playlist', 'playlists') : 'Sem sincronização', image: '/sources/youtube.svg', status: input.youtube.connected ? { label: 'Conectado', tone: 'ok' } : { label: 'Desconectado', tone: 'off' } },
-    { id: 'favorites', name: 'Favoritos', description: 'Suas faixas favoritas de todas as fontes.', count: input.favoriteTracks, countLabel: pluralize(input.favoriteTracks, 'faixa', 'faixas'), image: '/sources/favorites.svg', status: { label: 'Todas as fontes', tone: 'neutral' } },
+    { id: 'local', name: t('source.localCard'), description: t('source.localAbout'), count: input.libraries.length, countLabel: `${tn('count.libraries', input.libraries.length)} · ${tn('tracks', localTracks)}`, image: '/sources/local.svg', status: { label: t('source.onDevice'), tone: 'neutral' } },
+    { id: 'youtube', name: 'YouTube Music', description: t(input.youtube.connected ? 'source.youtubeSynced' : 'source.youtubeConnect'), count: input.youtube.playlists, countLabel: input.youtube.connected ? tn('count.playlists', input.youtube.playlists) : t('source.noSync'), image: '/sources/youtube.svg', status: input.youtube.connected ? { label: t('source.connected'), tone: 'ok' } : { label: t('source.disconnected'), tone: 'off' } },
+    { id: 'favorites', name: t('source.favorites'), description: t('source.favoritesAbout'), count: input.favoriteTracks, countLabel: tn('tracks', input.favoriteTracks), image: '/sources/favorites.svg', status: { label: t('source.allSources'), tone: 'neutral' } },
   ];
 }
 

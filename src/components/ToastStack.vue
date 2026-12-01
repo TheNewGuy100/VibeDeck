@@ -62,23 +62,23 @@ const hover = (event: PointerEvent, over: boolean) => { if (event.pointerType ==
 
 <style>
 .toast-stack { position: fixed; right: 84px; bottom: 108px; z-index: var(--z-toast); width: min(380px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
-.toast { --tone: #8fb7ff; display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 14px; border: 1px solid #303744; border-left: 3px solid var(--tone); border-radius: 12px; color: #eef2f7; background: #151923; box-shadow: 0 16px 50px #0009; pointer-events: auto; touch-action: pan-y; transition: transform .22s ease, opacity .22s ease; }
-.toast.success { --tone: #b9f36b; }
-.toast.warning { --tone: #ffc966; }
-.toast.error { --tone: #ff8a80; }
-.toast.loading { --tone: #b9f36b; }
+.toast { --tone: var(--toast-info); display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 14px; border: 1px solid var(--panel-border); border-left: 3px solid var(--tone); border-radius: 12px; color: var(--card-text); background: var(--float-bg); box-shadow: 0 16px 50px var(--drop-shadow); pointer-events: auto; touch-action: pan-y; transition: transform .22s ease, opacity .22s ease; }
+.toast.success { --tone: var(--accent-line); }
+.toast.warning { --tone: var(--warn-ink); }
+.toast.error { --tone: var(--danger-ink); }
+.toast.loading { --tone: var(--accent-line); }
 .toast-icon { flex: none; color: var(--tone); }
 .toast.loading .toast-icon { animation: toast-spin .9s linear infinite; }
 @keyframes toast-spin { to { transform: rotate(360deg); } }
 .toast-cover { position: relative; flex: none; width: 42px; height: 42px; }
 .toast-cover img { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
-.toast-cover .toast-icon.badge { position: absolute; right: -5px; bottom: -5px; padding: 1px; border-radius: 50%; background: #151923; }
+.toast-cover .toast-icon.badge { position: absolute; right: -5px; bottom: -5px; padding: 1px; border-radius: 50%; background: var(--float-bg); }
 .toast-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .toast-text strong { font-size: 12.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-.toast-text small { overflow: hidden; color: #9aa3b2; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.toast-text small { overflow: hidden; color: var(--panel-soft); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .toast.sad .toast-text small { white-space: normal; }
-.toast-close { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; color: #8a93a4; background: transparent; cursor: pointer; }
-.toast-close:hover { color: #eef2f7; background: #ffffff14; }
+.toast-close { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; color: var(--panel-muted); background: transparent; cursor: pointer; }
+.toast-close:hover { color: var(--card-text); background: var(--hover-wash); }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(12px); }
 /* The one leaving steps out of the column so the others slide into its place. */
 .toast-leave-active { position: absolute; width: 100%; pointer-events: none; }
@@ -90,13 +90,6 @@ const hover = (event: PointerEvent, over: boolean) => { if (event.pointerType ==
 .toast-stack.tv .toast-text strong { font-size: 19px; }
 .toast-stack.tv .toast-text small { font-size: 16px; }
 .toast-stack.tv .toast-enter-from, .toast-stack.tv .toast-leave-to { transform: translateY(-12px); }
-.light-theme .toast { color: #1c2230; background: #fff; border-color: #d5dae4; border-left-color: var(--tone); box-shadow: 0 16px 40px #1c22302e; }
-.light-theme .toast.info { --tone: #2f6fd6; }
-.light-theme .toast.success, .light-theme .toast.loading { --tone: #4f8a22; }
-.light-theme .toast.warning { --tone: #a86a00; }
-.light-theme .toast.error { --tone: #b3261e; }
-.light-theme .toast-cover .toast-icon.badge { background: #fff; }
-.light-theme .toast-text small { color: #5a6475; }
 @media (prefers-reduced-motion: reduce) {
   .toast, .toast-move { transition: opacity .15s ease; }
   .toast-enter-from, .toast-leave-to { transform: none; }

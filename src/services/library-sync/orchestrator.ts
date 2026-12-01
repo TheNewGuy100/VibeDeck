@@ -1,3 +1,4 @@
+import { t } from '../../i18n/current';
 import type { LibraryItem, Playlist } from '../../models/library';
 import { loadAllPages, type PaginationPage, type PaginationStopReason } from '../playlist-loader';
 import {
@@ -73,7 +74,7 @@ const DEFAULTS = { maxConcurrent: 2, retries: 2, retryDelayMs: 600, prefetchDela
 const IDLE_PREFETCH: Omit<PrefetchSnapshot, 'enabled'> = { state: 'idle', done: 0, total: 0, reason: null };
 
 export function abortError(): Error {
-  const error = new Error('Operação cancelada.');
+  const error = new Error(t('sync.cancelled'));
   error.name = 'AbortError';
   return error;
 }
@@ -115,7 +116,7 @@ export class LibraryOrchestrator {
   }
 
   register(provider: LibraryProvider): void {
-    if (this.runtimes.has(provider.id)) throw new Error(`Provedor já registrado: ${provider.id}`);
+    if (this.runtimes.has(provider.id)) throw new Error(t('sync.providerTaken', { id: provider.id }));
     this.runtimes.set(provider.id, {
       provider,
       epoch: 0,
@@ -223,7 +224,7 @@ export class LibraryOrchestrator {
   ensureLoaded(providerId: string, playlistId: string, options: EnsureLoadedOptions = {}): Promise<PlaylistSnapshot> {
     const runtime = this.runtime(providerId);
     const state = runtime.playlists.get(playlistId);
-    if (!state) return Promise.reject(new Error(`Playlist desconhecida: ${playlistId}`));
+    if (!state) return Promise.reject(new Error(t('sync.unknownPlaylist', { id: playlistId })));
     if (state.status === 'complete' && !options.force) return Promise.resolve(this.playlistSnapshot(runtime, playlistId, state));
 
     const existing = runtime.inflight.get(playlistId);
@@ -283,7 +284,7 @@ export class LibraryOrchestrator {
     } catch (error) {
       if (epoch === runtime.epoch) {
         runtime.auth = 'signed-out';
-        runtime.error = messageOf(error, 'A sessão não pôde ser restaurada.');
+        runtime.error = messageOf(error, t('sync.restoreFailed'));
         this.emit();
       }
       this.log('error', `${runtime.provider.id} sync: restore failed: ${messageOf(error, 'unknown')}`);
@@ -328,7 +329,7 @@ export class LibraryOrchestrator {
           runtime.auth = 'signed-out';
         } else {
           runtime.auth = 'error';
-          runtime.error = messageOf(error, 'Não foi possível conectar.');
+          runtime.error = messageOf(error, t('sync.connectFailed'));
         }
         this.emit();
       }
@@ -392,7 +393,7 @@ export class LibraryOrchestrator {
         if (epoch === runtime.epoch) {
           runtime.listing = 'error';
           runtime.noAccess = Boolean(runtime.provider.refusalMessage?.(error));
-          if (!isAbortError(error)) runtime.error = runtime.provider.refusalMessage?.(error) ?? messageOf(error, 'Não foi possível listar as playlists.');
+          if (!isAbortError(error)) runtime.error = runtime.provider.refusalMessage?.(error) ?? messageOf(error, t('sync.listFailed'));
           this.handleAuthError(runtime, error);
         }
         throw error;
@@ -478,7 +479,7 @@ export class LibraryOrchestrator {
             if (!this.prefetchActive(runtime, epoch)) return;
             failures += 1;
             const stop = !isAbortError(error) && failures >= this.options.prefetchMaxFailures
-              ? 'Falhas seguidas ao carregar as playlists.'
+              ? t('sync.repeatedFailures')
               : null;
             if (stop) {
               runtime.prefetch = { ...runtime.prefetch, state: 'stopped', reason: stop };
@@ -503,7 +504,7 @@ export class LibraryOrchestrator {
         // The pass ended without finishing (session lost, switched off): leave an honest state.
         runtime.prefetch = !runtime.prefetchEnabled
           ? { ...IDLE_PREFETCH }
-          : { ...runtime.prefetch, state: 'stopped', reason: runtime.auth === 'error' ? 'A sessão expirou.' : runtime.prefetch.reason };
+          : { ...runtime.prefetch, state: 'stopped', reason: runtime.auth === 'error' ? t('sync.expired') : runtime.prefetch.reason };
         this.emit();
       }
     });
@@ -605,7 +606,7 @@ export class LibraryOrchestrator {
     } catch (error) {
       if (!alive() || isAbortError(error)) throw isAbortError(error) ? error : abortError();
       state.status = 'error';
-      state.error = messageOf(error, 'Não foi possível carregar as faixas.');
+      state.error = messageOf(error, t('error.loadTracks'));
       this.log('error', `${provider.id} sync: load failed, playlist=${playlistId}, loaded=${state.playlist.tracks.length}`);
       this.handleAuthError(runtime, error);
       this.emit();
@@ -616,7 +617,7 @@ export class LibraryOrchestrator {
   private handleAuthError(runtime: ProviderRuntime, error: unknown): void {
     if (!runtime.provider.isAuthError?.(error) || runtime.auth === 'error') return;
     runtime.auth = 'error';
-    runtime.error = 'A sessão expirou. Conecte a conta de novo.';
+    runtime.error = t('sync.expiredReconnect');
     this.log('warn', `${runtime.provider.id} sync: session rejected by the service`);
   }
 

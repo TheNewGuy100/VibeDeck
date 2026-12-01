@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { t } from '../i18n/current';
 import type { PositionFeed } from '../visualizers/levels-feed';
 
 /**
@@ -19,6 +20,6 @@ const percent = computed(() => (duration.value > 0 ? (current.value / duration.v
 </script>
 
 <template>
-  <div class="progress"><input aria-label="Posição da música" :aria-valuetext="`${formatTime(current)} de ${formatTime(duration)}`" type="range" min="0" max="100" :value="percent" :disabled="disabled" :title="title" @input="emit('input', $event)" /></div>
+  <div class="progress"><input class="position-slider" :aria-label="t('progress.label')" :aria-valuetext="t('progress.value', { current: formatTime(current), duration: formatTime(duration) })" type="range" min="0" max="100" :value="percent" :disabled="disabled" :title="title" @input="emit('input', $event)" /></div>
   <div class="time-label"><span>{{ formatTime(current) }}</span><span>{{ formatTime(duration) }}</span></div>
 </template>

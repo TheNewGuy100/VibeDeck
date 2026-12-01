@@ -5,7 +5,7 @@
  * It asks only while some view wants the lyrics, keeps answers in memory (never on disk), asks once for the
  * same song, drops an answer that arrives after the song changed, and applies nothing it cannot read.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import { ref, shallowRef } from 'vue';
 
 export interface LyricLine { startMs: number; text: string }

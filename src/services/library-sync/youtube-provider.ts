@@ -1,3 +1,4 @@
+import { t } from '../../i18n/current';
 import type { LibraryItem, Playlist } from '../../models/library';
 import type { PlaylistCatalogSnapshot, SavePlaylistPageRequest } from '../../interfaces/library';
 import { normalizeBridgeError } from '../../interfaces/bridge';
@@ -35,7 +36,7 @@ export function isYouTubeRetryable(error: unknown): boolean {
 export function youTubeRefusalMessage(error: unknown): string | null {
   const normalized = normalizeBridgeError(error, 'youtube_sync');
   return `${normalized.code} ${normalized.message}`.includes('youtube_subscription_required')
-    ? 'Conta sem assinatura: o YouTube Music fica desligado no VibeDeck.'
+    ? t('sync.noSubscription')
     : null;
 }
 

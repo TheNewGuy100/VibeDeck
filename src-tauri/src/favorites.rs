@@ -64,11 +64,11 @@ fn truncate(value: &str, max: usize) -> String {
 
 fn sanitize(mut item: FavoriteItem, now: u64) -> Result<FavoriteItem, String> {
     if !SOURCES.contains(&item.source.as_str()) {
-        return Err("Fonte de favorito desconhecida.".to_string());
+        return Err("native.favorites.unknownSource".to_string());
     }
     item.id = item.id.trim().to_string();
     if item.id.is_empty() || item.id.chars().count() > MAX_ID_CHARS {
-        return Err("Identificador de favorito inválido.".to_string());
+        return Err("native.favorites.badId".to_string());
     }
     item.title = truncate(item.title.trim(), MAX_TEXT_CHARS);
     item.artist = truncate(item.artist.trim(), MAX_TEXT_CHARS);
@@ -144,7 +144,7 @@ fn load_from(root: &Path) -> Result<FavoritesStore, String> {
                         .unwrap_or_default()
                 ));
                 let _ = fs::rename(&path, backup);
-                Err("A lista de favoritos estava ilegível e foi preservada.".to_string())
+                Err("native.favorites.unreadable".to_string())
             }
         },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(FavoritesStore::default()),

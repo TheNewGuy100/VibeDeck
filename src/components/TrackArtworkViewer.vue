@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { shownAlbum, shownArtist } from '../services/artist';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { LibraryItem } from '../models/library';
+import { t } from '../i18n/current';
 import { useSharpCover } from '../services/sharp-cover';
 import { artworkDirection, artworkPointerFromClient, artworkTilt } from './track-artwork-viewer';
 
@@ -112,14 +114,14 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <div v-if="track" ref="backdrop" class="artwork-viewer-backdrop" role="presentation" @click.self="emit('close')" @pointermove="handlePointer" @pointerleave="resetTilt">
-      <section ref="card" class="artwork-viewer-card" role="dialog" aria-modal="true" :aria-label="`Capa de ${track.title}`" :data-direction="direction">
+      <section ref="card" class="artwork-viewer-card" role="dialog" aria-modal="true" :aria-label="t('cover.of', { title: track.title })" :data-direction="direction">
         <div class="artwork-viewer-glass" aria-hidden="true"></div>
-        <button ref="closeButton" class="artwork-viewer-close" type="button" aria-label="Fechar capa" @click="emit('close')">×</button>
+        <button ref="closeButton" class="artwork-viewer-close" type="button" :aria-label="t('cover.close')" @click="emit('close')">×</button>
         <div class="artwork-viewer-image-wrap" :style="{ background: track.accent || '#29313b' }">
-          <img v-if="track.coverUrl" ref="artwork" class="artwork-viewer-image" :src="currentCover" :alt="`Capa do álbum ${track.album || track.title}`" draggable="false" />
+          <img v-if="track.coverUrl" ref="artwork" class="artwork-viewer-image" :src="currentCover" :alt="t('cover.album', { name: track.album || track.title })" draggable="false" />
           <span v-else class="artwork-viewer-fallback" aria-hidden="true">{{ track.title.slice(0, 1) || '♪' }}</span>
         </div>
-        <div class="artwork-viewer-caption"><p>{{ track.album || 'FAIXA' }}</p><h2>{{ track.title }}</h2><span>{{ track.artist }}</span></div>
+        <div class="artwork-viewer-caption"><p>{{ shownAlbum(track.album) || t('cover.track') }}</p><h2>{{ track.title }}</h2><span>{{ shownArtist(track.artist) }}</span></div>
       </section>
     </div>
   </Teleport>

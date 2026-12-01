@@ -309,15 +309,15 @@ fn valid_title(title: &str) -> bool {
 #[tauri::command]
 pub async fn create_youtube_playlist(app: tauri::AppHandle, title: String) -> Result<String, String> {
     if !valid_title(title.trim()) {
-        return Err("Use um nome com até 150 caracteres, sem < ou >.".into());
+        return Err("native.playlist.badName".into());
     }
     let session = BrowseSession::open(&app).await.map_err(|code| {
         crate::write_native_log(&app, &format!("Create playlist failed: session ({code})"));
-        "Não foi possível falar com o YouTube Music. Conecte a conta de novo.".to_string()
+        "native.playlist.unreachable".to_string()
     })?;
     let id = session.create_playlist(&title).await.map_err(|code| {
         crate::write_native_log(&app, &format!("Create playlist failed ({code})"));
-        "Não foi possível criar a playlist. Tente de novo.".to_string()
+        "native.playlist.createFailed".to_string()
     })?;
     crate::write_native_log(&app, &format!("Created playlist {id}"));
     Ok(format!("VL{id}"))
@@ -329,20 +329,20 @@ pub async fn create_youtube_playlist(app: tauri::AppHandle, title: String) -> Re
 pub async fn delete_youtube_playlist(app: tauri::AppHandle, playlist_id: String) -> Result<(), String> {
     let list = playlist_id.strip_prefix("VL").unwrap_or(&playlist_id).to_string();
     if !valid_id(&list) || list == "LM" {
-        return Err("Esta playlist não pode ser excluída.".into());
+        return Err("native.playlist.cannotDelete".into());
     }
     let session = BrowseSession::open(&app).await.map_err(|code| {
         crate::write_native_log(&app, &format!("Delete playlist failed: session ({code})"));
-        "Não foi possível falar com o YouTube Music. Conecte a conta de novo.".to_string()
+        "native.playlist.unreachable".to_string()
     })?;
     if let Err(code) = session.delete_playlist(&list).await {
         let unconfirmed = code.starts_with(DELETE_UNCONFIRMED);
         if !(unconfirmed && gone_from_library(&app, &list).await) {
             crate::write_native_log(&app, &format!("Delete playlist failed ({code}): playlist={list}"));
             return Err(if unconfirmed {
-                "O YouTube Music não confirmou a exclusão. Confira a lista antes de tentar de novo.".to_string()
+                "native.playlist.deleteUnconfirmed".to_string()
             } else {
-                "Não foi possível excluir a playlist. Tente de novo.".to_string()
+                "native.playlist.deleteFailed".to_string()
             });
         }
         crate::write_native_log(&app, &format!("Delete playlist confirmed by the library ({code})"));
@@ -362,7 +362,7 @@ const ADD_LIMIT: usize = 1000;
 pub async fn add_to_youtube_playlist(app: tauri::AppHandle, playlist_id: String, video_ids: Vec<String>) -> Result<usize, String> {
     let list = playlist_id.strip_prefix("VL").unwrap_or(&playlist_id).to_string();
     if !valid_id(&list) || list == "LM" {
-        return Err("Esta playlist não aceita músicas.".into());
+        return Err("native.playlist.rejectsSongs".into());
     }
     let mut ids: Vec<String> = Vec::new();
     for id in video_ids {
@@ -371,22 +371,22 @@ pub async fn add_to_youtube_playlist(app: tauri::AppHandle, playlist_id: String,
         }
     }
     if ids.is_empty() {
-        return Err("Nenhuma música do YouTube para adicionar.".into());
+        return Err("native.playlist.nothingToAdd".into());
     }
     if ids.len() > ADD_LIMIT {
-        return Err(format!("Dá para adicionar até {ADD_LIMIT} músicas de uma vez."));
+        return Err(format!("native.playlist.tooMany|limit={ADD_LIMIT}"));
     }
     let session = BrowseSession::open(&app).await.map_err(|code| {
         crate::write_native_log(&app, &format!("Add to playlist failed: session ({code})"));
-        "Não foi possível falar com o YouTube Music. Conecte a conta de novo.".to_string()
+        "native.playlist.unreachable".to_string()
     })?;
     for batch in ids.chunks(ADD_BATCH) {
         if let Err(code) = session.add_videos(&list, batch).await {
             crate::write_native_log(&app, &format!("Add to playlist failed ({code}): playlist={list}, batch={}", batch.len()));
             return Err(if code == "playlist_edit_not_succeeded" {
-                "O YouTube Music não aceitou: só dá para adicionar em playlists que são suas.".to_string()
+                "native.playlist.addNotYours".to_string()
             } else {
-                "Não foi possível adicionar à playlist. Tente de novo.".to_string()
+                "native.playlist.addFailed".to_string()
             });
         }
     }
@@ -408,16 +408,16 @@ pub fn entry_of(payload: &Value, video_id: &str) -> Option<String> {
 pub async fn remove_from_youtube_playlist(app: tauri::AppHandle, playlist_id: String, video_id: String, entry_id: Option<String>) -> Result<(), String> {
     let list = playlist_id.strip_prefix("VL").unwrap_or(&playlist_id).to_string();
     if !valid_id(&list) || list == "LM" || !valid_id(&video_id) {
-        return Err("Esta música não pode ser removida daqui.".into());
+        return Err("native.playlist.cannotRemove".into());
     }
     let session = BrowseSession::open(&app).await.map_err(|code| {
         crate::write_native_log(&app, &format!("Remove from playlist failed: session ({code})"));
-        "Não foi possível falar com o YouTube Music. Conecte a conta de novo.".to_string()
+        "native.playlist.unreachable".to_string()
     })?;
     let referer = format!("https://music.youtube.com/playlist?list={list}");
     let mut payload = session.browse(&format!("VL{list}"), &referer).await.map_err(|code| {
         crate::write_native_log(&app, &format!("Remove from playlist failed: page ({code})"));
-        "Não foi possível abrir a playlist no YouTube Music.".to_string()
+        "native.playlist.openFailed".to_string()
     })?;
     for _ in 0..REMOVE_PAGES {
         if let Some(set) = entry_id.clone().filter(|id| valid_id(id)).or_else(|| entry_of(&payload, &video_id)) {
@@ -429,17 +429,17 @@ pub async fn remove_from_youtube_playlist(app: tauri::AppHandle, playlist_id: St
                 Err(code) => {
                     crate::write_native_log(&app, &format!("Remove from playlist failed ({code}): playlist={list}"));
                     Err(if code == "playlist_edit_not_succeeded" {
-                        "O YouTube Music não aceitou: só dá para remover de playlists que são suas.".to_string()
+                        "native.playlist.removeNotYours".to_string()
                     } else {
-                        "Não foi possível remover da playlist. Tente de novo.".to_string()
+                        "native.playlist.removeFailed".to_string()
                     })
                 }
             };
         }
         let Some(token) = next_token(&payload) else { break };
-        payload = session.continuation(&token, &referer).await.map_err(|_| "Não foi possível ler a playlist inteira. Tente de novo.".to_string())?;
+        payload = session.continuation(&token, &referer).await.map_err(|_| "native.playlist.readFailed".to_string())?;
     }
-    Err("Essa música não está mais na playlist.".into())
+    Err("native.playlist.songGone".into())
 }
 
 /// `params` token of the "songs" filter of the YouTube Music search (public reference value).

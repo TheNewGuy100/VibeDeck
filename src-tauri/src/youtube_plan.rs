@@ -14,7 +14,7 @@ use tauri::{Emitter, Manager};
 /// The code every refused call returns.
 pub const REFUSAL: &str = "youtube_subscription_required";
 /// The same refusal, for the places that answer the person with a sentence instead of a code.
-pub const REFUSAL_MESSAGE: &str = "Contas sem assinatura não usam o YouTube Music no VibeDeck.";
+pub const REFUSAL_MESSAGE: &str = "native.plan.refused";
 const FILE: &str = "youtube-plan.txt";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

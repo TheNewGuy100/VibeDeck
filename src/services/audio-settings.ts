@@ -2,7 +2,7 @@
  * Equalizer and gain: what the user chose, kept on this device and sent to the native audio engine, which
  * applies it to everything it plays (see src-tauri/src/audio/equalizer.rs).
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import type { MessageKey } from '../i18n';
 
 /** Center of each band, in Hz. Same order as in the engine. */

@@ -1,5 +1,6 @@
+import { t } from '../i18n/current';
 import type { RadioSeed } from './radio';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './native';
 import type { HomeCard, HomeFeedItem, HomeFeedSection, HomeRow } from './home-feed';
 import { cardOf } from './search';
 
@@ -45,6 +46,11 @@ export function allSongsCard(page: ArtistPage, label: string): HomeCard | null {
   if (!page.songsList) return null;
   return { key: `playlist-${page.songsList}`, kind: 'playlist', id: page.songsList, title: `${page.name} · ${label}`, subtitle: page.name, cover: page.cover ?? undefined };
 }
+
+/** What an imported file carries when it names no artist or album. The data keeps these words, whatever the
+ *  language; only what is read on screen changes. */
+export const shownArtist = (name: string | undefined) => (name === 'Arquivo local' ? t('track.localFile') : name ?? '');
+export const shownAlbum = (name: string | undefined) => (name === 'Biblioteca local' ? t('track.localAlbum') : name ?? '');
 
 /** Artist names a track may carry that name nobody: nothing to look up. */
 const PLACEHOLDER_ARTISTS = new Set(['', 'youtube', 'arquivo local']);

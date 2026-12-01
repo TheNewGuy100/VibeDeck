@@ -29,20 +29,42 @@ const around = computed(() => {
 const scroller = ref<HTMLElement | null>(null);
 /** The list follows the song until the person scrolls it. */
 const following = ref(true);
+/** The browser's own smooth scroll is short and abrupt; this one eases in and out, one line at a time. */
+const GLIDE_MS = 600;
+let glideFrame = 0;
+function stopGlide() {
+  cancelAnimationFrame(glideFrame);
+  glideFrame = 0;
+}
+function glide(list: HTMLElement, to: number) {
+  const from = list.scrollTop;
+  let started: number | undefined;
+  const step = (now: number) => {
+    started ??= now;
+    const done = Math.min(1, (now - started) / GLIDE_MS);
+    const eased = done < 0.5 ? 4 * done ** 3 : 1 - (-2 * done + 2) ** 3 / 2;
+    list.scrollTop = from + (to - from) * eased;
+    glideFrame = done < 1 ? requestAnimationFrame(step) : 0;
+  };
+  glideFrame = requestAnimationFrame(step);
+}
 function centerActive(smooth: boolean) {
   const list = scroller.value;
   const row = list?.querySelector<HTMLElement>(`[data-line="${Math.max(0, active.value)}"]`);
   if (!list || !row) return;
   const top = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  list.scrollTo?.({ top: Math.max(0, top), behavior: smooth && !reduced ? 'smooth' : 'auto' });
+  const to = Math.min(Math.max(0, top), Math.max(0, list.scrollHeight - list.clientHeight));
+  stopGlide();
+  if (smooth && !reduced) glide(list, to);
+  else list.scrollTop = to;
 }
 function followAgain() {
   following.value = true;
   centerActive(true);
 }
 /** Only what a person does stops the following: the scrolling done here fires no such event. */
-const stopFollowing = () => { if (synced.value.length) following.value = false; };
+const stopFollowing = () => { stopGlide(); if (synced.value.length) following.value = false; };
 function pick(index: number) {
   const line = synced.value[index];
   if (!line) return;
@@ -63,7 +85,7 @@ onMounted(() => {
   }
   void nextTick(() => centerActive(false));
 });
-onBeforeUnmount(() => resizing?.disconnect());
+onBeforeUnmount(() => { stopGlide(); resizing?.disconnect(); });
 
 const message = computed<MessageKey | null>(() => {
   if (phase.value === 'idle') return 'lyrics.noSong';
@@ -85,9 +107,9 @@ const message = computed<MessageKey | null>(() => {
         <button v-if="phase === 'error' && !passive" type="button" @click="lyricsStore.retry()">{{ t('home.feed.retry') }}</button>
       </div>
       <p v-else-if="lyrics?.status === 'plain'" class="lyrics-plain">{{ lyrics.plain }}</p>
-      <div v-else-if="passive" class="lyrics-lines">
+      <TransitionGroup v-else-if="passive" name="lyric" tag="div" class="lyrics-lines">
         <p v-for="item in around" :key="item.index" :class="['lyrics-line', { current: item.index === active, past: item.index < active }]">{{ item.line.text || '♪' }}</p>
-      </div>
+      </TransitionGroup>
       <div v-else class="lyrics-lines">
         <button v-for="(line, index) in synced" :key="index" type="button" :data-line="index" :class="['lyrics-line', { current: index === active, past: index < active }]" :aria-current="index === active ? 'true' : undefined" @click="pick(index)">{{ line.text || '♪' }}</button>
       </div>
@@ -101,20 +123,27 @@ const message = computed<MessageKey | null>(() => {
 .lyrics-body { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .lyrics-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .lyrics-lines { display: flex; flex-direction: column; gap: 4px; padding: 24px 0 40%; }
-.lyrics-line { display: block; width: 100%; margin: 0; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: #8d95a5; font: 500 17px/1.4 'DM Sans', sans-serif; text-align: left; overflow-wrap: anywhere; transition: color .2s ease; }
+.lyrics-line { display: block; width: 100%; margin: 0; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--panel-muted); font: 600 21px/1.3 'DM Sans', sans-serif; text-align: left; overflow-wrap: anywhere; scale: .81; transform-origin: left center; transition: color .45s ease, scale .45s cubic-bezier(.22, .8, .3, 1); }
 button.lyrics-line { cursor: pointer; }
-button.lyrics-line:hover { background: #ffffff0f; color: #e3e7ee; }
-button.lyrics-line:focus-visible, .lyrics-follow:focus-visible { outline: 2px solid #b9f36b; outline-offset: -2px; }
-.lyrics-line.past { color: #6b7385; }
-.lyrics-line.current { color: #fff; font-size: 21px; font-weight: 700; }
-.lyrics-plain { margin: 0; padding: 20px 12px; color: #c9cfda; font-size: 16px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
-.lyrics-message { display: grid; justify-items: center; align-content: center; gap: 12px; height: 100%; padding: 0 20px; color: #9aa3b2; text-align: center; }
+button.lyrics-line:hover { background: var(--hover-wash); color: var(--card-text); }
+button.lyrics-line:focus-visible, .lyrics-follow:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.lyrics-line.past { color: var(--lyric-past); }
+.lyrics-line.current { color: var(--strong-text); scale: 1; }
+.lyrics-plain { margin: 0; padding: 20px 12px; color: var(--text-soft); font-size: 16px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
+.lyrics-message { display: grid; justify-items: center; align-content: center; gap: 12px; height: 100%; padding: 0 20px; color: var(--panel-muted); text-align: center; }
 .lyrics-message p { margin: 0; }
-.lyrics-message button, .lyrics-follow { min-height: 36px; padding: 0 16px; border: 1px solid #ffffff2e; border-radius: 999px; background: #1a1e27; color: #eef1f6; font: 600 13px 'DM Sans', sans-serif; cursor: pointer; }
-.lyrics-follow { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); white-space: nowrap; box-shadow: 0 8px 24px #0009; }
-.lyrics-credit { flex: 0 0 auto; margin: 0; padding: 8px 12px 0; color: #8d95a5; font-size: 12px; }
+.lyrics-message button, .lyrics-follow { min-height: 36px; padding: 0 16px; border: 1px solid var(--ghost-line); border-radius: 999px; background: var(--control-fill); color: var(--card-text); font: 600 13px 'DM Sans', sans-serif; cursor: pointer; }
+.lyrics-follow { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); white-space: nowrap; box-shadow: 0 8px 24px var(--drop-shadow); }
+.lyrics-credit { flex: 0 0 auto; margin: 0; padding: 8px 12px 0; color: var(--panel-muted); font-size: 12px; }
 .lyrics-body.passive .lyrics-scroll { display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
-.lyrics-body.passive .lyrics-lines { gap: 14px; padding: 0; }
-.lyrics-body.passive .lyrics-line { font-size: 24px; }
-.lyrics-body.passive .lyrics-line.current { font-size: 32px; line-height: 1.3; }
+.lyrics-body.passive .lyrics-lines { position: relative; gap: 6px; padding: 0; }
+.lyrics-body.passive .lyrics-line { font-size: 32px; scale: .75; }
+.lyrics-body.passive .lyrics-line.current { scale: 1; }
+/* The few lines on the TV move up as the song goes: the one leaving fades where it was. */
+.lyrics-body.passive .lyric-move { transition: transform .5s cubic-bezier(.22, .8, .3, 1), color .45s ease, scale .45s cubic-bezier(.22, .8, .3, 1); }
+.lyrics-body.passive .lyric-enter-active, .lyrics-body.passive .lyric-leave-active { transition: opacity .4s ease, transform .5s cubic-bezier(.22, .8, .3, 1); }
+.lyrics-body.passive .lyric-enter-from, .lyrics-body.passive .lyric-leave-to { opacity: 0; }
+.lyrics-body.passive .lyric-enter-from { transform: translateY(28px); }
+.lyrics-body.passive .lyric-leave-active { position: absolute; }
+@media (prefers-reduced-motion: reduce) { .lyrics-line, .lyrics-body.passive :is(.lyrics-line, .lyric-move, .lyric-enter-active, .lyric-leave-active) { transition: none; } }
 </style>

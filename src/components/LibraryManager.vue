@@ -2,8 +2,10 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import '../library-manager.css';
 import PlaylistCard from './PlaylistCard.vue';
+import { t, tn } from '../i18n/current';
+import type { MessageKey } from '../i18n';
 import type { OrphanReport } from '../interfaces/library';
-import { buildSourceCards, formatBytes, isSourceId, normalizeLibraryName, pluralize, validateLibraryName, type LibrarySummary, type SourceId } from '../services/library-manager';
+import { buildSourceCards, formatBytes, isSourceId, normalizeLibraryName, validateLibraryName, type LibrarySummary, type SourceId } from '../services/library-manager';
 
 export interface FavoriteSummary { id: string; name: string; count: number; playable: number; covers: string[] }
 export interface YoutubeSummary { connected: boolean; playlists: number; tracks: number; ready: number }
@@ -93,10 +95,11 @@ const playlistTarget = computed(() => {
   return current?.kind === 'deletePlaylist' ? props.youtubePlaylists.find((playlist) => playlist.id === current.id) ?? null : null;
 });
 /** The YouTube Music limit on playlist names. */
-const playlistNameError = computed(() => (dialog.value?.kind === 'newPlaylist' && /[<>]/.test(name.value) ? 'O nome não pode ter < ou >.' : null));
+const playlistNameError = computed(() => (dialog.value?.kind === 'newPlaylist' && /[<>]/.test(name.value) ? t('sources.nameChars') : null));
 const canSubmitPlaylist = computed(() => name.value.trim() !== '' && !playlistNameError.value);
-const dialogTitles: Record<Dialog['kind'], string> = { create: 'Nova biblioteca', rename: 'Renomear biblioteca', delete: 'Excluir biblioteca', folder: 'Importar pasta', purge: 'Limpar arquivos sem uso', newPlaylist: 'Nova playlist no YouTube Music', deletePlaylist: 'Excluir playlist do YouTube Music' };
-const submitLabels: Record<Dialog['kind'], string> = { create: 'Criar', rename: 'Salvar', delete: 'Excluir biblioteca', folder: 'Escolher pasta…', purge: 'Apagar arquivos', newPlaylist: 'Criar playlist', deletePlaylist: 'Excluir playlist' };
+// Keys, not texts: the lists are made once and the language can change afterwards.
+const dialogTitles: Record<Dialog['kind'], MessageKey> = { create: 'dialog.newLibrary', rename: 'dialog.renameLibrary', delete: 'dialog.deleteLibrary', folder: 'import.folder', purge: 'dialog.purge', newPlaylist: 'dialog.newYoutubePlaylist', deletePlaylist: 'dialog.deleteYoutubePlaylist' };
+const submitLabels: Record<Dialog['kind'], MessageKey> = { create: 'dialog.create', rename: 'dialog.save', delete: 'dialog.deleteLibrary', folder: 'dialog.chooseFolder', purge: 'dialog.deleteFiles', newPlaylist: 'dialog.createPlaylist', deletePlaylist: 'dialog.deletePlaylist' };
 const destructive = computed(() => dialog.value?.kind === 'delete' || dialog.value?.kind === 'purge' || dialog.value?.kind === 'deletePlaylist');
 const submitBlocked = computed(() => {
   const kind = dialog.value?.kind;
@@ -185,7 +188,7 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge, 
 <template>
   <div class="lib-root">
     <div v-show="hub" class="lib-hub">
-      <div class="lib-sources" role="tablist" aria-label="Fontes">
+      <div class="lib-sources" role="tablist" :aria-label="t('nav.sources')">
         <button
           v-for="(card, index) in cards"
           :id="`lib-tab-${card.id}`"
@@ -215,19 +218,19 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge, 
       <section v-if="source === 'local'" id="lib-panel-local" class="lib-section" role="tabpanel" aria-labelledby="lib-tab-local">
         <div class="lib-heading">
           <div>
-            <p class="eyebrow">BIBLIOTECAS LOCAIS</p>
-            <h2>{{ pluralize(libraries.length, 'biblioteca', 'bibliotecas') }}<small v-if="libraries.length"> · {{ formatBytes(totalBytes) }}</small></h2>
+            <p class="eyebrow">{{ t('sources.localEyebrow') }}</p>
+            <h2>{{ tn('count.libraries', libraries.length) }}<small v-if="libraries.length"> · {{ formatBytes(totalBytes) }}</small></h2>
           </div>
           <div class="lib-actions">
-            <button type="button" class="lib-btn" :disabled="busy" @click="emit('importFiles', null)">Importar arquivos</button>
-            <button type="button" class="lib-btn" :disabled="busy" @click="openFolderImport(null)">Importar pasta</button>
-            <button type="button" class="lib-btn primary" @click="openCreate">+ Nova biblioteca</button>
+            <button type="button" class="lib-btn" :disabled="busy" @click="emit('importFiles', null)">{{ t('import.files') }}</button>
+            <button type="button" class="lib-btn" :disabled="busy" @click="openFolderImport(null)">{{ t('import.folder') }}</button>
+            <button type="button" class="lib-btn primary" @click="openCreate">+ {{ t('sources.newLibrary') }}</button>
           </div>
         </div>
 
         <div v-if="orphans?.count" class="lib-orphans" role="status">
-          <span><strong>{{ pluralize(orphans.count, 'arquivo', 'arquivos') }} sem uso</strong> · {{ formatBytes(orphans.bytes) }} podem ser liberados. Nenhuma biblioteca nem favorito usa mais esses arquivos.</span>
-          <button type="button" class="lib-btn" @click="openPurge">Revisar e limpar</button>
+          <span><strong>{{ tn('count.unusedFiles', orphans.count) }}</strong> · {{ t('sources.orphans', { size: formatBytes(orphans.bytes) }) }}</span>
+          <button type="button" class="lib-btn" @click="openPurge">{{ t('sources.review') }}</button>
         </div>
 
         <div v-if="libraries.length" class="lib-grid">
@@ -235,24 +238,24 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge, 
             v-for="library in libraries"
             :key="library.id"
             :name="library.name"
-            :meta="`${pluralize(library.count, 'faixa', 'faixas')} · ${formatBytes(library.bytes)}`"
-            :note="library.unavailable ? pluralize(library.unavailable, 'arquivo ausente', 'arquivos ausentes') : null"
+            :meta="`${tn('tracks', library.count)} · ${formatBytes(library.bytes)}`"
+            :note="library.unavailable ? tn('count.missingFiles', library.unavailable) : null"
             :playing="playingPlaylistId === library.id"
             :busy="busyPlaylistId === library.id"
             :can-play="library.count - library.unavailable > 0"
-            :disabled-reason="library.count === 0 ? 'Biblioteca vazia' : 'Nenhuma faixa disponível'"
+            :disabled-reason="t(library.count === 0 ? 'sources.emptyLibrary' : 'sources.noneAvailable')"
             @open="emit('open', library.id)"
             @play="emit('play', library.id)"
             @shuffle="emit('shuffle', library.id)"
           >
-            <button type="button" class="lib-link" :disabled="busy" @click="emit('importFiles', library.id)">Importar aqui</button>
-            <button type="button" class="lib-link" @click="openRename(library.id)">Renomear</button>
-            <button type="button" class="lib-link danger" @click="openDelete(library.id)">Excluir</button>
+            <button type="button" class="lib-link" :disabled="busy" @click="emit('importFiles', library.id)">{{ t('sources.importHere') }}</button>
+            <button type="button" class="lib-link" @click="openRename(library.id)">{{ t('common.rename') }}</button>
+            <button type="button" class="lib-link danger" @click="openDelete(library.id)">{{ t('common.delete') }}</button>
           </PlaylistCard>
         </div>
         <div v-else class="lib-empty">
-          <strong>Nenhuma biblioteca local ainda</strong>
-          <span>Importe arquivos ou uma pasta (cada pasta vira uma biblioteca), ou crie uma biblioteca vazia.</span>
+          <strong>{{ t('sources.noLibraryTitle') }}</strong>
+          <span>{{ t('sources.noLibraryHint') }}</span>
         </div>
       </section>
 
@@ -260,12 +263,12 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge, 
         <div class="lib-heading">
           <div>
             <p class="eyebrow">YOUTUBE MUSIC</p>
-            <h2>{{ youtube.connected ? pluralize(youtube.playlists, 'playlist sincronizada', 'playlists sincronizadas') : 'Conta não conectada' }}<small v-if="youtube.connected && youtube.playlists"> · {{ youtube.ready }} prontas para tocar</small></h2>
+            <h2>{{ youtube.connected ? tn('count.syncedPlaylists', youtube.playlists) : t('sources.notConnected') }}<small v-if="youtube.connected && youtube.playlists"> · {{ tn('sources.readyCount', youtube.ready) }}</small></h2>
           </div>
           <div class="lib-actions">
-            <button v-if="youtube.connected" type="button" class="lib-btn" @click="emit('disconnect')">Desconectar</button>
-            <button v-if="youtube.connected" type="button" class="lib-btn primary" @click="openNewPlaylist">+ Nova playlist</button>
-            <button v-else type="button" class="lib-btn primary" @click="emit('connect')">Conectar conta</button>
+            <button v-if="youtube.connected" type="button" class="lib-btn" @click="emit('disconnect')">{{ t('account.disconnect') }}</button>
+            <button v-if="youtube.connected" type="button" class="lib-btn primary" @click="openNewPlaylist">+ {{ t('sources.newPlaylist') }}</button>
+            <button v-else type="button" class="lib-btn primary" @click="emit('connect')">{{ t('sources.connectAccount') }}</button>
           </div>
         </div>
         <template v-if="youtube.connected">
@@ -274,9 +277,9 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge, 
               v-for="playlist in youtubePlaylists"
               :key="playlist.id"
               :name="playlist.name"
-              :meta="(playlist.owned ? 'Sua · ' : '') + (playlist.error ? 'Não carregada' : playlist.count ? pluralize(playlist.count, 'faixa', 'faixas') : playlist.ready ? 'Playlist vazia' : 'Carrega ao abrir ou tocar')"
+              :meta="(playlist.owned ? `${t('sources.yours')} · ` : '') + (playlist.error ? t('sources.notLoaded') : playlist.count ? tn('tracks', playlist.count) : playlist.ready ? t('playlist.emptyTitle') : t('sources.loadsOnOpen'))"
               :can-play="!(playlist.ready && playlist.count === 0)"
-              disabled-reason="Playlist vazia"
+              :disabled-reason="t('playlist.emptyTitle')"
               :covers="playlist.covers"
               :loading="playlist.loading"
               :progress-text="playlist.progressText"
@@ -290,32 +293,32 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge, 
               @retry="emit('retry', playlist.id)"
             >
               <template v-if="playlist.owned" #default>
-                <button type="button" class="lib-link danger" @click="openDeletePlaylist(playlist.id)">Excluir</button>
+                <button type="button" class="lib-link danger" @click="openDeletePlaylist(playlist.id)">{{ t('common.delete') }}</button>
               </template>
             </PlaylistCard>
           </div>
-          <div v-else class="lib-empty"><strong>Nenhuma playlist sincronizada</strong><span>As playlists da sua conta aparecem aqui depois da sincronização.</span></div>
+          <div v-else class="lib-empty"><strong>{{ t('sources.noSyncedTitle') }}</strong><span>{{ t('sources.noSyncedHint') }}</span></div>
         </template>
         <div v-else class="lib-empty">
-          <strong>Conecte sua conta para sincronizar</strong>
-          <span>Suas playlists do YouTube Music aparecem aqui. Seus favoritos do YouTube continuam listados, mas só tocam com a conta conectada.</span>
+          <strong>{{ t('sources.connectTitle') }}</strong>
+          <span>{{ t('sources.connectHint') }}</span>
         </div>
       </section>
 
       <section v-else id="lib-panel-favorites" class="lib-section" role="tabpanel" aria-labelledby="lib-tab-favorites">
-        <div class="lib-heading"><div><p class="eyebrow">FAVORITOS</p><h2>Em todas as fontes</h2></div></div>
+        <div class="lib-heading"><div><p class="eyebrow">{{ t('sources.favoritesEyebrow') }}</p><h2>{{ t('sources.allSourcesHeading') }}</h2></div></div>
         <div class="lib-grid">
           <PlaylistCard
             v-for="favorite in favorites"
             :key="favorite.id"
             :name="favorite.name"
-            :meta="pluralize(favorite.count, 'faixa', 'faixas')"
+            :meta="tn('tracks', favorite.count)"
             :covers="favorite.covers"
-            :note="favorite.count > favorite.playable && favorite.playable > 0 ? `${pluralize(favorite.count - favorite.playable, 'indisponível', 'indisponíveis')} agora` : null"
+            :note="favorite.count > favorite.playable && favorite.playable > 0 ? tn('sources.unavailableNow', favorite.count - favorite.playable) : null"
             :playing="playingPlaylistId === favorite.id"
             :busy="busyPlaylistId === favorite.id"
             :can-play="favorite.playable > 0"
-            :disabled-reason="favorite.count === 0 ? 'Nenhuma faixa favoritada ainda' : 'Nenhuma faixa disponível agora'"
+            :disabled-reason="t(favorite.count === 0 ? 'sources.noFavorites' : 'sources.noneAvailableNow')"
             @open="emit('open', favorite.id)"
             @play="emit('play', favorite.id)"
             @shuffle="emit('shuffle', favorite.id)"
@@ -325,50 +328,50 @@ defineExpose({ openCreate, openRename, openDelete, openFolderImport, openPurge, 
     </div>
 
     <div v-if="dialog" class="lib-overlay" @click.self="close">
-      <form ref="panel" class="lib-dialog" role="dialog" aria-modal="true" :aria-label="dialogTitles[dialog.kind]" @submit.prevent="submit">
+      <form ref="panel" class="lib-dialog" role="dialog" aria-modal="true" :aria-label="t(dialogTitles[dialog.kind])" @submit.prevent="submit">
         <template v-if="dialog.kind === 'create' || dialog.kind === 'rename'">
-          <h3>{{ dialog.kind === 'create' ? 'Nova biblioteca' : 'Renomear biblioteca' }}</h3>
-          <label class="lib-field">Nome
+          <h3>{{ t(dialog.kind === 'create' ? 'dialog.newLibrary' : 'dialog.renameLibrary') }}</h3>
+          <label class="lib-field">{{ t('dialog.name') }}
             <input ref="nameInput" v-model="name" type="text" maxlength="120" autocomplete="off" :aria-invalid="Boolean(nameError)" aria-describedby="lib-name-error" />
           </label>
           <p id="lib-name-error" class="lib-error" role="alert">{{ nameError }}</p>
         </template>
 
         <template v-else-if="dialog.kind === 'newPlaylist'">
-          <h3>Nova playlist</h3>
-          <label class="lib-field">Nome
+          <h3>{{ t('sources.newPlaylist') }}</h3>
+          <label class="lib-field">{{ t('dialog.name') }}
             <input ref="nameInput" v-model="name" type="text" maxlength="150" autocomplete="off" :aria-invalid="Boolean(playlistNameError)" aria-describedby="lib-playlist-error" />
           </label>
           <p id="lib-playlist-error" class="lib-error" role="alert">{{ playlistNameError }}</p>
-          <p class="lib-note">Ela é criada na sua conta do YouTube Music como privada.</p>
+          <p class="lib-note">{{ t('dialog.privatePlaylist') }}</p>
         </template>
 
         <template v-else-if="dialog.kind === 'deletePlaylist' && playlistTarget">
-          <h3>Excluir “{{ playlistTarget.name }}”?</h3>
-          <p>A playlist é apagada da sua conta do YouTube Music, em todos os seus aparelhos. Isso não pode ser desfeito. As músicas continuam disponíveis no YouTube Music.</p>
+          <h3>{{ t('dialog.deleteTitle', { name: playlistTarget.name }) }}</h3>
+          <p>{{ t('dialog.deletePlaylistText') }}</p>
         </template>
 
         <template v-else-if="dialog.kind === 'delete' && target">
-          <h3>Excluir “{{ target.name }}”?</h3>
-          <p>A biblioteca e a lista de {{ pluralize(target.count, 'faixa', 'faixas') }} serão removidas. Os arquivos continuam no app até você revisar a limpeza de arquivos sem uso, e favoritos não são afetados.</p>
+          <h3>{{ t('dialog.deleteTitle', { name: target.name }) }}</h3>
+          <p>{{ tn('dialog.deleteLibraryText', target.count) }}</p>
         </template>
 
         <template v-else-if="dialog.kind === 'folder'">
-          <h3>Importar pasta</h3>
-          <p>Os arquivos de áudio serão copiados para o app. Cada pasta escolhida vira uma biblioteca com o nome dela.</p>
-          <label class="lib-check"><input v-model="subfolders" type="checkbox" /> Cada subpasta vira uma biblioteca própria</label>
-          <p class="lib-note">Arquivos soltos vão para {{ folderTarget ? `“${folderTarget.name}”` : '“Biblioteca local”' }}. Conteúdo repetido não é copiado de novo, só referenciado.</p>
+          <h3>{{ t('import.folder') }}</h3>
+          <p>{{ t('dialog.folderText') }}</p>
+          <label class="lib-check"><input v-model="subfolders" type="checkbox" /> {{ t('dialog.subfolders') }}</label>
+          <p class="lib-note">{{ t('dialog.looseFiles', { name: folderTarget?.name ?? 'Biblioteca local' }) }}</p>
         </template>
 
         <template v-else-if="dialog.kind === 'purge' && orphans">
-          <h3>Limpar arquivos sem uso?</h3>
-          <p>Serão apagados {{ pluralize(orphans.count, 'arquivo', 'arquivos') }} do disco, liberando {{ formatBytes(orphans.bytes) }}. Isso não pode ser desfeito; para ouvir de novo será preciso importar outra vez.</p>
+          <h3>{{ t('dialog.purgeTitle') }}</h3>
+          <p>{{ tn('dialog.purgeText', orphans.count, { size: formatBytes(orphans.bytes) }) }}</p>
         </template>
 
         <div class="lib-dialog-actions">
-          <button type="button" class="lib-btn" @click="close">Cancelar</button>
+          <button type="button" class="lib-btn" @click="close">{{ t('common.cancel') }}</button>
           <button type="submit" :class="['lib-btn', 'primary', { danger: destructive }]" :disabled="submitBlocked">
-            {{ submitLabels[dialog.kind] }}
+            {{ t(submitLabels[dialog.kind]) }}
           </button>
         </div>
       </form>

@@ -1,4 +1,29 @@
 <resources>
     <string name="app_name">"VibeDeck"</string>
     <string name="main_activity_title">"VibeDeck"</string>
+    <!-- What the notifications say. Portuguese is the app's source language; see AppLanguage. -->
+    <string name="updates_channel">Atualizações</string>
+    <string name="updated_title">VibeDeck atualizado</string>
+    <string name="updated_text">Toque para abrir.</string>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_channel_about">Andamento das músicas baixadas para ouvir sem rede</string>
+    <string name="download_count">%1$d de %2$d</string>
+    <string name="downloading_title">Baixando músicas</string>
+    <string name="waiting_network">Sem conexão: aguardando a rede · %1$s</string>
+    <string name="waiting_space">Sem espaço no aparelho: libere espaço para continuar · %1$s</string>
+    <string name="waiting_wifi">Aguardando Wi-Fi (só Wi-Fi ativado) · %1$s</string>
+    <string name="waiting_player">Aguardando o player carregar · %1$s</string>
+    <string name="waiting_server">O YouTube pediu calma: tentando de novo em instantes · %1$s</string>
+    <string name="downloads_paused">Downloads pausados</string>
+    <string name="paused_system">O Android limita downloads longos em segundo plano. Toque para continuar · %1$s</string>
+    <string name="paused_plan">A conta do YouTube Music não tem assinatura · %1$s</string>
+    <string name="downloads_done">Tudo baixado</string>
+    <string name="done_songs">%1$d músicas</string>
+    <string name="done_songs_failed">%1$d músicas · %2$d com erro</string>
+    <string name="media_previous">Anterior</string>
+    <string name="media_pause">Pausar</string>
+    <string name="media_play">Tocar</string>
+    <string name="media_next">Próxima</string>
+    <string name="playback_channel">Reprodução</string>
+    <string name="playback_channel_about">Controles da música que está tocando</string>
 </resources>

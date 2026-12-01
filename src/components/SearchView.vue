@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shownAlbum, shownArtist } from '../services/artist';
 import { computed, ref, watch } from 'vue';
 import { LoaderCircle, Music, Play } from '@lucide/vue';
 import { translate, type Locale, type MessageKey } from '../i18n';
@@ -103,7 +104,7 @@ const isCurrent = (track?: LibraryItem) => Boolean(track && props.currentTrackId
       <div v-if="libraryTracks.length" class="search-songs">
         <button v-for="track in shownTracks" :key="track.id" :class="['search-song', { current: isCurrent(track) }]" type="button" @click="emit('play-library', track)" @contextmenu="emit('library-menu', $event, track)">
           <span class="search-song-cover" :style="{ background: track.accent || '#2a2f3a' }"><img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" draggable="false" /><Play class="search-song-play" :size="14" :stroke-width="0" fill="currentColor" aria-hidden="true" /></span>
-          <span class="search-song-text"><strong>{{ track.title }}</strong><small>{{ track.artist }}<template v-if="track.album"> · {{ track.album }}</template></small></span>
+          <span class="search-song-text"><strong>{{ track.title }}</strong><small>{{ shownArtist(track.artist) }}<template v-if="track.album"> · {{ shownAlbum(track.album) }}</template></small></span>
           <span class="search-song-duration">{{ track.duration !== '--:--' ? track.duration : '' }}</span>
         </button>
       </div>
@@ -127,40 +128,36 @@ const isCurrent = (track?: LibraryItem) => Boolean(track && props.currentTrackId
 .search-heading { min-width: 0; }
 .search-heading h1 { margin: 4px 0 0; overflow: hidden; font-size: clamp(1.6rem, 3vw, 2.4rem); text-overflow: ellipsis; white-space: nowrap; }
 .search-heading .eyebrow { margin: 0; }
-.search-status { display: flex; align-items: center; gap: 10px; color: #ffffffa6; }
+.search-status { display: flex; align-items: center; gap: 10px; color: var(--dim-strong); }
 .search-status .spin, .search-more .spin { animation: home-spin 1s linear infinite; }
 .search-section { display: grid; gap: 12px; min-width: 0; }
 .search-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .search-top .eyebrow { margin: 0; }
-.search-top-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; max-width: 560px; padding: 16px; border: 1px solid #ffffff14; border-radius: 18px; background: #ffffff0a; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .18s ease, transform .18s ease; }
-.search-top-card:hover, .search-top-card:focus-visible { background: #ffffff14; transform: translateY(-2px); outline: none; }
-.search-top-card:focus-visible { box-shadow: 0 0 0 3px #fff; }
-.search-top-cover { display: grid; place-items: center; width: 96px; height: 96px; overflow: hidden; border-radius: 12px; background: #2a2f3a; color: #ffffffb3; }
+.search-top-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; max-width: 560px; padding: 16px; border: 1px solid var(--ghost-hover); border-radius: 18px; background: var(--ghost); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .18s ease, transform .18s ease; }
+.search-top-card:hover, .search-top-card:focus-visible { background: var(--ghost-hover); transform: translateY(-2px); outline: none; }
+.search-top-card:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring); }
+.search-top-cover { display: grid; place-items: center; width: 96px; height: 96px; overflow: hidden; border-radius: 12px; background: var(--cover-empty); color: var(--dim-strong); }
 .search-top-cover img { width: 100%; height: 100%; object-fit: cover; }
 .search-top-text { display: grid; gap: 4px; min-width: 0; }
 .search-top-text strong { overflow: hidden; font-size: 1.4rem; text-overflow: ellipsis; white-space: nowrap; }
-.search-top-text small { overflow: hidden; color: #ffffff99; text-overflow: ellipsis; white-space: nowrap; }
-.search-top-play { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #b9f36b; color: #0b0e14; }
+.search-top-text small { overflow: hidden; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
+.search-top-play { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .search-songs { display: grid; gap: 2px; }
 .search-song { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 58px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.search-song:hover, .search-song:focus-visible { background: #ffffff0f; outline: none; }
-.search-song:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
-.search-song.current strong { color: #b9f36b; }
+.search-song:hover, .search-song:focus-visible { background: var(--ghost-hover); outline: none; }
+.search-song:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+.search-song.current strong { color: var(--accent-ink); }
 .search-song-cover { position: relative; display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 8px; }
 .search-song-cover img { width: 100%; height: 100%; object-fit: cover; }
-.search-song-play { position: absolute; color: #fff; opacity: 0; filter: drop-shadow(0 1px 3px #000); transition: opacity .15s ease; }
+.search-song-play { position: absolute; color: var(--media-text); opacity: 0; filter: drop-shadow(0 1px 3px var(--media-veil)); transition: opacity .15s ease; }
 .search-song:hover .search-song-play, .search-song:focus-visible .search-song-play { opacity: 1; }
 .search-song-text { display: grid; gap: 2px; min-width: 0; }
 .search-song-text strong, .search-song-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-song-text strong { font-size: .95rem; }
-.search-song-text small { color: #ffffff80; font-size: .82rem; }
-.search-song-duration { color: #ffffff80; font-size: .82rem; font-variant-numeric: tabular-nums; }
-.search-more { display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-height: 34px; padding: 0 16px; border: 1px solid #ffffff26; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
-.search-more:hover, .search-more:focus-visible { background: #ffffff12; outline: none; }
-.search-more:focus-visible { box-shadow: 0 0 0 3px #fff; }
-.light-theme .search-status, .light-theme .search-song-text small, .light-theme .search-song-duration, .light-theme .search-top-text small { color: #6f7782; }
-.light-theme .search-top-card { border-color: #dbe0d9; background: #ffffff99; }
-.light-theme .search-song:hover, .light-theme .search-song:focus-visible { background: #eaf1e7; }
-.light-theme .search-more { border-color: #c9d0c6; }
+.search-song-text small { color: var(--dim); font-size: .82rem; }
+.search-song-duration { color: var(--dim); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.search-more { display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-height: 34px; padding: 0 16px; border: 1px solid var(--ghost-line); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
+.search-more:hover, .search-more:focus-visible { background: var(--ghost-hover); outline: none; }
+.search-more:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring); }
 @media (prefers-reduced-motion: reduce) { .search-top-card, .search-song-play { transition: none; } .search-status .spin, .search-more .spin { animation: none; } }
 </style>

@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import { t } from '../i18n/current';
+import { invoke } from './native';
 import type { LibraryItem, LibrarySource, Playlist, UnavailableReason } from '../models/library';
 
 /** A favourite is a reference (source + id) plus the minimum metadata to list it offline. */
@@ -88,9 +89,9 @@ export function favoriteToLibraryItem(favorite: FavoriteItem, localCatalog: Read
 export function favoritePlaylists(items: readonly FavoriteItem[], localCatalog: ReadonlyMap<string, LibraryItem>, context: FavoritesContext = { youtubeSignedIn: true }): Playlist[] {
   const toTracks = (list: readonly FavoriteItem[]) => list.map((item) => favoriteToLibraryItem(item, localCatalog, context));
   return [
-    { id: FAVORITES_PLAYLIST_IDS.global, name: 'Favoritos', source: 'mixed', mode: 'mixed', tracks: toTracks(items), allowLocal: false, terminal: true },
-    { id: FAVORITES_PLAYLIST_IDS.local, name: 'Favoritos locais', source: 'local', mode: 'local', tracks: toTracks(items.filter((item) => item.source === 'local')), allowLocal: false, terminal: true },
-    { id: FAVORITES_PLAYLIST_IDS.youtube, name: 'Favoritos do YouTube Music', source: 'youtube', mode: 'online', tracks: toTracks(items.filter((item) => item.source === 'youtube')), allowLocal: false, terminal: true },
+    { id: FAVORITES_PLAYLIST_IDS.global, name: t('favorites.all'), source: 'mixed', mode: 'mixed', tracks: toTracks(items), allowLocal: false, terminal: true },
+    { id: FAVORITES_PLAYLIST_IDS.local, name: t('favorites.local'), source: 'local', mode: 'local', tracks: toTracks(items.filter((item) => item.source === 'local')), allowLocal: false, terminal: true },
+    { id: FAVORITES_PLAYLIST_IDS.youtube, name: t('favorites.youtube'), source: 'youtube', mode: 'online', tracks: toTracks(items.filter((item) => item.source === 'youtube')), allowLocal: false, terminal: true },
   ];
 }
 

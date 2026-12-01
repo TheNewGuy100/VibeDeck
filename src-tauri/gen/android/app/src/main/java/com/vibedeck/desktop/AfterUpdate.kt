@@ -59,14 +59,15 @@ object AfterUpdate {
   fun offerToOpen(context: Context, open: Intent) {
     val notifications = NotificationManagerCompat.from(context)
     if (!notifications.areNotificationsEnabled()) return
+    val words = AppLanguage.text(context)
     if (Build.VERSION.SDK_INT >= 26) {
-      notifications.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Atualizações", NotificationManager.IMPORTANCE_DEFAULT))
+      notifications.createNotificationChannel(NotificationChannel(CHANNEL_ID, words.getString(R.string.updates_channel), NotificationManager.IMPORTANCE_DEFAULT))
     }
     val tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val notification = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_notification)
-      .setContentTitle("VibeDeck atualizado")
-      .setContentText("Toque para abrir.")
+      .setContentTitle(words.getString(R.string.updated_title))
+      .setContentText(words.getString(R.string.updated_text))
       .setContentIntent(tap)
       .setAutoCancel(true)
       .build()

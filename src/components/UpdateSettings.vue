@@ -43,8 +43,7 @@ const action = computed(() => {
 </template>
 
 <style>
-.update-action { flex: none; padding: 7px 14px; border: 1px solid #303744; border-radius: 999px; background: transparent; color: #c3cad6; font: inherit; font-size: 12px; cursor: pointer; }
+.update-action { flex: none; padding: 7px 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-soft); font: inherit; font-size: 12px; cursor: pointer; }
 .update-action:disabled { opacity: .4; cursor: default; }
 .tv-layout .update-action { min-height: 44px; font-size: 15px; }
-.light-theme .update-action { color: #46505c; }
 </style>
