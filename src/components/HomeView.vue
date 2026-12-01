@@ -156,7 +156,9 @@ const kindLabel = (card: HomeCard) => (card.kind === 'library' ? card.subtitle :
 .home-row-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .home-row-heading .eyebrow { margin: 0 0 4px; }
 .home-row-heading h2 { margin: 0; font-size: 1.25rem; }
-.home-row-cards { display: flex; gap: 16px; padding: 6px 4px 10px; margin: -6px -4px 0; overflow-x: auto; scroll-snap-type: x proximity; }
+/* The room around the cards is where their highlight goes (the focus ring reaches 6 px, plus a 3 px lift): the
+   row clips what leaves it. Without scroll-padding, the snap scrolls that room away and the first card's ring is cut. */
+.home-row-cards { display: flex; gap: 16px; padding: 10px 8px; margin: -10px -8px 0; scroll-padding-inline: 8px; overflow-x: auto; scroll-snap-type: x proximity; }
 .home-card { display: grid; flex: 0 0 156px; gap: 4px; align-content: start; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; scroll-snap-align: start; }
 .home-card-cover { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; margin-bottom: 6px; overflow: hidden; border-radius: 12px; transition: transform .18s ease, box-shadow .18s ease; }
 .home-card-cover img { width: 100%; height: 100%; object-fit: cover; }
