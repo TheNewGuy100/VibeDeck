@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keeps the processor awake between tracks while music plays with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- App updates: hands the downloaded, verified APK to the system installer (UpdateControlPlugin). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

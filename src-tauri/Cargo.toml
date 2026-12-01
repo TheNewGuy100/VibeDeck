@@ -31,6 +31,9 @@ rustfft = "6"
 tokio = { version = "1", features = ["time"] }
 vibedeck-bootstrap-inspect = { path = "../tools/bootstrap-inspect", optional = true }
 vibedeck-decipher-eval = { path = "../tools/decipher-eval", optional = true }
+semver = "1"
+minisign-verify = "0.2"
+base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61.3", features = ["Win32_System_Com"] }
@@ -43,7 +46,6 @@ windows-core = "0.61.2"
 libc = "0.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
-base64 = "0.22"
 # The audio output (cpal/oboe) asks `ndk-context` for the Activity; nothing in Tauri sets it, so
 # the app does (see android_audio_context.rs). wry and jni are the versions Tauri already uses.
 ndk-context = "0.1.1"

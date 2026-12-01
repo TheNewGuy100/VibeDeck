@@ -1,60 +1,79 @@
 # Fluxo de release e atualização
 
-Estado: **proposta para revisão**. Nada disto está implementado além do que já existe em `.github/workflows/ci.yml` e `.github/workflows/release.yml` (versão, builds e rascunho de release). O auto updater ainda não tem chaves nem código.
+Estado: **implementado, ainda sem verificação real de ponta a ponta**. Falta a chave do atualizador (sem ela, as atualizações ficam desligadas no app e a release por tag falha na assinatura) e uma atualização real de uma versão publicada para a seguinte, no Windows e no Android.
 
-## Objetivo
+## Publicar uma versão
 
-Uma tag `vX.Y.Z` (ou `vX.Y.Z-beta.N`) gera os instaladores de desktop (NSIS) e Android (APK assinado) em uma release do GitHub, com testes antes dos builds. Desktop atualiza sozinho pelo updater; Android avisa e abre a página da release.
+1. Atualizar a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, incluindo `bundle.android.versionCode`. `node scripts/release-version.mjs` confere os quatro e informa o código esperado.
+2. Enviar a tag `vX.Y.Z`, `vX.Y.Z-beta.N` ou `vX.Y.Z-rc.N`. O `release.yml` confere as versões, roda o `ci.yml` e só então gera os builds, assina os dois instaladores e cria um **rascunho** de release (pré-lançamento quando há sufixo).
+3. Revisar o rascunho e publicar. A publicação dispara o `update-channels.yml`, e só então os apps ficam sabendo da versão.
 
-## 1. Detector de tag
+A execução manual do `release.yml` (sem tag) roda testes e builds, sem assinar nem criar release.
 
-- Gatilho: `push` com tag `v*.*.*`, mais `workflow_dispatch` para testes manuais (sem publicar).
-- Lê a versão da tag e confere com `package.json`, `src-tauri/tauri.conf.json` e `src-tauri/Cargo.toml` (o job `check-version` já faz isso).
-- Classifica o canal:
-  - tag com sufixo (`-beta.N`, `-rc.N`) → **pré-lançamento**;
-  - tag sem sufixo → **estável**.
-- Saídas do job: `version`, `channel`, `prerelease` (true/false).
+### Código de versão do Android
 
-## 2. Orquestrador (`release.yml`)
+`major*1000000 + minor*10000 + patch*100 + estágio`, com `beta.N` = N (1 a 49), `rc.N` = 50+N (N até 48) e estável = 99. Exemplo: `0.1.0-beta.2` é `10002`. Os primeiros betas usaram `1000`, então a numeração nova instala por cima deles.
 
-Ordem dos jobs:
+## Canais
 
-1. `detect` — tag, versão e canal.
-2. `ci` — reutiliza `ci.yml` (`npm test`, `npm run build`, `cargo test --lib`). Se falhar, nada abaixo roda.
-3. `desktop` e `android` em paralelo — builds NSIS e APK assinado. Os artefatos sobem como artefatos do workflow.
-4. `manifest` — só quando o updater existir: gera `latest.json` com a versão, as URLs e as assinaturas do instalador desktop.
-5. `publish` — cria a release com todos os arquivos.
+Os arquivos `beta.json` e `stable.json` são anexos de um pré-lançamento fixo chamado `update-channels`, criado pelo workflow na primeira publicação. Não é uma versão do app e não deve ser apagado.
 
-Regras:
+- Um beta publicado atualiza só o `beta.json`. Uma estável atualiza os dois.
+- Um canal nunca volta para uma versão anterior.
+- O app com sufixo na versão lê o canal beta; sem sufixo, o estável.
+- Para **retirar uma versão**: Actions > Update channels > Run workflow, informando a versão. Os apps descartam o download dela e deixam de oferecê-la. Quem já instalou não volta sozinho: publique uma versão maior com a correção.
 
-- Pré-lançamento: release marcada como pré-lançamento; **não** altera o `latest.json` estável.
-- Estável: release publicada e `latest.json` atualizado.
-- Hoje o `publish` cria **rascunho** (`gh release create --draft`). O endereço `releases/latest/download/latest.json` só aponta para releases publicadas, então o updater só funciona depois de publicar. Decisão pendente: manter rascunho com publicação manual ou publicar direto no estável.
+## No app
 
-## 3. Testes
+Um único gerenciador no Rust (`src-tauri/src/updates/`) verifica, baixa, instala e apaga. Roda uma operação por vez, e uma trava (`updates.lock`) impede que uma segunda cópia do app mexa na pasta.
 
-Hoje: `npm test`, `npm run build`, `cargo test --lib`.
+- Verifica cerca de 8 s depois de abrir e quando a pessoa pede nas configurações.
+- Baixa sozinho para `<dados locais do app>/updates/`, exceto em rede com limite de dados (detectada só no Android) ou com o download automático desligado. Nesses casos, oferece o botão de baixar.
+- **Nunca instala sozinho.** O aviso tem "Atualizar agora" e "Depois" (que vale até o app ser aberto de novo).
+- Ao confirmar, consulta o canal outra vez: se saiu uma versão mais nova, baixa e instala essa. Sem internet, instala a que já está pronta.
+- Windows: abre o instalador NSIS com `/P /R /UPDATE` (os mesmos parâmetros do atualizador do Tauri) e fecha o app.
+- Android: entrega o APK ao `PackageInstaller` (`UpdateControlPlugin`). Na primeira vez é preciso permitir que o VibeDeck instale apps.
+- Builds de teste (debug) nunca se atualizam.
 
-Depois (job separado, depois dos builds):
+Não usamos o `tauri-plugin-updater`: o instalador fica guardado para depois (inclusive sem internet) e o mesmo caminho serve ao Android. A assinatura é a mesma do Tauri (`tauri signer`, minisign).
 
-- **Fumaça no Android:** instalar o APK em um emulador ou na TV, abrir o app e conferir no logcat se não há crash (`FATAL`, `AndroidRuntime`).
-- **Fumaça no desktop:** abrir o instalador silenciosamente e conferir se o processo sobe.
+### Pasta `updates`
 
-Esses testes exigem um dispositivo ou emulador disponível no CI, então podem começar como execução manual antes de virar automáticos.
+Em repouso, no máximo um instalador verificado e o `pending.json`. A limpeza roda ao abrir, sem precisar de internet, e apaga:
 
-## 4. Cliente (depois da chave)
+- versão igual ou anterior à instalada (é assim que o instalador usado some, quando o app abre já na versão nova);
+- `.part` abandonado, arquivo sem registro e registro sem arquivo;
+- tamanho ou assinatura que não conferem.
 
-- Ao abrir, o app consulta o `latest.json` e compara a versão com a instalada.
-- Desktop: mostra o aviso, baixa e instala com o `tauri-plugin-updater`.
-- Android: mostra o aviso e abre a página da release. Não instala sozinho (o plugin não atualiza APK).
-- Pré-lançamento não é oferecido a usuários estáveis.
+Uma versão mais nova é baixada como `.part`, verificada e registrada; só depois a anterior é apagada. Falha de download, de espaço ou de verificação mantém a anterior. Falha na consulta ao canal não apaga nada, e um canal desatualizado também não: só a lista de versões retiradas.
+
+O que torna um instalador confiável é a assinatura minisign, cujo comentário assinado traz o nome do arquivo (com a versão): um instalador antigo, mesmo assinado, não passa por versão nova. O app só baixa de `github.com/TheNewGuy100/VibeDeck/releases/download/`.
+
+## Chave do atualizador (uma vez)
+
+É separada da chave de assinatura do Android. Gere no seu terminal, **fora do repositório**, com senha:
+
+```powershell
+npx tauri signer generate -w F:\Projetos\VibeDeck-release-keys\vibedeck-updater.key
+```
+
+- Copie a **pública** (`vibedeck-updater.key.pub`) para `src-tauri/update-key.pub`. Ela pode ir para o repositório.
+- Cadastre os segredos com `--body` (o pipe do PowerShell 5.1 altera o conteúdo):
+
+```powershell
+gh secret set TAURI_SIGNING_PRIVATE_KEY --body (Get-Content -Raw F:\Projetos\VibeDeck-release-keys\vibedeck-updater.key)
+```
+
+```powershell
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+```
+
+- A chave privada e a senha não vão para o repositório nem para o chat. Faça backup fora da máquina: se forem perdidas, os apps instalados deixam de aceitar atualizações e precisam ser reinstalados manualmente.
 
 ## Pendências
 
-- [ ] Decidir: rascunho com publicação manual ou publicação direta no estável.
-- [ ] Decidir: beta oferece atualização automática? (proposta: não, só estável).
-- [ ] Gerar o par de chaves do updater (pública no app; privada como segredo no GitHub). Não guardar a privada no repositório.
-- [ ] Criar o job `detect` e o gate de testes no `release.yml`.
-- [ ] Criar o `latest.json` e o job `manifest`.
-- [ ] Testes de fumaça no Android e no desktop.
-- [ ] Verificação do fluxo com uma tag de teste em pré-lançamento.
+- [ ] Gerar a chave e cadastrar os segredos.
+- [ ] Atualização real entre duas versões publicadas: Windows, celular e Google TV (aviso, navegação pelo controle, permissão de instalar, cancelar, login e downloads preservados).
+- [ ] Conferir se o app reabre depois da instalação no Windows.
+- [ ] Testes de fumaça automáticos dos instaladores.
+- [ ] Detectar rede com limite de dados no Windows.

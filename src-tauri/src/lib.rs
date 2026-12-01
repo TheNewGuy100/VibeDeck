@@ -36,6 +36,9 @@ mod android_audio_context;
 mod android_media;
 #[cfg(target_os = "android")]
 mod android_download;
+#[cfg(target_os = "android")]
+mod android_update;
+mod updates;
 mod connectivity;
 mod queue_controller;
 mod favorites;
@@ -4603,7 +4606,12 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         track_cache::service::get_downloads_options,
         track_cache::service::set_downloads_wifi_only,
         connectivity::get_connectivity,
-        connectivity::check_connectivity
+        connectivity::check_connectivity,
+        updates::get_update_status,
+        updates::check_for_updates,
+        updates::download_update,
+        updates::install_update,
+        updates::set_update_auto_download
     ]
 }
 
@@ -4694,7 +4702,12 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         track_cache::service::get_downloads_options,
         track_cache::service::set_downloads_wifi_only,
         connectivity::get_connectivity,
-        connectivity::check_connectivity
+        connectivity::check_connectivity,
+        updates::get_update_status,
+        updates::check_for_updates,
+        updates::download_update,
+        updates::install_update,
+        updates::set_update_auto_download
     ]
 }
 
@@ -4762,6 +4775,11 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         track_cache::service::set_downloads_wifi_only,
         connectivity::get_connectivity,
         connectivity::check_connectivity,
+        updates::get_update_status,
+        updates::check_for_updates,
+        updates::download_update,
+        updates::install_update,
+        updates::set_update_auto_download,
         youtube_session_available,
         is_native_range_available,
         stub::get_app_webviews,
@@ -4818,7 +4836,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(android_login::plugin()).plugin(android_media::plugin()).plugin(android_download::plugin());
+    let builder = builder.plugin(android_login::plugin()).plugin(android_media::plugin()).plugin(android_download::plugin()).plugin(android_update::plugin());
     builder
         .setup(|app| {
             // Off Windows the player caches and the solver live in the app's own data directory.
@@ -4830,6 +4848,8 @@ pub fn run() {
             connectivity::start(app.handle());
             // The queue moves on by itself when a track ends, even with the page frozen (D-021).
             queue_controller::start(app.handle());
+            // Clears the updates folder, then looks for a newer release.
+            updates::start(app.handle());
             // The track cache worker (D-019). Without it the cache commands report it unavailable.
             #[cfg(feature = "native-range-playback")]
             if let Err(code) = track_cache::service::start(app.handle()) {
