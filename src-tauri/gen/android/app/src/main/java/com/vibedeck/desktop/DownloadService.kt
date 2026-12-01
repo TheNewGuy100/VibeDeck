@@ -97,7 +97,7 @@ class DownloadService : Service() {
         stopSelf()
       }
       // Finished, or stopped by the system: the notification stays (detached) as the last word.
-      next.phase == "done" || next.phase == "paused-system" -> {
+      next.phase == "done" || next.phase == "paused-system" || next.phase == "paused-plan" -> {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         DownloadNotifications.show(this, DownloadNotifications.build(this, next))
         stopSelf()
@@ -180,6 +180,7 @@ object DownloadNotifications {
       "waiting-server" -> "Baixando músicas" to "O YouTube pediu calma: tentando de novo em instantes · $count"
       "paused-user" -> "Downloads pausados" to count
       "paused-system" -> "Downloads pausados" to "O Android limita downloads longos em segundo plano. Toque para continuar · $count"
+      "paused-plan" -> "Downloads pausados" to "A conta do YouTube Music não tem assinatura · $count"
       "done" -> "Tudo baixado" to (if (state.failed > 0) "${state.saved} músicas · ${state.failed} com erro" else "${state.saved} músicas")
       else -> "Downloads" to ""
     }
@@ -213,6 +214,7 @@ object DownloadNotifications {
       "paused-system" -> builder
         .setAutoCancel(true)
         .addAction(NotificationCompat.Action.Builder(android.R.drawable.ic_media_play, "Continuar", openApp(context, resume = true)).build())
+      "paused-plan" -> builder.setAutoCancel(true)
       "done" -> builder.setAutoCancel(true).setTimeoutAfter(15_000)
     }
     return builder.build()

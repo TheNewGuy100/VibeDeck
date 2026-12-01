@@ -79,6 +79,7 @@ fn session_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 
 #[tauri::command]
 pub async fn open_youtube_login(app: tauri::AppHandle) -> Result<(), String> {
+    crate::youtube_plan::forget(&app);
     crate::write_native_log(&app, "Opening the YouTube sign-in screen");
     call_blocking::<serde_json::Value>("open", serde_json::json!({})).await.map(|_| ())
 }

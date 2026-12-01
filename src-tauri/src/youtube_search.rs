@@ -296,7 +296,9 @@ pub fn rows_from_payload(payload: &Value) -> Vec<HomeItem> {
 }
 
 fn friendly(code: &str) -> String {
-    if code.contains("missing_auth") || code.contains("session") {
+    if code == crate::youtube_plan::REFUSAL {
+        crate::youtube_plan::REFUSAL_MESSAGE.into()
+    } else if code.contains("missing_auth") || code.contains("session") {
         "Conecte o YouTube Music para buscar.".into()
     } else {
         "Não foi possível buscar no YouTube Music agora.".into()

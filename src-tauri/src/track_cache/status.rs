@@ -24,6 +24,8 @@ pub enum Phase {
     PausedByUser,
     /// The system stopped the download service (Android's time limit); the user can continue.
     PausedBySystem,
+    /// The account has no subscription: nothing is downloaded.
+    PausedByPlan,
     /// Everything that is kept is saved (some tracks may have failed).
     Done,
 }
@@ -40,6 +42,7 @@ impl Phase {
             Phase::WaitingWifi => "waiting-wifi",
             Phase::PausedByUser => "paused-user",
             Phase::PausedBySystem => "paused-system",
+            Phase::PausedByPlan => "paused-plan",
             Phase::Done => "done",
         }
     }
@@ -62,6 +65,8 @@ pub fn status(counts: Counts, gate: Gate) -> Status {
         Phase::Idle
     } else if counts.pending == 0 {
         Phase::Done
+    } else if gate.held(Hold::Plan) {
+        Phase::PausedByPlan
     } else if gate.held(Hold::System) {
         Phase::PausedBySystem
     } else if gate.held(Hold::User) {
@@ -85,6 +90,12 @@ pub fn status(counts: Counts, gate: Gate) -> Status {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_without_subscription_wins_over_every_other_hold() {
+        let held = gate(true, true, &[Hold::Plan, Hold::System, Hold::User]);
+        assert_eq!(status(counts(1, 2, 0), held).phase, Phase::PausedByPlan);
+    }
 
     fn gate(network_down: bool, no_space: bool, holds: &[Hold]) -> Gate {
         // Built through the worker's own type so the bit layout stays private to it.

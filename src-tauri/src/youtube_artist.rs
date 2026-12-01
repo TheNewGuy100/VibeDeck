@@ -144,7 +144,9 @@ pub fn artists_from_next(video_id: &str, payload: &Value) -> Vec<ArtistRef> {
 }
 
 fn friendly(code: &str) -> String {
-    if code.contains("missing_auth") || code.contains("session") {
+    if code == crate::youtube_plan::REFUSAL {
+        crate::youtube_plan::REFUSAL_MESSAGE.into()
+    } else if code.contains("missing_auth") || code.contains("session") {
         "Conecte o YouTube Music para ver artistas.".into()
     } else {
         "Não foi possível abrir o artista no YouTube Music agora.".into()

@@ -369,7 +369,7 @@ pub async fn start_youtube_radio(app: tauri::AppHandle, seed: RadioSeed, queue_i
     let body = seed.body();
     let batch = request(&app, &body, None).await.map_err(|code| {
         crate::write_native_log(&app, &format!("YouTube radio did not start ({code})"));
-        "Não foi possível abrir a descoberta.".to_string()
+        if code == crate::youtube_plan::REFUSAL { crate::youtube_plan::REFUSAL_MESSAGE } else { "Não foi possível abrir a descoberta." }.to_string()
     })?;
     if batch.tracks.is_empty() {
         return Err("Esta descoberta não tem músicas disponíveis.".into());

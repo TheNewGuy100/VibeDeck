@@ -46,6 +46,7 @@ mod track_cache;
 mod local_library;
 mod lyrics;
 mod youtube_page;
+mod youtube_plan;
 mod youtube_rows;
 mod playlist_catalog;
 mod sabr;
@@ -967,6 +968,7 @@ fn save_secure_record(app: tauri::AppHandle, record: String) -> Result<(), Strin
 #[cfg(windows)]
 #[tauri::command]
 async fn open_youtube_login(app: tauri::AppHandle) -> Result<(), String> {
+    youtube_plan::forget(&app);
     use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
     let _login_lock = YOUTUBE_LOGIN_LOCK
         .get_or_init(|| tokio::sync::Mutex::new(()))
@@ -1054,6 +1056,7 @@ fn youtube_session_available(app: tauri::AppHandle) -> Result<bool, String> {
 #[cfg(windows)]
 #[tauri::command]
 async fn logout_youtube_music(app: tauri::AppHandle) -> Result<(), String> {
+    youtube_plan::forget(&app);
     use tauri::Manager;
     if let Some(window) = app.get_webview_window("youtube-auth") {
         tauri::async_runtime::spawn_blocking(move || window.clear_all_browsing_data())
@@ -1194,6 +1197,7 @@ async fn fetch_youtube_player_with_sts(
     video_id: &str,
     signature_timestamp: Option<u32>,
 ) -> Result<PlayerFetch, String> {
+    youtube_plan::ensure(app)?;
     use tauri::Manager;
     let session_path = app
         .path()
@@ -1319,6 +1323,7 @@ async fn resolve_youtube_audio(
     app: tauri::AppHandle,
     video_id: String,
 ) -> Result<serde_json::Value, String> {
+    youtube_plan::require(&app).await?;
     write_native_log(&app, "Resolving online audio");
     let PlayerFetch { payload, .. } = fetch_youtube_player(&app, &video_id).await?;
     let formats = payload
@@ -1472,6 +1477,7 @@ async fn search_youtube_music(
     app: tauri::AppHandle,
     query: String,
 ) -> Result<Vec<serde_json::Value>, String> {
+    youtube_plan::require(&app).await?;
     use tauri::Manager;
     write_native_log(&app, "YouTube search started");
     let session_path = app
@@ -1973,6 +1979,7 @@ async fn load_youtube_playlists(app: tauri::AppHandle) -> Result<Vec<serde_json:
             write_native_log(&app, "YouTube native library: session rejected by the service");
             Err("youtube_session_rejected: A sessao do YouTube Music expirou. Conecte a conta de novo.".to_string())
         }
+        Err(code) if code == youtube_plan::REFUSAL => Err(code),
         Err(code) => {
             write_native_log(&app, &format!("YouTube native library failed ({code})"));
             Err("Nao foi possivel carregar as playlists do YouTube Music. Sincronize a sessao novamente.".to_string())
@@ -2058,6 +2065,7 @@ async fn load_youtube_playlist_tracks(
     app: tauri::AppHandle,
     playlist_id: String,
 ) -> Result<YouTubePlaylistPage, String> {
+    youtube_plan::require(&app).await?;
     use tauri::Manager;
     let _library_lock = YOUTUBE_LIBRARY_LOCK
         .get_or_init(|| tokio::sync::Mutex::new(()))
@@ -2161,6 +2169,7 @@ async fn load_youtube_playlist_more_tracks(
     app: tauri::AppHandle,
     playlist_id: String,
 ) -> Result<YouTubePlaylistPage, String> {
+    youtube_plan::require(&app).await?;
     use tauri::Manager;
     let _library_lock = YOUTUBE_LIBRARY_LOCK
         .get_or_init(|| tokio::sync::Mutex::new(()))
@@ -3138,6 +3147,7 @@ fn summarize_ump_capture(body: &[u8]) -> (Vec<UmpPartKindCount>, u64) {
 async fn ensure_youtube_stream_bridge(
     app: &tauri::AppHandle,
 ) -> Result<tauri::WebviewWindow, String> {
+    youtube_plan::ensure(app)?;
     use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
     let session_path = app
@@ -3694,6 +3704,7 @@ async fn play_youtube_audio_ump_stream(
     video_id: String,
     activation: audio::PlayerActivation,
 ) -> Result<serde_json::Value, String> {
+    youtube_plan::require(&app).await?;
     if activation.track.source != "youtube"
         || activation.track.youtube_id.as_deref() != Some(video_id.as_str())
     {
@@ -3792,6 +3803,7 @@ async fn play_youtube_audio_native_range(
     video_id: String,
     activation: audio::PlayerActivation,
 ) -> Result<serde_json::Value, String> {
+    youtube_plan::require(&app).await?;
     if activation.track.source != "youtube"
         || activation.track.youtube_id.as_deref() != Some(video_id.as_str())
     {
@@ -3830,6 +3842,7 @@ async fn prepare_youtube_audio_native_range(
     app: tauri::AppHandle,
     video_id: String,
 ) -> Result<(), String> {
+    youtube_plan::ensure(&app)?;
     let valid = !video_id.is_empty()
         && video_id.len() <= 32
         && video_id
@@ -4561,6 +4574,8 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_artist::youtube_track_artists,
         youtube_radio::start_youtube_radio,
         lyrics::load_lyrics,
+        youtube_plan::get_youtube_plan,
+        youtube_plan::check_youtube_plan,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4659,6 +4674,8 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_artist::youtube_track_artists,
         youtube_radio::start_youtube_radio,
         lyrics::load_lyrics,
+        youtube_plan::get_youtube_plan,
+        youtube_plan::check_youtube_plan,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4809,6 +4826,8 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_artist::youtube_track_artists,
         youtube_radio::start_youtube_radio,
         lyrics::load_lyrics,
+        youtube_plan::get_youtube_plan,
+        youtube_plan::check_youtube_plan,
         load_youtube_playlist_more_tracks,
         search_youtube_music,
         stub::youtube_music_healthcheck,

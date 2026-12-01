@@ -19,6 +19,8 @@ import PlaylistShuffleButton from './components/PlaylistShuffleButton.vue';
 import LyricsPanel from './components/LyricsPanel.vue';
 import LyricsStrip from './components/LyricsStrip.vue';
 import { lyricsStore, lyricsSubject } from './services/lyrics';
+import SubscriptionNotice from './components/SubscriptionNotice.vue';
+import { youtubePlan } from './services/youtube-plan';
 import QueuePanel from './components/QueuePanel.vue';
 import VirtualList from './components/VirtualList.vue';
 import MarqueeText from './components/MarqueeText.vue';
@@ -129,6 +131,10 @@ watch(() => [youtubeSync.value?.auth, youtubeSync.value?.listing] as const, ([au
 /** Online playlists and their load state come from the orchestrator; nothing here writes to them. */
 const onlinePlaylists = computed<Playlist[]>(() => youtubeSync.value?.playlists.map((entry) => entry.playlist) ?? []);
 const googleConnected = computed(() => youtubeSync.value?.auth === 'connected');
+// Subscribed in the meantime: the library that was refused is asked for again.
+watch(() => youtubePlan.plan.value, (plan, before) => { if (before === 'free' && plan === 'subscriber') void refreshProviderListing('youtube'); });
+// A fresh look whenever an account is connected, at startup too: it may have subscribed or stopped since.
+watch(googleConnected, (connected) => { if (connected && isTauriRuntime()) void youtubePlan.start().then(() => youtubePlan.check()); }, { immediate: true });
 const playlistLoadById = computed(() => new Map((youtubeSync.value?.playlists ?? []).map((entry) => [entry.id, entry])));
 const loadingPlaylistId = computed(() => youtubeSync.value?.playlists.find((entry) => entry.status === 'loading')?.id ?? null);
 const fullyLoadedPlaylists = computed(() => new Set((youtubeSync.value?.playlists ?? []).filter((entry) => entry.status === 'complete').map((entry) => entry.id)));
@@ -245,6 +251,7 @@ const serpentResolution = ref(savedSettings.serpentResolution);
 const settingsOpen = ref(false);
 onBeforeUnmount(blockBrowserMenu());
 if (isTauriRuntime()) void startUpdates();
+if (isTauriRuntime()) void youtubePlan.start();
 const settingsSection = ref<'general' | 'audio' | 'visualizer' | 'developer'>('general');
 const audioSettings = ref(loadAudioSettings());
 // Also on start: the engine begins flat.
@@ -2865,7 +2872,7 @@ function goToFlowPlace(place: FlowPlace) {
 }
 /** Something is over the page: sideways swipes are not for the places underneath. */
 function overlayOpen() {
-  return Boolean(contextMenu.value || settingsOpen.value || updateNotice.value || logsOpen.value || playlistSettingsOpen.value || visualizerOpen.value || spectrogramOpen.value || artworkViewerTrack.value || document.querySelector('.lib-overlay, .sync-panel, .account-popover'));
+  return Boolean(contextMenu.value || settingsOpen.value || updateNotice.value || youtubePlan.notice.value || logsOpen.value || playlistSettingsOpen.value || visualizerOpen.value || spectrogramOpen.value || artworkViewerTrack.value || document.querySelector('.lib-overlay, .sync-panel, .account-popover'));
 }
 /** What a place shows, to move it with the finger. The side menu moves on its own (see drawerOffset). */
 function placeElements(place: FlowPlace): HTMLElement[] {
@@ -3045,6 +3052,7 @@ function registerTvBack() {
   (window as unknown as { __vibedeckBack?: () => boolean }).__vibedeckBack = () => {
     if (contextMenu.value) { closeContextMenu(); return true; }
     if (dismissUpdateNotice()) return true;
+    if (youtubePlan.dismiss()) return true;
     if (libraryManager.value?.closeDialog()) return true;
     if (lyricsOpen.value && !settingsOpen.value && !artworkViewerTrack.value) { lyricsOpen.value = false; return true; }
     // On a phone the queue opens over the visualizer; on TV it is part of the player screen, closed with it below.
@@ -3312,6 +3320,7 @@ onBeforeUnmount(() => {
     <Transition name="lyrics"><LyricsPanel v-if="lyricsDrawer" :locale="locale" variant="drawer" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="currentTrack?.artist || ''" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
     <Transition name="lyrics"><LyricsPanel v-if="lyricsSheet" :locale="locale" variant="sheet" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="currentTrack?.artist || ''" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
     <Transition name="lyrics-strip"><LyricsStrip v-if="lyricsStrip" :position-ms="currentTime * 1000" :label="t('lyrics.open')" @open="openLyrics" /></Transition>
+    <SubscriptionNotice :locale="locale" />
     <UpdateNotice :locale="locale" />
     <FlowIndicator v-if="phoneGestures && !playerExpanded && !settingsOpen && !logsOpen && !visualizerOpen && !contextMenu" :current="flowPlace" :labels="flowLabels" :available="flowAvailable" @go="goToFlowPlace" />
     <div v-if="tvLayout && !tvPlayerOpen" ref="tvEdgeElement" :class="['tv-edge', { playing: isPlaying }]" aria-hidden="true"></div><button ref="tvTabElement" v-if="tvLayout && !tvPlayerOpen" :class="['tv-player-tab', { playing: isPlaying }]" type="button" :aria-label="t('tv.openPlayer')" @click="openTvPlayer()"><span ref="tvTabCover" class="tv-tab-cover"><img v-if="currentTrack?.coverUrl" :src="tvLayout ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><span v-else class="tv-tab-fallback"><Music :size="24" :stroke-width="1.8" aria-hidden="true" /></span><span class="tv-tab-eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="tv-tab-text"><strong>{{ currentTrack?.title || t('player.noTrack') }}</strong><small>{{ currentTrack?.artist || t('player.openPlaylist') }}</small></span><span class="tv-tab-arrow" aria-hidden="true">›</span></button>

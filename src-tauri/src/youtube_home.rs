@@ -240,6 +240,7 @@ pub fn is_fresh(fetched_at: u64, now: u64) -> bool {
 /// The cached feed, without any request: what the Home shows the moment it opens.
 #[tauri::command]
 pub fn cached_youtube_home(app: tauri::AppHandle) -> Option<HomeFeed> {
+    crate::youtube_plan::ensure(&app).ok()?;
     read_cache(&app)
 }
 
@@ -247,6 +248,7 @@ pub fn cached_youtube_home(app: tauri::AppHandle) -> Option<HomeFeed> {
 /// fetch falls back to the cached feed marked `stale`; with no cache it is an error.
 #[tauri::command]
 pub async fn load_youtube_home(app: tauri::AppHandle, force: bool) -> Result<HomeFeed, String> {
+    crate::youtube_plan::ensure(&app)?;
     let now = crate::unix_now()? as u64;
     let cached = read_cache(&app);
     if !force {

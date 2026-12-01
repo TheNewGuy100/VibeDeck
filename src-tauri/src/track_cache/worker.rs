@@ -142,6 +142,8 @@ pub enum Hold {
     System,
     /// The preference "only on Wi-Fi" is on and the network is metered.
     Metered,
+    /// The connected account is confirmed as having no subscription.
+    Plan,
 }
 
 impl Hold {
@@ -150,6 +152,7 @@ impl Hold {
             Hold::User => 1,
             Hold::System => 2,
             Hold::Metered => 4,
+            Hold::Plan => 8,
         }
     }
 }
@@ -173,7 +176,7 @@ impl Gate {
 
     /// The outside holds that are on, by name, for the log ("none" when there are none).
     pub fn holds_on(&self) -> String {
-        let names: Vec<&str> = [(Hold::User, "user"), (Hold::System, "system"), (Hold::Metered, "metered")]
+        let names: Vec<&str> = [(Hold::User, "user"), (Hold::System, "system"), (Hold::Metered, "metered"), (Hold::Plan, "plan")]
             .into_iter()
             .filter(|(hold, _)| self.held(*hold))
             .map(|(_, name)| name)

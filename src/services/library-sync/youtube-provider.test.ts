@@ -1,8 +1,10 @@
+import { LibraryOrchestrator } from './orchestrator';
+import { summarizeSync } from './sync-status';
 import { describe, expect, it, vi } from 'vitest';
 import type { Playlist } from '../../models/library';
 import { YouTubeLoginError } from '../youtube-login';
 import { LoginFailedError } from './types';
-import { createYouTubeProvider, isYouTubeAuthError, isYouTubeRetryable, type YouTubeMusicApi } from './youtube-provider';
+import { createYouTubeProvider, isYouTubeAuthError, isYouTubeRetryable, youTubeRefusalMessage, type YouTubeMusicApi } from './youtube-provider';
 
 function api(overrides: Partial<YouTubeMusicApi> = {}): YouTubeMusicApi {
   return {
@@ -74,5 +76,26 @@ describe('YouTube provider', () => {
     expect(isYouTubeRetryable({ retryable: true, message: 'x' })).toBe(true);
     expect(isYouTubeRetryable(new Error('HTTP 401'))).toBe(false);
     expect(isYouTubeRetryable(new Error('boom'))).toBe(false);
+  });
+});
+
+describe('an account without subscription', () => {
+  it('is neither a broken session nor something to try again', () => {
+    const refusal = 'youtube_subscription_required';
+    expect(youTubeRefusalMessage(refusal)).toContain('sem assinatura');
+    expect([isYouTubeAuthError(refusal), isYouTubeRetryable(refusal)]).toEqual([false, false]);
+    expect(youTubeRefusalMessage('youtube_session_rejected')).toBeNull();
+  });
+
+  it('stays connected without asking for a new sign-in', async () => {
+    const connect = vi.fn(async () => undefined);
+    const list = vi.fn(async () => { throw 'youtube_subscription_required'; });
+    const orchestrator = new LibraryOrchestrator();
+    orchestrator.register(createYouTubeProvider(api({ connectYouTubeMusic: connect, loadYouTubePlaylists: list })));
+    await orchestrator.connect('youtube');
+    const provider = orchestrator.getSnapshot().providers.find((item) => item.id === 'youtube')!;
+    expect([provider.auth, connect.mock.calls.length, list.mock.calls.length]).toEqual(['connected', 1, 1]);
+    expect(provider.error).toContain('sem assinatura');
+    expect(summarizeSync(orchestrator.getSnapshot())).toMatchObject({ tone: 'warn', label: 'YouTube Music sem acesso' });
   });
 });

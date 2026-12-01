@@ -378,6 +378,13 @@ Para estabelecimentos (bar, loja, academia) com o VibeDeck numa TV: no modo só 
 - As linhas da fila abrem o menu do app (clique direito, toque longo, controle). "Tocar" anda na fila; "Tocar a seguir" aparece quando faz sentido; não há "adicionar ao fim".
 - Na lista da rádio que está tocando, escolher uma faixa só anda na fila (antes cortava as anteriores).
 
+## Conta sem assinatura
+
+- **Regra (2026-12-01):** com a conta confirmada como gratuita, o VibeDeck não usa o YouTube Music (tocar, faixas já baixadas, baixar, buscar, abrir playlists e navegar). Músicas locais seguem. O Rust (`youtube_plan.rs`) recusa; a tela só avisa (diálogo, com "Verificar de novo").
+- **Sinal:** `LOGGED_IN` e `IS_SUBSCRIBER` da página inicial que o app já baixa (interface não oficial; uma conta de cada tipo conferida). Só `true`/`false` com login confirma "gratuita". Página ilegível mantém a última confirmação; sem nenhuma, não bloqueia e não chama de gratuita. Entrar ou sair da conta esquece a resposta.
+- **Sincronização:** a recusa não é sessão quebrada: a conta segue conectada (dá para desconectar), sem novo login; o selo mostra "YouTube Music sem acesso".
+- **Conferido no Windows com uma conta gratuita:** tocar, preparar, buscar, artista, descoberta, playlists e Home recusados; aviso ao abrir. **Não conferido:** Android (inclusive a notificação de download), TV e faixa já baixada.
+
 ## Letras
 
 - **Fontes:** o Rust (`src-tauri/src/lyrics/`) tem um arquivo por provedor, cada um com o seu conversor, e uma limpeza única. YouTube Music primeiro; sem letra com tempo, LRCLIB (opção na tela, ligada por padrão; ela recebe artista, título e duração). A letra não vai para o disco nem para os logs. As duas interfaces são lidas sem acordo com os fornecedores: conferir os termos antes de publicar.

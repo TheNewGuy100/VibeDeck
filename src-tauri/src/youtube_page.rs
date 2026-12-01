@@ -70,6 +70,7 @@ pub(crate) async fn home_html(app: &tauri::AppHandle) -> Result<(Arc<Vec<u8>>, b
         .await
         .map_err(|error| crate::youtube_http::request_error(&error))?;
     let body = Arc::new(crate::youtube_http::bounded_body(response, BODY_LIMIT).await?);
+    crate::youtube_plan::observe(app, &body);
     if let Ok(mut slot) = CACHE.lock() {
         *slot = Some(Entry {
             at: Instant::now(),

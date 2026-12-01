@@ -29,6 +29,7 @@ pub fn get_youtube_playlist_debug_state() -> Result<Value, String> {
 /// Signing out clears what is stored locally for the account: the session and the cached catalog.
 #[tauri::command]
 pub fn logout_youtube_music(app: tauri::AppHandle) -> Result<(), String> {
+    crate::youtube_plan::forget(&app);
     use tauri::Manager;
     let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
     for name in ["youtube-session.bin", "secure-record.bin"] {

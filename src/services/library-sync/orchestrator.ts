@@ -43,6 +43,7 @@ interface ProviderRuntime {
   auth: AuthState;
   error: string | null;
   listing: ListingState;
+  noAccess?: boolean;
   playlists: Map<string, PlaylistRuntime>;
   generation: number;
   queue: Job[];
@@ -311,6 +312,11 @@ export class LibraryOrchestrator {
       try {
         await attempt(force);
       } catch (error) {
+        // Signed in, without access: it stays connected (so it can be disconnected), with the reason shown.
+        if (epoch === runtime.epoch && runtime.provider.refusalMessage?.(error)) {
+          this.log('info', `${runtime.provider.id} sync: connected without access`);
+          return;
+        }
         // A stored session that the service no longer accepts: sign in again, once.
         if (force || isAbortError(error) || error instanceof LoginFailedError) throw error;
         this.log('warn', `${runtime.provider.id} sync: stored session not usable, retry with a fresh login`);
@@ -353,6 +359,7 @@ export class LibraryOrchestrator {
     if (runtime.listingPromise) return throwOnError ? runtime.listingPromise : runtime.listingPromise.catch(() => undefined);
     const epoch = runtime.epoch;
     runtime.listing = 'loading';
+    runtime.noAccess = false;
     this.emit();
     const promise = (async () => {
       try {
@@ -384,7 +391,8 @@ export class LibraryOrchestrator {
       } catch (error) {
         if (epoch === runtime.epoch) {
           runtime.listing = 'error';
-          if (!isAbortError(error)) runtime.error = messageOf(error, 'Não foi possível listar as playlists.');
+          runtime.noAccess = Boolean(runtime.provider.refusalMessage?.(error));
+          if (!isAbortError(error)) runtime.error = runtime.provider.refusalMessage?.(error) ?? messageOf(error, 'Não foi possível listar as playlists.');
           this.handleAuthError(runtime, error);
         }
         throw error;
@@ -659,6 +667,7 @@ export class LibraryOrchestrator {
         auth: runtime.auth,
         error: runtime.error,
         listing: runtime.listing,
+        noAccess: runtime.noAccess === true,
         prefetch: { enabled: runtime.prefetchEnabled, ...runtime.prefetch },
         playlists: [...runtime.playlists].map(([id, state]) => this.playlistSnapshot(runtime, id, state)),
       });

@@ -228,6 +228,7 @@ pub fn start(app: &tauri::AppHandle) -> Result<(), String> {
     hub.subscribe(move |state| follower.send(Command::Network(state)));
     app.manage(Service { handle, view });
     apply_metered_hold(app);
+    hold(app, Hold::Plan, crate::youtube_plan::current(app) == crate::youtube_plan::Plan::Free);
     Ok(())
 }
 

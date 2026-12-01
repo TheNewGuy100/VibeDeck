@@ -31,6 +31,14 @@ export function isYouTubeRetryable(error: unknown): boolean {
   return normalized.retryable || RETRY_PATTERN.test(`${normalized.code} ${normalized.message}`);
 }
 
+/** The backend's code for an account without a subscription (`youtube_plan.rs`). */
+export function youTubeRefusalMessage(error: unknown): string | null {
+  const normalized = normalizeBridgeError(error, 'youtube_sync');
+  return `${normalized.code} ${normalized.message}`.includes('youtube_subscription_required')
+    ? 'Conta sem assinatura: o YouTube Music fica desligado no VibeDeck.'
+    : null;
+}
+
 /** YouTube Music as a `LibraryProvider`: the Rust side keeps the continuation cursor per playlist. */
 export function createYouTubeProvider(api: YouTubeMusicApi): LibraryProvider {
   const cache: ProviderCache = {
@@ -86,6 +94,7 @@ export function createYouTubeProvider(api: YouTubeMusicApi): LibraryProvider {
     loadFirstPage: (playlist) => api.loadYouTubePlaylistTracks(playlist.id),
     loadNextPage: (playlist) => api.loadYouTubePlaylistMoreTracks(playlist.id),
     prefetchByDefault: true,
+    refusalMessage: youTubeRefusalMessage,
     isAuthError: isYouTubeAuthError,
     isRetryable: isYouTubeRetryable,
     cache,

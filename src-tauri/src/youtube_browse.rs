@@ -39,6 +39,8 @@ impl BrowseSession {
             .await
             .map_err(|e| crate::youtube_http::request_error(&e))?;
         let bytes = crate::youtube_http::bounded_body(response, 4 * 1024 * 1024).await?;
+        crate::youtube_plan::observe(app, &bytes);
+        crate::youtube_plan::ensure(app)?;
         let html = String::from_utf8_lossy(&bytes);
         let read = |name: &str| -> String {
             regex::Regex::new(&format!(r#"{name}":"([^"]+)""#))

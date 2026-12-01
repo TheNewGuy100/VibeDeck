@@ -61,6 +61,11 @@ export interface ConnectOptions {
 export interface LibraryProvider {
   readonly id: string;
   readonly label: string;
+  /**
+   * What to say when the account is signed in but the service is not available to it, or `null` for any other
+   * error. Such a refusal is not a broken session: no new sign-in is asked for and nothing is tried again.
+   */
+  refusalMessage?(error: unknown): string | null;
   /** Local check of a stored session. No interactive login, no network. */
   restoreSession(): Promise<boolean>;
   /** Interactive login (or reuse of a stored session when `force` is false). */
@@ -109,6 +114,8 @@ export interface ProviderSnapshot {
   auth: AuthState;
   error: string | null;
   listing: ListingState;
+  /** Signed in, but the service is not available to this account (see `refusalMessage`). */
+  noAccess?: boolean;
   prefetch: PrefetchSnapshot;
   playlists: PlaylistSnapshot[];
 }

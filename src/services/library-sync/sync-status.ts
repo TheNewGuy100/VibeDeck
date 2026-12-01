@@ -70,10 +70,13 @@ export function summarizeSync(snapshot: LibrarySyncSnapshot): SyncSummary {
   let busy = 0;
   let hasError = false;
   let hasPartial = false;
+  let noAccess = false;
   let connecting = false;
   for (const provider of snapshot.providers) {
     if (provider.auth === 'connecting') connecting = true;
-    if (provider.auth === 'error' || provider.listing === 'error') hasError = true;
+    const refused = provider.noAccess === true && provider.auth === 'connected';
+    if (refused) noAccess = true;
+    if (provider.auth === 'error' || (provider.listing === 'error' && !refused)) hasError = true;
     if (provider.listing === 'loading') busy += 1;
     for (const entry of provider.playlists) {
       if (entry.status === 'loading' || entry.status === 'queued') busy += 1;
@@ -104,6 +107,7 @@ export function summarizeSync(snapshot: LibrarySyncSnapshot): SyncSummary {
   let tone: SyncTone = 'ok';
   let label = 'Sincronizado';
   if (hasError) { tone = 'error'; label = 'Erro de sincronização'; }
+  else if (noAccess) { tone = 'warn'; label = 'YouTube Music sem acesso'; }
   else if (connecting) { tone = 'busy'; label = 'Conectando…'; }
   else if (preparing.length) { tone = 'busy'; label = `Preparando playlists ${Math.min(preparedDone + 1, preparedTotal)} de ${preparedTotal}`; }
   else if (busy > 0) { tone = 'busy'; label = busy === 1 ? 'Sincronizando…' : `Sincronizando ${busy}…`; }
