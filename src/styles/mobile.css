@@ -7,10 +7,11 @@
 :where(html.layout-mobile) .player-bar { height: 92px; padding: 0 28px; position: fixed; right: 0; bottom: 0; left: 0; z-index: var(--z-player); display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; }
 :where(html.layout-mobile) .repeat-control { position: fixed; right: 295px; bottom: 26px; z-index: var(--z-player); width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
 :where(html.layout-mobile) .playlist-visualizer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 244px; z-index: 0; }
-:where(html.layout-mobile) .visualizer-drawer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 0; z-index: var(--z-panel); overflow: hidden; }
+/* Under the player, so that it slides in from behind the bar; still over the side menu and the content. */
+:where(html.layout-mobile) .visualizer-drawer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 0; z-index: calc(var(--z-player) - 1); overflow: hidden; }
 :where(html.layout-mobile) .queue-widget { position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); z-index: var(--z-panel); }
 :where(html.layout-mobile) .queue-panel { width: min(390px, calc(100vw - 32px)); max-height: min(590px, calc(100dvh - 140px)); position: absolute; right: 0; bottom: 43px; display: flex; flex-direction: column; overflow: hidden; }
-:where(html.layout-mobile) .repeat-control { right: 250px; }
+:where(html.layout-mobile) .repeat-control { right: 294px; }
 :where(html.layout-mobile) .topbar { padding: 0 12px !important; }
 :where(html.layout-mobile) .content { padding-right: 30px; padding-left: 30px; }
 :where(html.layout-mobile) .hero-orbit { right: 5%; }

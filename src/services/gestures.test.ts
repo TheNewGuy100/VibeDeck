@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { createDoubleTap, flowTarget, ownsSidewaysTouch, swipeDirection } from './gestures';
+import { createDoubleTap, flowTarget, ownsSidewaysTouch, swipeDirection, playerSwipe } from './gestures';
 
 describe('swipeDirection', () => {
   it('reads the four directions', () => {
@@ -47,5 +47,22 @@ describe('ownsSidewaysTouch', () => {
     document.body.innerHTML = '<div><p id="text">a</p><input id="slider" type="range" /></div>';
     expect(ownsSidewaysTouch(document.getElementById('slider'))).toBe(true);
     expect(ownsSidewaysTouch(document.getElementById('text'))).toBe(false);
+  });
+});
+
+describe('sideways swipes on the expanded player', () => {
+  const closed = { lyrics: false, queue: false, visualizerOnly: false, hasQueue: true };
+  it('keeps the lyrics on one side and the queue on the other', () => {
+    expect(playerSwipe('right', closed)).toBe('open-lyrics');
+    expect(playerSwipe('left', closed)).toBe('toggle-queue');
+    expect(playerSwipe('left', { ...closed, lyrics: true })).toBe('close-lyrics');
+    expect(playerSwipe('right', { ...closed, lyrics: true })).toBeNull();
+    expect(playerSwipe('right', { ...closed, queue: true })).toBe('toggle-queue');
+    expect(playerSwipe('up', closed)).toBeNull();
+  });
+  it('opens the lyrics in the visualizer-only mode, where the queue stays away', () => {
+    expect(playerSwipe('right', { ...closed, visualizerOnly: true })).toBe('open-lyrics');
+    expect(playerSwipe('left', { ...closed, visualizerOnly: true })).toBeNull();
+    expect(playerSwipe('left', { ...closed, hasQueue: false })).toBeNull();
   });
 });

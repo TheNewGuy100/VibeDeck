@@ -6,13 +6,28 @@
 :where(html:not(.layout-mobile):not(.tv-layout)) .content { width: min(1080px, 100%); min-width: 0; height: calc(100dvh - 92px); margin: 0 auto; padding: 96px 56px 28px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
 :where(html:not(.layout-mobile):not(.tv-layout)) .topbar { position: fixed; top: 0; right: 0; left: 244px; z-index: 4; height: 72px; padding: 0 56px; display: flex; align-items: center; gap: 22px; }
 :where(html:not(.layout-mobile):not(.tv-layout)) .player-bar { height: 92px; padding: 0 28px; position: fixed; right: 0; bottom: 0; left: 0; z-index: var(--z-player); display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; }
-:where(html:not(.layout-mobile):not(.tv-layout)) .repeat-control { position: fixed; right: 295px; bottom: 26px; z-index: var(--z-player); width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+/* The button comes before the player bar in the page: on the same layer the bar would be painted over it. */
+:where(html:not(.layout-mobile):not(.tv-layout)) .repeat-control { position: fixed; right: 295px; bottom: 26px; z-index: calc(var(--z-player) + 1); width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
 :where(html:not(.layout-mobile):not(.tv-layout)) .playlist-visualizer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 244px; z-index: 0; }
-:where(html:not(.layout-mobile):not(.tv-layout)) .visualizer-drawer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 0; z-index: var(--z-panel); overflow: hidden; }
+/* Under the player, so that it slides in from behind the bar; still over the side menu and the content. */
+:where(html:not(.layout-mobile):not(.tv-layout)) .visualizer-drawer { position: fixed; top: 72px; right: 0; bottom: 92px; left: 0; z-index: calc(var(--z-player) - 1); overflow: hidden; }
 :where(html:not(.layout-mobile):not(.tv-layout)) .queue-widget { position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); z-index: var(--z-panel); }
 :where(html:not(.layout-mobile):not(.tv-layout)) .queue-panel { width: min(390px, calc(100vw - 32px)); max-height: min(590px, calc(100dvh - 140px)); position: absolute; right: 0; bottom: 43px; display: flex; flex-direction: column; overflow: hidden; }
-:where(html:not(.layout-mobile):not(.tv-layout)) .repeat-control { right: 250px; }
+:where(html:not(.layout-mobile):not(.tv-layout)) .repeat-control { right: 294px; }
 :where(html:not(.layout-mobile):not(.tv-layout)) .topbar { padding: 0 12px !important; }
+@media (min-width: 1101px) and (prefers-reduced-motion: no-preference) {
+  :where(html:not(.layout-mobile):not(.tv-layout)) .app-shell { transition: grid-template-columns .28s cubic-bezier(.22, .8, .3, 1); }
+  :where(html:not(.layout-mobile):not(.tv-layout)) .playlist-visualizer { transition: right .28s cubic-bezier(.22, .8, .3, 1); }
+  :where(html:not(.layout-mobile):not(.tv-layout)) .queue-widget { transition: right .28s cubic-bezier(.22, .8, .3, 1); }
+  /* Not while the visualizer itself is coming or going: that has its own transition. */
+  :where(html:not(.layout-mobile):not(.tv-layout)) .visualizer-drawer:not(.visualizer-drawer-enter-active):not(.visualizer-drawer-leave-active) { transition: right .28s cubic-bezier(.22, .8, .3, 1); }
+}
+@media (min-width: 1101px) {
+  :where(html:not(.layout-mobile):not(.tv-layout)) .app-shell { grid-template-columns: 244px minmax(0, 1fr) 0px; }
+  html.lyrics-docked:not(.layout-mobile):not(.tv-layout) .app-shell { grid-template-columns: 244px minmax(0, 1fr) 400px; }
+  html.lyrics-docked:not(.layout-mobile):not(.tv-layout) :is(.playlist-visualizer, .visualizer-drawer) { right: 400px; }
+  html.lyrics-docked:not(.layout-mobile):not(.tv-layout) .queue-widget { right: 424px; }
+}
 @media (max-width: 1100px) {
   :where(html:not(.layout-mobile):not(.tv-layout)) .content { padding-right: 30px; padding-left: 30px; }
   :where(html:not(.layout-mobile):not(.tv-layout)) .hero-orbit { right: 5%; }

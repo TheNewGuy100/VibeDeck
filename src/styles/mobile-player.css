@@ -2,7 +2,7 @@
  * Phone layout: the expanded player (swipe the player up, or tap it). The same player as the bar, laid out over
  * the whole screen with the visualizer behind it, so there is only one set of controls.
  */
-.player-grabber, .queue-hint { display: none; }
+.player-grabber, .queue-hint, .lyrics-hint { display: none; }
 /* The cover and its neighbors are a carousel only on the expanded player. */
 .cover-stage { display: contents; }
 
@@ -84,10 +84,26 @@ html.player-expanded .tv-player-screen .now-playing .queue-hint {
   border-radius: 14px 0 0 14px; background: #ffffff14; color: #c3cad6; font: 600 10px 'DM Sans', sans-serif; letter-spacing: 1px; cursor: pointer;
   animation: queue-hint-nudge .9s ease-in-out .5s 2;
 }
+/* The same mark at the left edge for the lyrics, which a swipe to the right brings. */
+html.player-expanded .tv-player-screen .now-playing .lyrics-hint {
+  position: absolute; top: auto; bottom: calc(206px + env(safe-area-inset-bottom)); left: -14px; display: grid; justify-items: center; gap: 6px; width: 40px; height: auto; padding: 12px 0 12px 14px; border: 0;
+  border-radius: 0 14px 14px 0; background: #ffffff14; color: #c3cad6; font: 600 10px 'DM Sans', sans-serif; letter-spacing: 1px; cursor: pointer;
+  animation: lyrics-hint-nudge .9s ease-in-out .5s 2;
+}
+/* The queue's nudge, towards the other side. */
+@keyframes lyrics-hint-nudge { 50% { transform: translateX(7px); } }
+@media (prefers-reduced-motion: reduce) { html.player-expanded .tv-player-screen .now-playing .lyrics-hint { animation: none; } }
+.lyrics-hint span { writing-mode: vertical-rl; transform: rotate(180deg); text-transform: uppercase; }
+.lyrics-hint b { font-size: 18px; font-weight: 400; line-height: 1; color: #b9f36b; }
+/* Under the lyrics screen nothing needs to be drawn. */
+html.lyrics-sheet-open .playlist-visualizer { visibility: hidden !important; transition: visibility 0s .28s !important; }
 .queue-hint span { writing-mode: vertical-rl; transform: rotate(180deg); text-transform: uppercase; }
 .queue-hint b { font-size: 18px; font-weight: 400; line-height: 1; color: #b9f36b; }
 @keyframes queue-hint-nudge { 50% { transform: translateX(-7px); } }
 @media (prefers-reduced-motion: reduce) { html.player-expanded .tv-player-screen .now-playing .queue-hint { animation: none; } }
+
+/* The two marks are a pair: same size whatever their words, the arrows in line and each word centered under its own. */
+html.player-expanded .tv-player-screen .now-playing :is(.queue-hint, .lyrics-hint) { box-sizing: border-box; height: 88px; grid-template-rows: auto 1fr; align-items: center; }
 
 /* The queue over the expanded player comes from the right, where its hint is, and leaves the same way. */
 html.player-expanded .queue-slide-enter-active, html.player-expanded .queue-slide-leave-active { transition: transform .24s ease-out !important; }

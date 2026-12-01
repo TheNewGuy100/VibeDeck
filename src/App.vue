@@ -16,11 +16,14 @@ import VisualizerCanvas, { type VisualizerKind } from './visualizers/VisualizerC
 import VisualizerControls from './visualizers/VisualizerControls.vue';
 import VisualizerPicker from './visualizers/VisualizerPicker.vue';
 import PlaylistShuffleButton from './components/PlaylistShuffleButton.vue';
+import LyricsPanel from './components/LyricsPanel.vue';
+import LyricsStrip from './components/LyricsStrip.vue';
+import { lyricsStore, lyricsSubject } from './services/lyrics';
 import QueuePanel from './components/QueuePanel.vue';
 import VirtualList from './components/VirtualList.vue';
 import MarqueeText from './components/MarqueeText.vue';
 import FlowIndicator from './components/FlowIndicator.vue';
-import { createDoubleTap, flowTarget, ownsSidewaysTouch, swipeDirection, type FlowAvailability, type FlowPlace } from './services/gestures';
+import { createDoubleTap, flowTarget, ownsSidewaysTouch, swipeDirection, type FlowAvailability, type FlowPlace, playerSwipe } from './services/gestures';
 import { COMMIT_SHARE, coverStep, fadeInCover, moveCovers, releaseCovers, type Cover, contentPanes, dragOffset, drawerOffset, follow, playerCommits, playerOffset, release, slideTo } from './services/carousel';
 import AudioSettingsPanel from './components/AudioSettings.vue';
 import { applyAudioSettings, loadAudioSettings } from './services/audio-settings';
@@ -2140,7 +2143,12 @@ async function flushNativeSeek() {
 }
 function seek(event: Event) {
   if (!duration.value) return;
-  const seconds = (Number((event.target as HTMLInputElement).value) / 100) * duration.value;
+  seekTo((Number((event.target as HTMLInputElement).value) / 100) * duration.value);
+}
+/** From the progress bar, or from a line of the lyrics. */
+function seekTo(target: number) {
+  if (!duration.value) return;
+  const seconds = Math.min(duration.value, Math.max(0, target));
   if (usingNativeAudio.value) {
     currentTime.value = seconds;
     visualizerRequestGeneration += 1;
@@ -2797,6 +2805,43 @@ async function settlePlayer(kind: 'open' | 'close', commit: boolean) {
   }
 }
 watch(phoneGestures, (enabled) => { if (!enabled) playerExpanded.value = false; });
+/**
+ * Lyrics: a drawer on the desktop, a screen over the expanded player on the phone (with a two-line strip in the
+ * visualizer-only mode) and a side panel of the TV player screen, which remembers whether it was on.
+ */
+const TV_LYRICS_KEY = 'vibedeck.lyrics.tv';
+const lyricsOpen = ref(false);
+const tvLyricsOn = ref(globalThis.localStorage?.getItem?.(TV_LYRICS_KEY) === 'on');
+function toggleTvLyrics() {
+  tvLyricsOn.value = !tvLyricsOn.value;
+  try { localStorage.setItem(TV_LYRICS_KEY, tvLyricsOn.value ? 'on' : 'off'); } catch { /* Only the preference is lost. */ }
+}
+const lyricsDrawer = computed(() => lyricsOpen.value && !tvLayout.value && !phoneGestures.value);
+const lyricsSheet = computed(() => lyricsOpen.value && phoneGestures.value && playerExpanded.value);
+const lyricsTv = computed(() => tvLyricsOn.value && tvLayout.value && tvPlayerOpen.value);
+const lyricsStrip = computed(() => phoneGestures.value && playerExpanded.value && visualizerOnly.value && !lyricsOpen.value && !queuePanelOpen.value);
+function openLyrics() {
+  queuePanelOpen.value = false;
+  lyricsOpen.value = true;
+}
+function toggleLyrics() {
+  if (lyricsOpen.value) lyricsOpen.value = false;
+  else openLyrics();
+}
+// The queue and the lyrics take the same place: opening one puts the other away (the TV keeps its preference).
+watch(queuePanelOpen, (open) => { if (open && !tvLayout.value) lyricsOpen.value = false; });
+watch(playerExpanded, (expanded) => { if (!expanded && phoneGestures.value) lyricsOpen.value = false; });
+watch([phoneGestures, tvLayout], () => { lyricsOpen.value = false; });
+// The desktop's visualizer drawer has no place on the phone or the TV: a layout change must not carry it over.
+watch([phoneGestures, tvLayout], ([phone, tv]) => { if (phone || tv) visualizerOpen.value = false; });
+watch(() => lyricsSubject(currentTrack.value, duration.value), (subject) => lyricsStore.setSubject(subject), { immediate: true });
+// Searched for only while something shows them.
+watch(() => lyricsDrawer.value || lyricsSheet.value || lyricsTv.value || lyricsStrip.value, (wanted) => lyricsStore.setWanted('player', wanted), { immediate: true });
+if (typeof document !== 'undefined') watchEffect(() => {
+  document.documentElement.classList.toggle('lyrics-docked', lyricsDrawer.value);
+  document.documentElement.classList.toggle('lyrics-sheet-open', lyricsSheet.value);
+  document.documentElement.classList.toggle('tv-lyrics', tvLayout.value && tvLyricsOn.value);
+});
 if (typeof document !== 'undefined') watchEffect(() => document.documentElement.classList.toggle('player-expanded', playerExpanded.value));
 if (typeof document !== 'undefined') watchEffect(() => document.documentElement.classList.toggle('phone-gestures', phoneGestures.value));
 /** The section to come back to from the playlist. */
@@ -2987,8 +3032,12 @@ function handleSwipeEnd(event: TouchEvent) {
   }
   if (!direction) return;
   if (direction === 'up' || direction === 'down') return;
-  // On the expanded player there is nothing else sideways: either way opens the queue, or leaves it.
-  if (playerExpanded.value && !visualizerOnly.value && !overlayOpen() && !start.target.closest('input') && flowAvailable.value.queue) queuePanelOpen.value = !queuePanelOpen.value;
+  // On the expanded player, away from the cover: the lyrics are to the right, the queue to the left.
+  if (!playerExpanded.value || overlayOpen() || start.target.closest('input')) return;
+  const move = playerSwipe(direction, { lyrics: lyricsOpen.value, queue: queuePanelOpen.value, visualizerOnly: visualizerOnly.value, hasQueue: flowAvailable.value.queue });
+  if (move === 'open-lyrics') openLyrics();
+  else if (move === 'close-lyrics') lyricsOpen.value = false;
+  else if (move === 'toggle-queue') queuePanelOpen.value = !queuePanelOpen.value;
 }
 
 function registerTvBack() {
@@ -2997,6 +3046,7 @@ function registerTvBack() {
     if (contextMenu.value) { closeContextMenu(); return true; }
     if (dismissUpdateNotice()) return true;
     if (libraryManager.value?.closeDialog()) return true;
+    if (lyricsOpen.value && !settingsOpen.value && !artworkViewerTrack.value) { lyricsOpen.value = false; return true; }
     // On a phone the queue opens over the visualizer; on TV it is part of the player screen, closed with it below.
     if (!tvLayout.value && queuePanelOpen.value) { queuePanelOpen.value = false; return true; }
     if (visualizerOnly.value && !settingsOpen.value && !artworkViewerTrack.value) { setVisualizerOnly(false); return true; }
@@ -3255,9 +3305,13 @@ onBeforeUnmount(() => {
        <Teleport defer to=".tv-player-screen .repeat-slot" :disabled="!tvLayout && !phoneGestures"><button v-if="currentTrack" class="repeat-control" :class="repeatMode" :title="repeatMode === 'off' ? 'Sem repetição' : repeatMode === 'playlist' ? 'Repetir playlist' : 'Repetir faixa'" @click="cycleRepeatMode"><Repeat :size="16" :stroke-width="1.8" /><span v-if="repeatMode === 'track'" class="repeat-badge">1</span></button></Teleport></main>
 
      <div :class="['tv-player-screen', { open: tvPlayerOpen }]" :inert="tvLayout && !tvPlayerOpen ? true : undefined">
-    <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><p v-if="visualizerOnly" :class="['visualizer-note', { bright: visualizerNoteBright }]" role="status">{{ t('player.visualizerOnlyExit') }}</p><button v-if="playerExpanded" class="player-grabber" type="button" :aria-label="t('player.collapse')" @click="collapsePlayer"><i></i></button><div class="now-playing"><button v-if="playerExpanded && !queuePanelOpen && queuePanelTracks.length" class="queue-hint" type="button" :aria-label="t('flow.openQueue')" @click.stop="queuePanelOpen = true"><b aria-hidden="true">‹</b><span aria-hidden="true">{{ t('flow.queue') }}</span></button><span class="cover-stage"><button v-for="side in coverSides" :key="side.name" type="button" :class="['cover-side', side.name]" :style="{ background: side.cover ? undefined : side.track?.accent }" :aria-label="side.label" @click.stop="stepCover(side.slot)"><img v-if="side.cover" :src="side.cover" alt="" referrerpolicy="no-referrer" draggable="false" /><template v-else>{{ side.track?.title.slice(0, 1) }}</template></button><span class="mini-cover" :style="{ background: currentTrack?.coverUrl ? '#b9f36b' : currentTrack?.accent || '#2a2f3a' }"><img v-if="currentTrack?.coverUrl" :src="tvLayout || playerExpanded ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><template v-else-if="currentTrack">{{ currentTrack.title.slice(0, 1) }}</template><Music v-else :size="20" :stroke-width="1.8" aria-hidden="true" /></span></span><div><strong><MarqueeText v-if="tvLayout || playerExpanded" :text="currentTrack?.title || t('player.noTrack')" /><template v-else>{{ currentTrack?.title || t('player.noTrack') }}</template></strong><small>{{ currentTrack?.artist || t('player.openPlaylist') }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><span class="repeat-slot"></span><button :disabled="!currentTrack" aria-label="Faixa anterior" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button class="play-button" :disabled="!currentTrack" :aria-label="isPlaying ? 'Pausar' : 'Reproduzir'" @click="togglePlayback"><Pause v-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :disabled="!currentTrack" aria-label="Próxima faixa" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button></div><PlayerProgress :position="positionFeed" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? 'Seek nativo ainda não está disponível' : undefined" @input="seek" /></div><div class="player-tools"><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : 'Local' }}</span><template v-if="!fixedVolume"><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? 'Ativar som' : 'Silenciar'" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" aria-label="Volume" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></template></div></footer>
+    <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><p v-if="visualizerOnly" :class="['visualizer-note', { bright: visualizerNoteBright }]" role="status">{{ t('player.visualizerOnlyExit') }}</p><button v-if="playerExpanded" class="player-grabber" type="button" :aria-label="t('player.collapse')" @click="collapsePlayer"><i></i></button><div class="now-playing"><button v-if="phoneGestures && playerExpanded && !queuePanelOpen && !lyricsOpen && currentTrack" class="lyrics-hint" type="button" :aria-label="t('lyrics.open')" @click.stop="openLyrics"><b aria-hidden="true">›</b><span aria-hidden="true">{{ t('lyrics.hint') }}</span></button><button v-if="playerExpanded && !queuePanelOpen && queuePanelTracks.length" class="queue-hint" type="button" :aria-label="t('flow.openQueue')" @click.stop="queuePanelOpen = true"><b aria-hidden="true">‹</b><span aria-hidden="true">{{ t('flow.queue') }}</span></button><span class="cover-stage"><button v-for="side in coverSides" :key="side.name" type="button" :class="['cover-side', side.name]" :style="{ background: side.cover ? undefined : side.track?.accent }" :aria-label="side.label" @click.stop="stepCover(side.slot)"><img v-if="side.cover" :src="side.cover" alt="" referrerpolicy="no-referrer" draggable="false" /><template v-else>{{ side.track?.title.slice(0, 1) }}</template></button><span class="mini-cover" :style="{ background: currentTrack?.coverUrl ? '#b9f36b' : currentTrack?.accent || '#2a2f3a' }"><img v-if="currentTrack?.coverUrl" :src="tvLayout || playerExpanded ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><template v-else-if="currentTrack">{{ currentTrack.title.slice(0, 1) }}</template><Music v-else :size="20" :stroke-width="1.8" aria-hidden="true" /></span></span><div><strong><MarqueeText v-if="tvLayout || playerExpanded" :text="currentTrack?.title || t('player.noTrack')" /><template v-else>{{ currentTrack?.title || t('player.noTrack') }}</template></strong><small>{{ currentTrack?.artist || t('player.openPlaylist') }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><span class="repeat-slot"></span><button :disabled="!currentTrack" aria-label="Faixa anterior" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button class="play-button" :disabled="!currentTrack" :aria-label="isPlaying ? 'Pausar' : 'Reproduzir'" @click="togglePlayback"><Pause v-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :disabled="!currentTrack" aria-label="Próxima faixa" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button><span v-if="tvLayout" class="lyrics-slot"><button :class="['lyrics-toggle', { active: tvLyricsOn }]" type="button" :aria-pressed="tvLyricsOn" :disabled="!currentTrack" @click="toggleTvLyrics"><MicVocal :size="22" :stroke-width="2" aria-hidden="true" />{{ t('lyrics.title') }}</button></span></div><PlayerProgress :position="positionFeed" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? 'Seek nativo ainda não está disponível' : undefined" @input="seek" /></div><div class="player-tools"><button v-if="!tvLayout && !phoneGestures" :class="['lyrics-toggle', { active: lyricsOpen }]" type="button" :aria-pressed="lyricsOpen" :aria-label="t('lyrics.title')" :title="t('lyrics.title')" :disabled="!currentTrack" @click="toggleLyrics"><MicVocal :size="18" :stroke-width="1.8" aria-hidden="true" /></button><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : 'Local' }}</span><template v-if="!fixedVolume"><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? 'Ativar som' : 'Silenciar'" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" aria-label="Volume" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></template></div></footer>
       <QueuePanel v-model:open="queuePanelOpen" :slide="playerExpanded" :auto-focus="!tvLayout && !phoneGestures" :tracks="queuePanelTracks" :current-track-id="queueMarkTrackId" :current-track-index="queueMarkIndex" :is-playing="isPlaying" @select-track="playQueueTrack" @track-menu="openQueueMenu" />
+      <Transition name="lyrics"><LyricsPanel v-if="lyricsTv" :locale="locale" variant="tv" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="currentTrack?.artist || ''" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
     </div>
+    <Transition name="lyrics"><LyricsPanel v-if="lyricsDrawer" :locale="locale" variant="drawer" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="currentTrack?.artist || ''" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
+    <Transition name="lyrics"><LyricsPanel v-if="lyricsSheet" :locale="locale" variant="sheet" :position-ms="currentTime * 1000" :title="currentTrack?.title || t('player.noTrack')" :artist="currentTrack?.artist || ''" :cover="currentTrack?.coverUrl" :accent="currentTrack?.accent" :is-playing="isPlaying" @seek="seekTo" @close="lyricsOpen = false" @toggle="togglePlayback" @step="moveInQueue" /></Transition>
+    <Transition name="lyrics-strip"><LyricsStrip v-if="lyricsStrip" :position-ms="currentTime * 1000" :label="t('lyrics.open')" @open="openLyrics" /></Transition>
     <UpdateNotice :locale="locale" />
     <FlowIndicator v-if="phoneGestures && !playerExpanded && !settingsOpen && !logsOpen && !visualizerOpen && !contextMenu" :current="flowPlace" :labels="flowLabels" :available="flowAvailable" @go="goToFlowPlace" />
     <div v-if="tvLayout && !tvPlayerOpen" ref="tvEdgeElement" :class="['tv-edge', { playing: isPlaying }]" aria-hidden="true"></div><button ref="tvTabElement" v-if="tvLayout && !tvPlayerOpen" :class="['tv-player-tab', { playing: isPlaying }]" type="button" :aria-label="t('tv.openPlayer')" @click="openTvPlayer()"><span ref="tvTabCover" class="tv-tab-cover"><img v-if="currentTrack?.coverUrl" :src="tvLayout ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><span v-else class="tv-tab-fallback"><Music :size="24" :stroke-width="1.8" aria-hidden="true" /></span><span class="tv-tab-eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="tv-tab-text"><strong>{{ currentTrack?.title || t('player.noTrack') }}</strong><small>{{ currentTrack?.artist || t('player.openPlaylist') }}</small></span><span class="tv-tab-arrow" aria-hidden="true">›</span></button>

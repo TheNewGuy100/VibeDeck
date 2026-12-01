@@ -377,3 +377,15 @@ Para estabelecimentos (bar, loja, academia) com o VibeDeck numa TV: no modo só 
 - Menu do navegador bloqueado (`services/native-behaviour.ts`) e texto não selecionável (`shared/components.css`). Campos de digitação mantêm os dois, para colar; os logs continuam selecionáveis.
 - As linhas da fila abrem o menu do app (clique direito, toque longo, controle). "Tocar" anda na fila; "Tocar a seguir" aparece quando faz sentido; não há "adicionar ao fim".
 - Na lista da rádio que está tocando, escolher uma faixa só anda na fila (antes cortava as anteriores).
+
+## Letras
+
+- **Fontes:** o Rust (`src-tauri/src/lyrics/`) tem um arquivo por provedor, cada um com o seu conversor, e uma limpeza única. YouTube Music primeiro; sem letra com tempo, LRCLIB (opção na tela, ligada por padrão; ela recebe artista, título e duração). A letra não vai para o disco nem para os logs. As duas interfaces são lidas sem acordo com os fornecedores: conferir os termos antes de publicar.
+- **Segurança:** a letra é sempre texto (`{{ }}`, nunca `v-html`).
+- **Tela:** `services/lyrics.ts` é o ponto único: busca só quando algo mostra a letra, não repete o pedido, descarta resposta atrasada, não aplica resposta inválida e, na falha, tenta após 3, 10 e 30 s.
+- **Desktop:** gaveta à direita (botão de microfone no player); acima de 1100 px divide o espaço, abaixo passa por cima. Clique na linha vai ao trecho; ao rolar, aparece "Voltar à linha atual". Fila e letra se excluem.
+- **Celular:** tela própria sobre o player, com a capa desfocada. No player expandido, fora da capa, arrastar para a direita abre a letra e para a esquerda volta (ou abre a fila); há também a marca "Letra" na borda esquerda. No modo só visualizador, uma faixa mostra a linha atual e a próxima.
+- **TV:** botão "Letra" à direita dos controles e painel não focável no terço direito, lembrado entre aberturas; a fila, ao entrar, passa por cima. É o espaço que o modo comércio vai disputar.
+- **Transições:** gaveta e painel da TV pela direita, tela do celular pela esquerda; desligadas com redução de movimento. As linguetas Letra e Fila têm o mesmo tamanho e o mesmo movimento, espelhado.
+- **Visualizador do desktop:** fica abaixo do player (entra por trás dele) e cede espaço à letra; fecha ao trocar para o layout de celular ou TV.
+- **Conferido no Windows (celular e TV simulados):** falta aparelho real (gesto junto à borda no Android, desempenho do desfoque no G35, controle da TV).

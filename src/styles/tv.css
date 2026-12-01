@@ -291,6 +291,26 @@ html.tv-layout.tv-player-open .playlist-visualizer { position: fixed !important;
 .tv-layout .content { transition: opacity 150ms ease; }
 .tv-layout .sidebar:focus-within ~ .content, .tv-layout .sidebar.open ~ .content { opacity: .45; }
 
+/* Lyrics: a button at the right end of the transport row, mirroring repeat, so Play stays in the middle. */
+.tv-layout .tv-player-screen .lyrics-slot { position: absolute; top: 50%; left: calc(100% + 40px); display: flex; transform: translateY(-50%); }
+.tv-layout .tv-player-screen .control-buttons .lyrics-toggle { display: flex; align-items: center; gap: 8px; width: auto; height: 56px; padding: 0 18px; border: 1px solid #343a46; border-radius: 999px; background: #1a1e27; color: #c4cad6; font: 700 16px 'DM Sans', sans-serif; white-space: nowrap; }
+.tv-layout .tv-player-screen .control-buttons .lyrics-toggle.active { border-color: #c9ff84; background: #b9f36b; color: #17200e; }
+.tv-layout .tv-player-screen .control-buttons .lyrics-toggle svg { width: 22px; height: 22px; }
+.tv-layout .tv-player-screen { --tv-lyrics-width: 31vw; }
+/* With the panel on, the cover, the title and the controls move into the room left of it. */
+@media (prefers-reduced-motion: no-preference) {
+  .tv-layout .tv-player-screen .now-playing { transition: left .28s ease, right .28s ease; }
+  html.tv-layout .tv-player-screen .player-controls { transition: left .28s ease, right .28s ease, opacity .6s ease; }
+  .tv-layout .tv-player-screen .control-buttons { transition: gap .28s ease; }
+}
+html.tv-layout.tv-lyrics .tv-player-screen :is(.now-playing, .player-controls) { left: 24px; right: calc(var(--tv-queue-peek) + var(--tv-lyrics-width) + 24px); }
+html.tv-layout.tv-lyrics.tv-player-idle .tv-player-screen :is(.now-playing, .player-controls) { right: calc(var(--tv-lyrics-width) + 24px); }
+/* Less room: the transport row closes up so that its ends stay clear of the panel. */
+html.tv-layout.tv-lyrics .tv-player-screen .control-buttons { gap: 24px; }
+html.tv-layout.tv-lyrics .tv-player-screen .repeat-slot { right: calc(100% + 16px); }
+html.tv-layout.tv-lyrics .tv-player-screen .lyrics-slot { left: calc(100% + 16px); }
+html.tv-layout.tv-lyrics .tv-player-screen .control-buttons .lyrics-toggle { padding: 0 12px; font-size: 15px; }
+
 /* Visualizer-only mode of the player screen (after 15s without input): the controls fade out and the queue slides
    all the way out. The cover and the title stay, over the visualizer. */
 .tv-layout .tv-player-screen .player-controls,

@@ -35,6 +35,21 @@ export function flowTarget(current: FlowPlace, direction: SwipeDirection, availa
   return null;
 }
 
+/**
+ * A sideways swipe on the expanded player, away from the cover. The lyrics live to the left of the player (a swipe
+ * to the right brings them) and the queue to the right; the opposite swipe goes back.
+ */
+export function playerSwipe(
+  direction: SwipeDirection,
+  state: { lyrics: boolean; queue: boolean; visualizerOnly: boolean; hasQueue: boolean },
+): 'open-lyrics' | 'close-lyrics' | 'toggle-queue' | null {
+  if (direction !== 'left' && direction !== 'right') return null;
+  if (state.lyrics) return direction === 'left' ? 'close-lyrics' : null;
+  if (state.queue) return 'toggle-queue';
+  if (direction === 'right') return 'open-lyrics';
+  return !state.visualizerOnly && state.hasQueue ? 'toggle-queue' : null;
+}
+
 /** Longest wait between the two taps of a double tap, and how far apart they may land. */
 const DOUBLE_TAP_MS = 320;
 const DOUBLE_TAP_DISTANCE = 48;

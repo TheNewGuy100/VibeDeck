@@ -44,6 +44,7 @@ mod queue_controller;
 mod favorites;
 mod track_cache;
 mod local_library;
+mod lyrics;
 mod youtube_page;
 mod youtube_rows;
 mod playlist_catalog;
@@ -4559,6 +4560,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_artist::load_youtube_artist,
         youtube_artist::youtube_track_artists,
         youtube_radio::start_youtube_radio,
+        lyrics::load_lyrics,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4656,6 +4658,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_artist::load_youtube_artist,
         youtube_artist::youtube_track_artists,
         youtube_radio::start_youtube_radio,
+        lyrics::load_lyrics,
         load_youtube_playlist_more_tracks,
         get_youtube_playlist_debug_state,
         get_app_logs,
@@ -4805,6 +4808,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         youtube_artist::load_youtube_artist,
         youtube_artist::youtube_track_artists,
         youtube_radio::start_youtube_radio,
+        lyrics::load_lyrics,
         load_youtube_playlist_more_tracks,
         search_youtube_music,
         stub::youtube_music_healthcheck,

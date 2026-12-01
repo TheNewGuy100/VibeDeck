@@ -230,6 +230,12 @@ button { color: inherit; border: 0; cursor: pointer; }
 .play-button .lucide-pause { fill: currentColor; stroke: none; }
 .progress { margin-top: 0; }
 .player-tools { gap: 12px; }
+.lyrics-slot { display: contents; }
+.player-tools .lyrics-toggle { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: #a4abba; cursor: pointer; }
+.player-tools .lyrics-toggle:hover { background: #ffffff14; color: #eef1f6; }
+.player-tools .lyrics-toggle.active { color: #b9f36b; }
+.player-tools .lyrics-toggle:disabled { opacity: .45; cursor: default; }
+.player-tools .lyrics-toggle:focus-visible { outline: 2px solid #b9f36b; outline-offset: 2px; }
 .repeat-control { border: 1px solid #343a46; border-radius: 50%; color: #a4abba; background: #1a1e27; box-shadow: 0 3px 12px #0005; cursor: pointer; transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
 .repeat-control svg { width: 17px; height: 17px; display: block; }
 .repeat-control:hover { color: #e3e9d9; border-color: #75815f; background: #252b30; }
