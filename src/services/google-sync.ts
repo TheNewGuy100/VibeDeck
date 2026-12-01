@@ -10,6 +10,7 @@ import { writeAppLog } from './app-logs';
 import { loginErrorCode, waitForLogin, YouTubeLoginError, type LoginEvent } from './youtube-login';
 import { isPlayerStateEvent, parsePlayerSnapshot } from '../interfaces/player';
 import { parseAnalyzerSnapshot } from '../interfaces/visualizer';
+import type { OnsetBand, OnsetFrame } from '../visualizers/mascot-onset-response';
 
 export interface GoogleSyncResult {
   playlists: Playlist[];
@@ -274,6 +275,22 @@ export class GoogleSyncService {
 
   getAudioDuration() {
     return invoke<number>('get_audio_duration');
+  }
+
+  getAudioOnsets() {
+    return invoke<OnsetBand[]>('get_audio_onsets');
+  }
+
+  setAudioOnsetRanges(ranges: [number, number][]) {
+    return invoke<void>('set_audio_onset_ranges', { ranges });
+  }
+
+  setAudioOnsetLine(quick: boolean) {
+    return invoke<void>('set_audio_onset_line', { quick });
+  }
+
+  getAudioOnsetTrace(after: number) {
+    return invoke<OnsetFrame[]>('get_audio_onset_trace', { after });
   }
 
   getAudioLevels() {

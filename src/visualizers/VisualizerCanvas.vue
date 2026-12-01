@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createMascotAudioResponseState, getMascotArcResponses, updateMascotAudioResponse } from './mascot-audio-response';
 import type { LevelsFeed } from './levels-feed';
 import { bandRangeHz } from './audio-bands';
+import { createMascotOnsetState, quietOnsets, readOnsets, stepMascotOnsets } from './mascot-onset-response';
+import { drawOnsetMascot } from './mascot-onset-draw';
+import OnsetScope from './OnsetScope.vue';
+import type { MascotLogic } from './mascot-logic';
+import { googleSyncService } from '../services/google-sync';
 import { capDevicePixelRatio, clampSpectrogramCaptureMs, getBarsGradientPeakMix, shouldAnimateVisualizer, shouldCaptureSpectrogram, smoothVisualizerValue, SPECTROGRAM_HISTORY_MS } from './visualizer-performance';
 
 export type VisualizerKind = 'mascot' | 'bars' | 'serpents' | 'spectrogram';
@@ -18,6 +23,14 @@ const props = withDefaults(defineProps<{
   levels?: number[];
   /** Live levels read by the draw loop itself (the parent does not re-render with them). */
   feed?: LevelsFeed;
+  /** Which mascot reacts: the classic one, or the one on trial (attacks per range, one depth per arc). */
+  mascotLogic?: MascotLogic;
+  /** The live graph of what each range does. */
+  mascotScope?: boolean;
+  /** The detector's line also comes down quickly after a loud passage. */
+  mascotQuickLine?: boolean;
+  /** The lights that show when each range fires. */
+  mascotIndicators?: boolean;
   serpentDensity?: number;
   serpentDetail?: number;
   serpentGlow?: number;
@@ -35,7 +48,7 @@ const props = withDefaults(defineProps<{
   voiceMaxHz?: number;
   motionMinHz?: number;
   motionMaxHz?: number;
-}>(), { active: false, hasTrack: true, visible: true, compact: false, fill: false, levels: undefined, feed: undefined, serpentDensity: 1, serpentDetail: 1, serpentGlow: 1, sensitivity: 1, smoothing: 0.5, intensity: 1, motion: 1, bassSensitivity: 1, bassDistance: 1, bassMinHz: 20, bassMaxHz: 250, energyMinHz: 20, energyMaxHz: 16000, voiceMinHz: 180, voiceMaxHz: 3500, motionMinHz: 20, motionMaxHz: 250 });
+}>(), { active: false, hasTrack: true, visible: true, compact: false, fill: false, levels: undefined, feed: undefined, serpentDensity: 1, serpentDetail: 1, serpentGlow: 1, sensitivity: 1, smoothing: 0.5, intensity: 1, motion: 1, bassSensitivity: 1, bassDistance: 1, bassMinHz: 20, bassMaxHz: 250, energyMinHz: 20, energyMaxHz: 16000, voiceMinHz: 180, voiceMaxHz: 3500, motionMinHz: 20, motionMaxHz: 250, mascotLogic: 'classic', mascotScope: false, mascotQuickLine: false, mascotIndicators: false });
 
 const canvas = ref<HTMLCanvasElement>();
 const spectrogramTooltipElement = ref<HTMLElement>();
@@ -55,6 +68,8 @@ let barSmoothedLevels: number[] = [];
 let barLevelsSource: number[] | undefined;
 let lastBarsTime: number | undefined;
 const mascotAudioState = createMascotAudioResponseState();
+const mascotOnsetState = createMascotOnsetState();
+let onsetsPending = false;
 let orbitPhase = 0;
 let lastOrbitTime = performance.now();
 let lastSpectrogramTime = 0;
@@ -134,6 +149,49 @@ function getBarsGradient(context: CanvasRenderingContext2D, baseline: number, ba
   gradient.addColorStop(1, 'rgba(70, 141, 149, .18)');
   barsGradientCache.set(key, gradient);
   return gradient;
+}
+
+/** The three arcs listen to the ranges set in the controls: bass (red), voice (purple) and energy (green). */
+const onsetRanges = computed<[number, number][]>(() => [[props.bassMinHz, props.bassMaxHz], [props.voiceMinHz, props.voiceMaxHz], [props.energyMinHz, props.energyMaxHz]]);
+// Whoever listens to the detector sets them, and so does the full-size mascot, whose graph also serves the classic
+// one. The picker's previews, classic and small, do not.
+const tunesDetector = () => props.kind === 'mascot' && (!props.compact || props.mascotLogic !== 'classic');
+watch(() => (tunesDetector() ? JSON.stringify(onsetRanges.value) : ''), (ranges) => {
+  if (ranges) void Promise.resolve().then(() => googleSyncService.setAudioOnsetRanges(onsetRanges.value)).catch(() => {});
+}, { immediate: true });
+
+watch(() => (tunesDetector() ? String(props.mascotQuickLine) : ''), (line) => {
+  if (line) void Promise.resolve().then(() => googleSyncService.setAudioOnsetLine(props.mascotQuickLine)).catch(() => {});
+}, { immediate: true });
+
+/** The attacks are asked for here, by the only thing that draws them. The analyzer counts them, so none is lost. */
+function pollOnsets() {
+  if (!props.active) return quietOnsets(mascotOnsetState);
+  if (onsetsPending) return;
+  onsetsPending = true;
+  googleSyncService.getAudioOnsets()
+    .then((bands) => { if (props.active && Array.isArray(bands)) readOnsets(mascotOnsetState, bands); })
+    .catch(() => {})
+    .finally(() => { onsetsPending = false; });
+}
+
+function drawTrialMascot(context: CanvasRenderingContext2D, width: number, height: number, time: number) {
+  pollOnsets();
+  const direct = props.mascotLogic === 'flow';
+  const arcs = stepMascotOnsets(mascotOnsetState, time, direct);
+  // The overall energy still turns the orbits, as in the classic one.
+  const { energy } = updateMascotAudioResponse(mascotAudioState, smoothedLevels, time, {
+    bassMinHz: props.bassMinHz, bassMaxHz: props.bassMaxHz, voiceMinHz: props.voiceMinHz,
+    voiceMaxHz: props.voiceMaxHz, energyMinHz: props.energyMinHz, energyMaxHz: props.energyMaxHz,
+  });
+  const elapsed = Math.min(50, Math.max(0, time - lastOrbitTime));
+  lastOrbitTime = time;
+  const push = Math.max(0, ...arcs.map((arc) => arc.depth));
+  orbitPhase += elapsed * (0.00028 + energy * 0.0005 + push * 0.0006) * props.motion;
+  drawOnsetMascot(context, arcs, {
+    width, height, rotation: orbitPhase, intensity: props.intensity,
+    depthGain: props.bassSensitivity * props.bassDistance, indicators: props.mascotIndicators && !props.compact, direct,
+  });
 }
 
 function drawMascot(context: CanvasRenderingContext2D, width: number, height: number, time: number) {
@@ -386,6 +444,7 @@ function render() {
   if (props.kind === 'bars') drawBars(context, width, height, time);
   else if (props.kind === 'serpents') drawSerpents(context, width, height, time);
   else if (props.kind === 'spectrogram') drawSpectrogram(context, width, height, time);
+  else if (props.mascotLogic !== 'classic') drawTrialMascot(context, width, height, time);
   else drawMascot(context, width, height, time);
   if (props.visible && (props.active || isIdle())) animationFrame = requestAnimationFrame(render);
 }
@@ -480,6 +539,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-bind="$attrs" class="visualizer-canvas-shell">
     <canvas ref="canvas" class="visualizer-canvas" aria-hidden="true" @pointermove="handleSpectrogramPointerMove" @pointerleave="hideSpectrogramTooltip" />
+    <OnsetScope v-if="mascotScope && kind === 'mascot' && !compact" :active="active" :line="mascotLogic !== 'flow'" :ranges="onsetRanges" />
     <div v-if="kind === 'spectrogram' && !compact" class="spectrogram-intensity-control">
       <strong>Faixa de intensidade</strong>
       <label><span>Mínimo <b>{{ Math.round(spectrogramMinIntensity * 100) }}%</b></span><input v-model.number="spectrogramMinIntensity" type="range" min="0" :max="Math.max(0, spectrogramMaxIntensity - 0.01)" step="0.01" /></label>

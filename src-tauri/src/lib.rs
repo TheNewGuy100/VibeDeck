@@ -4109,6 +4109,26 @@ fn get_audio_levels() -> Vec<f32> {
 }
 
 #[tauri::command]
+fn get_audio_onset_trace(after: u32) -> Vec<audio::onsets::OnsetFrame> {
+    audio::AudioEngine::onset_trace(after)
+}
+
+#[tauri::command]
+fn set_audio_onset_ranges(ranges: [[f32; 2]; 3]) {
+    audio::AudioEngine::set_onset_ranges(ranges)
+}
+
+#[tauri::command]
+fn set_audio_onset_line(quick: bool) {
+    audio::AudioEngine::set_onset_quick_line(quick)
+}
+
+#[tauri::command]
+fn get_audio_onsets() -> [audio::onsets::OnsetBand; 3] {
+    audio::AudioEngine::onsets()
+}
+
+#[tauri::command]
 fn is_audio_active() -> bool {
     audio::AudioEngine::is_active()
 }
@@ -4600,6 +4620,10 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         get_audio_position,
         get_audio_duration,
         get_audio_levels,
+        get_audio_onsets,
+        get_audio_onset_trace,
+        set_audio_onset_ranges,
+        set_audio_onset_line,
         is_audio_active,
         is_audio_paused,
         get_player_snapshot,
@@ -4701,6 +4725,10 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         get_audio_position,
         get_audio_duration,
         get_audio_levels,
+        get_audio_onsets,
+        get_audio_onset_trace,
+        set_audio_onset_ranges,
+        set_audio_onset_line,
         is_audio_active,
         is_audio_paused,
         get_player_snapshot,
@@ -4773,6 +4801,10 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         get_audio_position,
         get_audio_duration,
         get_audio_levels,
+        get_audio_onsets,
+        get_audio_onset_trace,
+        set_audio_onset_ranges,
+        set_audio_onset_line,
         is_audio_active,
         is_audio_paused,
         get_player_snapshot,

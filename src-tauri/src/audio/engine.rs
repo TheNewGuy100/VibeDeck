@@ -6,6 +6,7 @@ use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 
 use super::equalizer::{self, Equalizer, EqualizerRequest};
+use super::onsets::{OnsetBand, OnsetDetector, OnsetFrame};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rustfft::{num_complex::Complex, FftPlanner};
 use serde::{Deserialize, Serialize};
@@ -1078,6 +1079,7 @@ static REVISION: AtomicU64 = AtomicU64::new(0);
 static LEVELS: OnceLock<[AtomicU32; LEVEL_BANDS]> = OnceLock::new();
 static ANALYZER_BUFFER: OnceLock<Mutex<Vec<f32>>> = OnceLock::new();
 static FFT_PLAN: OnceLock<Arc<dyn rustfft::Fft<f32>>> = OnceLock::new();
+static ONSETS: OnceLock<Mutex<OnsetDetector>> = OnceLock::new();
 /// When the interface last asked for the spectrum, on the engine clock (0 = never). The spectrum is
 /// only computed while someone reads it: with the screen off or the app in the background nobody
 /// does, and the FFT was the output callback's main cost.
@@ -1106,6 +1108,9 @@ fn clear_spectrum() {
     }
     for level in LEVELS.get_or_init(|| std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits()))) {
         level.store(0.0_f32.to_bits(), Ordering::Release);
+    }
+    if let Ok(mut onsets) = ONSETS.get_or_init(Default::default).lock() {
+        onsets.reset();
     }
 }
 
@@ -2241,6 +2246,29 @@ impl AudioEngine {
 
     pub fn duration() -> f64 {
         DURATION_MICROS.load(Ordering::Acquire) as f64 / 1_000_000.0
+    }
+
+    /// The attacks found in the music, for the mascot. Asking keeps the analysis running, like the levels.
+    pub fn onsets() -> [OnsetBand; 3] {
+        LEVELS_ASKED_MS.store(engine_clock_ms(), Ordering::Relaxed);
+        ONSETS.get_or_init(Default::default).lock().map(|onsets| onsets.snapshot()).unwrap_or_default()
+    }
+
+    pub fn set_onset_ranges(hz: [[f32; 2]; 3]) {
+        if let Ok(mut onsets) = ONSETS.get_or_init(Default::default).lock() {
+            onsets.set_ranges_hz(hz);
+        }
+    }
+
+    pub fn set_onset_quick_line(quick: bool) {
+        if let Ok(mut onsets) = ONSETS.get_or_init(Default::default).lock() {
+            onsets.set_quick_line(quick);
+        }
+    }
+
+    pub fn onset_trace(after: u32) -> Vec<OnsetFrame> {
+        LEVELS_ASKED_MS.store(engine_clock_ms(), Ordering::Relaxed);
+        ONSETS.get_or_init(Default::default).lock().map(|onsets| onsets.trace_since(after)).unwrap_or_default()
     }
 
     pub fn levels() -> Vec<f32> {
@@ -4617,6 +4645,10 @@ fn update_spectrum(samples: &[f32], levels: &[AtomicU32; LEVEL_BANDS]) {
         })
         .collect::<Vec<_>>();
     fft.process(&mut input);
+    if let Ok(mut onsets) = ONSETS.get_or_init(Default::default).lock() {
+        let bins: Vec<f32> = input[..FFT_SIZE / 2 + 1].iter().map(|value| value.norm() / FFT_SIZE as f32).collect();
+        onsets.feed(&bins);
+    }
 
     let nyquist = FFT_SIZE / 2;
     let mut magnitudes = [0.0_f32; LEVEL_BANDS];

@@ -1,5 +1,6 @@
 mod engine;
 mod equalizer;
+pub mod onsets;
 
 pub use equalizer::EqualizerRequest;
 

@@ -8,6 +8,7 @@ import { duplicateSnake, putBack } from './serpents-editing';
 import { loadSharedSerpentsPreferences, serpentsLights, serpentsSnakes } from '../services/serpents-preferences';
 import { createVisualizerPreferenceController, DEFAULT_VISUALIZER_CONTROLS_OPEN } from '../services/visualizer-preferences';
 import { VISUALIZER_DEFAULTS as DEFAULTS } from './visualizer-defaults';
+import type { MascotLogic } from './mascot-logic';
 
 const props = withDefaults(defineProps<{
   visible?: boolean;
@@ -26,7 +27,10 @@ const props = withDefaults(defineProps<{
   voiceMaxHz: number;
   motionMinHz: number;
   motionMaxHz: number;
-}>(), { visible: false });
+  mascotLogic?: MascotLogic;
+  mascotScope?: boolean;
+  mascotQuickLine?: boolean;
+}>(), { visible: false, mascotLogic: 'classic', mascotScope: false, mascotQuickLine: false });
 
 const emit = defineEmits<{
   'update:sensitivity': [value: number];
@@ -43,6 +47,9 @@ const emit = defineEmits<{
   'update:voiceMaxHz': [value: number];
   'update:motionMinHz': [value: number];
   'update:motionMaxHz': [value: number];
+  'update:mascotLogic': [value: MascotLogic];
+  'update:mascotScope': [value: boolean];
+  'update:mascotQuickLine': [value: boolean];
 }>();
 type Adjustment = 'sensitivity' | 'smoothing' | 'intensity' | 'motion' | 'bassSensitivity' | 'bassDistance' | 'bassMinHz' | 'bassMaxHz' | 'energyMinHz' | 'energyMaxHz' | 'voiceMinHz' | 'voiceMaxHz' | 'motionMinHz' | 'motionMaxHz';
 /** Every adjustment goes out through here, by its name. */
@@ -245,6 +252,7 @@ onBeforeUnmount(() => {
             <strong>Controles do visualizador</strong>
             <span v-if="undo" class="controls-undo" role="status">{{ undo.text }}<button type="button" class="undo-button" @click="takeBack"><Undo2 :size="13" :stroke-width="2.2" aria-hidden="true" />Desfazer</button></span>
             <span class="controls-actions">
+              <button v-if="kind === 'mascot'" type="button" class="scope-button" :aria-pressed="mascotScope" @click="emit('update:mascotScope', !mascotScope)">{{ mascotScope ? 'Esconder gráfico' : 'Gráfico das frequências' }}</button>
               <button type="button" class="spectrogram-button" :aria-pressed="spectrogramOpen" @click="openSpectrogram">{{ spectrogramOpen ? 'Voltar para visualizer' : 'Abrir espectrograma' }}</button>
               <button type="button" class="restore-button" title="Volta os ajustes desta gaveta ao padrão. Os de Geral valem para todos os visualizadores." @click="restoreDefaults">Restaurar padrão</button>
             </span>
@@ -259,6 +267,16 @@ onBeforeUnmount(() => {
             <template v-if="kind === 'mascot'">
               <section class="controls-card" @scroll.passive="markOverflow">
                 <h3>Mascote<button type="button" class="section-reset" aria-label="Restaurar Mascote" title="Restaurar Mascote" @click="restoreSection('mascot')"><RotateCcw :size="13" :stroke-width="2.2" aria-hidden="true" /></button></h3>
+                <div class="lane-choice logic-choice" role="group" aria-label="Lógica do mascote">
+                  <button type="button" :aria-pressed="mascotLogic === 'classic'" @click="emit('update:mascotLogic', 'classic')">Clássico</button>
+                  <button type="button" :aria-pressed="mascotLogic === 'onset'" @click="emit('update:mascotLogic', 'onset')">Novo<small>padrão</small></button>
+                  <button type="button" :aria-pressed="mascotLogic === 'flow'" @click="emit('update:mascotLogic', 'flow')">Direto<small>sem limite</small></button>
+                </div>
+                <p v-if="mascotLogic !== 'classic'" class="control-hint">Os arcos e o gráfico ouvem as faixas de Frequências: Bass (vermelho), Voz (roxo) e Energia (verde).</p>
+                <div v-if="mascotLogic !== 'classic'" class="lane-choice line-choice" role="group" aria-label="Limite dos disparos">
+                  <button type="button" :aria-pressed="!mascotQuickLine" @click="emit('update:mascotQuickLine', false)">Limite atual<small>último 1 s</small></button>
+                  <button type="button" :aria-pressed="mascotQuickLine" @click="emit('update:mascotQuickLine', true)">Descida rápida<small>após trecho forte</small></button>
+                </div>
                 <ControlSlider v-for="item in MASCOT" :key="item.key" :label="item.label" :value="props[item.key]" :min="0" :max="item.max" :step="0.05" :default-value="DEFAULT_OF[item.key]" @update:value="send(item.key, $event)" />
               </section>
               <section class="controls-card" @scroll.passive="markOverflow">
@@ -329,7 +347,7 @@ onBeforeUnmount(() => {
 .controls-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .controls-undo { display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: 999px; color: #ffe3a1; background: #3a2f12; }
 .undo-button { display: flex; align-items: center; gap: 5px; padding: 3px 10px; border: 0; border-radius: 999px; color: #10130e; background: #ffd978; font: 700 11px 'DM Sans', sans-serif; cursor: pointer; }
-.spectrogram-button, .restore-button { padding: 5px 12px; border: 1px solid rgba(185, 243, 107, .5); border-radius: 999px; color: #b9f36b; background: rgba(185, 243, 107, .08); cursor: pointer; font: inherit; font-weight: 700; white-space: nowrap; }
+.spectrogram-button, .restore-button, .scope-button { padding: 5px 12px; border: 1px solid rgba(185, 243, 107, .5); border-radius: 999px; color: #b9f36b; background: rgba(185, 243, 107, .08); cursor: pointer; font: inherit; font-weight: 700; white-space: nowrap; }
 .restore-button { border-color: rgba(255, 255, 255, .22); color: rgba(255, 255, 255, .82); background: transparent; }
 
 /* The columns share the height; each one scrolls by itself. When they wrap on a narrow screen, the area does. */
@@ -355,6 +373,8 @@ onBeforeUnmount(() => {
 .lane-choice button { display: grid; gap: 1px; padding: 4px 2px; border: 0; border-radius: 7px; color: #c4cad6; background: transparent; font: 600 11px 'DM Sans', sans-serif; cursor: pointer; }
 .lane-choice small { color: #8d95a5; font-size: 10px; font-weight: 400; }
 .lane-choice button[aria-pressed='true'] { color: #fff; background: #3a4353; }
+.line-choice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.control-hint { margin: 0; color: #8d95a5; font-size: 11px; line-height: 1.4; }
 .item-actions { display: flex; gap: 8px; }
 .control-action { padding: 5px 12px; border: 1px solid #3a4151; border-radius: 999px; color: #dce2ec; background: transparent; font: 600 11px 'DM Sans', sans-serif; cursor: pointer; }
 .control-action.danger { color: #ffb4a8; }

@@ -51,7 +51,7 @@ describe('VisualizerControls', () => {
   it('restores one section at a time', async () => {
     const wrapper = mount(VisualizerControls, { props: { ...baseProps, voiceMaxHz: 9000 } });
     await wrapper.get('[aria-label="Restaurar Frequências"]').trigger('click');
-    expect(wrapper.emitted('update:voiceMaxHz')).toEqual([[3500]]);
+    expect(wrapper.emitted('update:voiceMaxHz')).toEqual([[20000]]);
     expect(wrapper.emitted('update:sensitivity')).toBeUndefined();
   });
 
