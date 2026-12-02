@@ -244,9 +244,10 @@ impl Host {
             if locked(&self.trust).admit(&key) != Admission::Allowed(role) {
                 return Ended::Revoked;
             }
-            if let Some(state) = self.backend.state() {
-                if shown_revision != Some(state.revision) {
-                    shown_revision = Some(state.revision);
+            if let Some(mut state) = self.backend.state() {
+                state.room_devices = u32::try_from(locked(&self.trust).active().count()).unwrap_or(u32::MAX);
+                if shown_revision != Some((state.revision, state.room_devices)) {
+                    shown_revision = Some((state.revision, state.room_devices));
                     if send(&mut channel, &mut stream, &Outgoing::State { state: state.trimmed() }).is_err() {
                         return Ended::Dropped;
                     }
@@ -294,6 +295,7 @@ mod tests {
                 muted: false,
                 queue_index: 0,
                 queue_len: 1,
+                ..Default::default()
             })
         }
     }
@@ -388,7 +390,12 @@ mod tests {
             Outgoing::State { state } => state.revision,
             other => panic!("{other:?}"),
         };
-        assert_eq!(revision_of(client.next_message().unwrap()), 1);
+        match client.next_message().unwrap() {
+            Outgoing::State { state } => {
+                assert_eq!((state.revision, state.room_devices), (1, 1), "one device is paired");
+            }
+            other => panic!("{other:?}"),
+        }
         *locked(&rig.backend.revision) = 2;
         assert_eq!(revision_of(client.next_message().unwrap()), 2);
     }

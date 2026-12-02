@@ -3,7 +3,7 @@
 //! from another device cannot do what those cannot.
 
 use super::host::Backend;
-use super::protocol::{Command, PlayerState, Refusal, TrackInfo};
+use super::protocol::{Command, PlayerState, QueueItem, Refusal, TrackInfo};
 use crate::audio::{AudioEngine, PlayerSnapshot, VolumeRequest};
 
 pub struct AppBackend {
@@ -18,6 +18,7 @@ impl AppBackend {
 
 /// What a controller is shown, from the snapshot of the player. Pure, so it can be tested.
 pub fn state_of(snapshot: &PlayerSnapshot) -> PlayerState {
+    let window = PlayerState::queue_window(snapshot.queue.len(), snapshot.queue_index);
     PlayerState {
         revision: snapshot.revision,
         track: snapshot.track.as_ref().map(|track| TrackInfo {
@@ -32,6 +33,9 @@ pub fn state_of(snapshot: &PlayerSnapshot) -> PlayerState {
         muted: snapshot.muted,
         queue_index: snapshot.queue_index,
         queue_len: u32::try_from(snapshot.queue.len()).unwrap_or(u32::MAX),
+        queue: window.clone().map(|at| QueueItem { id: snapshot.queue[at].id.clone(), title: snapshot.queue[at].title.clone(), artist: snapshot.queue[at].artist.clone() }).collect(),
+        queue_start: u32::try_from(window.start).unwrap_or(0),
+        room_devices: 0,
     }
     .trimmed()
 }

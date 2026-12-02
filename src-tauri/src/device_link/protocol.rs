@@ -88,7 +88,7 @@ pub struct TrackInfo {
 }
 
 /// What a controller is shown. Small on purpose: no account, no addresses, nothing more than the player.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlayerState {
     pub revision: u64,
     pub track: Option<TrackInfo>,
@@ -98,7 +98,30 @@ pub struct PlayerState {
     pub muted: bool,
     pub queue_index: i64,
     pub queue_len: u32,
+    /// A window of the queue, not all of it: `QUEUE_WINDOW` items from `queue_start` on, around the current one.
+    #[serde(default)]
+    pub queue: Vec<QueueItem>,
+    #[serde(default)]
+    pub queue_start: u32,
+    /// Devices paired with this host while its room is open; 0 when there is no room. Filled by the host.
+    #[serde(default)]
+    pub room_devices: u32,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueItem {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+}
+
+/// How many queue items a state carries, and how much of a title: a message has a limit.
+pub const QUEUE_WINDOW: usize = 40;
+const QUEUE_BEFORE_CURRENT: usize = 5;
+const ITEM_TITLE_CHARS: usize = 80;
+const ITEM_ARTIST_CHARS: usize = 60;
+/// A state stays well under the limit of a message, so that nothing else ever has to be cut.
+const STATE_BUDGET_BYTES: usize = MAX_MESSAGE_BYTES * 3 / 4;
 
 impl PlayerState {
     /// Cuts what is too long, so that a state always fits in a message.
@@ -108,7 +131,22 @@ impl PlayerState {
             track.title = track.title.chars().take(MAX_TEXT_CHARS).collect();
             track.artist = track.artist.chars().take(MAX_TEXT_CHARS).collect();
         }
+        for item in &mut self.queue {
+            item.id = item.id.chars().take(MAX_TRACK_ID_CHARS).collect();
+            item.title = item.title.chars().take(ITEM_TITLE_CHARS).collect();
+            item.artist = item.artist.chars().take(ITEM_ARTIST_CHARS).collect();
+        }
+        self.queue.truncate(QUEUE_WINDOW);
+        while self.queue.len() > 1 && serde_json::to_vec(&self).map_or(0, |bytes| bytes.len()) > STATE_BUDGET_BYTES {
+            self.queue.pop();
+        }
         self
+    }
+
+    /// Which part of a queue of `len` items a state carries when `current` is playing: from a few before it.
+    pub fn queue_window(len: usize, current: i64) -> std::ops::Range<usize> {
+        let start = usize::try_from(current).unwrap_or(0).saturating_sub(QUEUE_BEFORE_CURRENT).min(len);
+        start..(start + QUEUE_WINDOW).min(len)
     }
 }
 
@@ -316,9 +354,39 @@ mod tests {
             muted: false,
             queue_index: 0,
             queue_len: 1,
+            ..Default::default()
         }
         .trimmed();
         assert!(encode(&Outgoing::State { state }).is_ok());
+    }
+
+    #[test]
+    fn the_queue_window_follows_the_current_item_and_stays_inside_the_queue() {
+        assert_eq!(PlayerState::queue_window(0, 0), 0..0);
+        assert_eq!(PlayerState::queue_window(10, 0), 0..10);
+        assert_eq!(PlayerState::queue_window(10, -1), 0..10);
+        assert_eq!(PlayerState::queue_window(500, 100), 95..135);
+        assert_eq!(PlayerState::queue_window(500, 499), 494..500);
+        assert_eq!(PlayerState::queue_window(3, 99), 3..3);
+    }
+
+    #[test]
+    fn a_state_with_a_long_queue_still_fits_and_keeps_its_first_items() {
+        let items: Vec<QueueItem> = (0..500).map(|n| QueueItem { id: format!("{n}-{}", "i".repeat(500)), title: "t".repeat(5_000), artist: "a".repeat(5_000) }).collect();
+        let state = PlayerState { queue: items, queue_len: 500, ..Default::default() }.trimmed();
+        assert!(!state.queue.is_empty() && state.queue.len() <= QUEUE_WINDOW);
+        assert!(state.queue[0].id.starts_with("0-"));
+        assert!(state.queue.iter().all(|i| i.title.chars().count() <= 80 && i.artist.chars().count() <= 60 && i.id.chars().count() <= 64));
+        assert!(encode(&Outgoing::State { state }).is_ok());
+    }
+
+    #[test]
+    fn a_state_from_an_older_host_without_a_queue_still_reads() {
+        let old = r#"{"type":"state","state":{"revision":1,"track":null,"is_playing":false,"position_seconds":0.0,"volume_level":5,"muted":false,"queue_index":-1,"queue_len":0}}"#;
+        match decode_outgoing(old.as_bytes()) {
+            Some(Outgoing::State { state }) => assert!(state.queue.is_empty() && state.room_devices == 0),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]
