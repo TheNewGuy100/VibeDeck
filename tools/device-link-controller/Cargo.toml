@@ -1,0 +1,15 @@
+[package]
+name = "vibedeck-device-link-controller"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# A controller for the device link on the command line, for trying the host without an interface.
+# It compiles the link's own files (src-tauri/src/device_link) instead of a copy, so it cannot drift from them.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+snow = "0.10"
+getrandom = "0.3"
+mdns-sd = "0.22"

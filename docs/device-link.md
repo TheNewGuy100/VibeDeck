@@ -193,6 +193,13 @@ O alpha é o host no desktop e um controle sem tela (CLI) para provar o fluxo de
 4. **Interface**: QR (mostrar e ler), lista de aparelhos, confirmação no host, tela de controle, textos nos dois idiomas, navegação na TV.
 5. **Endurecimento**: interoperabilidade entre plataformas, firewall do Windows, host Android em serviço em primeiro plano por horas.
 
+### Testar o alpha à mão (desktop)
+
+1. Abra o app de teste (`npm run tauri:debug`). No console do WebView (F12): `await window.__TAURI_INTERNALS__.invoke('device_link_start')` liga o host; `await window.__TAURI_INTERNALS__.invoke('device_link_open_pairing')` devolve o código (o texto do QR).
+2. Em `tools/device-link-controller`: `cargo run -- pair "<código>"`. No console do app, ouça `device-link-pairing-request` (`window.__TAURI__` não é exposto, então use `await window.__TAURI_INTERNALS__.invoke('plugin:event|listen', ...)` ou simplesmente responda a tempo) e aprove com `invoke('device_link_answer', { approve: true })` em até 60 s.
+3. Depois: `cargo run -- watch`, `play`, `pause`, `next`, `previous`, `volume 30`. O controle acha o host por mDNS pela chave que viu no pareamento.
+4. `device_link_devices` lista os pareados e `device_link_revoke` (com a chave listada) derruba e bloqueia um aparelho; `device_link_stop` desliga o host.
+
 ## A validar
 
 - Pareamento: ver "Pareamento e canal seguro" (Noise com segredo de QR; PAKE só para código curto, depois).
