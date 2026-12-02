@@ -7,13 +7,16 @@
 //! - `session`: the Noise handshakes and the encrypted channel;
 //! - `trust`: the devices that were paired, and which of them may connect.
 //!
-//! Nothing here is wired to the app yet.
+//! `service` (desktop) is the host inside the app; its commands are registered in debug builds only, for now.
 #![allow(dead_code)]
 
+pub mod app_backend;
 pub mod client;
 pub mod host;
 pub mod pairing;
 pub mod protocol;
 pub mod session;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod service;
 pub mod trust;
 pub mod wire;

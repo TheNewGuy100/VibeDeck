@@ -11,7 +11,7 @@ use super::trust::{Admission, TrustStore};
 use super::wire::{read_frame, write_frame, WireError, MODE_PAIR, MODE_RECONNECT};
 use std::io::Read;
 use std::net::TcpStream;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -28,7 +28,7 @@ pub trait Backend: Send + Sync {
 
 /// The host's owner: the one who says yes to a pairing, looking at the screen.
 pub trait Approver: Send + Sync {
-    fn approve(&self, key: &PublicKey) -> bool;
+    fn approve(&self, key: &PublicKey, name: &str) -> bool;
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -68,6 +68,7 @@ pub struct Host {
     approver: Arc<dyn Approver>,
     timing: Timing,
     connections: AtomicUsize,
+    closed: AtomicBool,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -84,7 +85,7 @@ impl Drop for Slot<'_> {
 
 impl Host {
     pub fn new(identity: Identity, trust: TrustStore, backend: Arc<dyn Backend>, approver: Arc<dyn Approver>, timing: Timing) -> Self {
-        Host { identity, trust: Mutex::new(trust), window: Mutex::new(None), backend, approver, timing, connections: AtomicUsize::new(0) }
+        Host { identity, trust: Mutex::new(trust), window: Mutex::new(None), backend, approver, timing, connections: AtomicUsize::new(0), closed: AtomicBool::new(false) }
     }
 
     /// The owner asked to add a device: a new window, and the secret for the QR code. A window still open is replaced.
@@ -93,6 +94,12 @@ impl Host {
         let secret = *window.secret();
         *locked(&self.window) = Some(window);
         Ok(secret)
+    }
+
+    /// The host stops: connections end at their next look and no new one is served.
+    pub fn close_all(&self) {
+        self.closed.store(true, Ordering::Release);
+        self.close_pairing();
     }
 
     pub fn close_pairing(&self) {
@@ -113,6 +120,9 @@ impl Host {
     }
 
     pub fn serve(&self, mut stream: TcpStream) -> Ended {
+        if self.closed.load(Ordering::Acquire) {
+            return Ended::Dropped;
+        }
         if self.connections.fetch_add(1, Ordering::AcqRel) >= MAX_CONNECTIONS {
             self.connections.fetch_sub(1, Ordering::AcqRel);
             return Ended::Busy;
@@ -156,12 +166,18 @@ impl Host {
             Err(e) => return Ended::Failed(e),
         };
         // The secret was right; whether this device gets in is the owner's call, and the window is spent either way.
-        let approved = self.approver.approve(&key);
+        // The first thing a device says is its name, which is only shown: "<its name> VibeDeck".
+        let hello = match read_frame(&mut stream, MAX_FRAME_BYTES).ok().and_then(|f| channel.open(&f).ok()).map(|m| decode(&m)) {
+            Some(Ok(Incoming::Hello { name })) => name,
+            _ => return Ended::PairingRefused,
+        };
+        let name = TrustStore::device_label(&hello);
+        let approved = self.approver.approve(&key, &name);
         if let Some(window) = locked(&self.window).as_mut() {
             window.succeeded();
         }
         self.close_pairing();
-        if !approved || locked(&self.trust).add(&key, &format!("device {}", super::session::short(&key)), Role::Controller).is_err() {
+        if !approved || locked(&self.trust).add(&key, &name, Role::Controller).is_err() {
             return Ended::PairingRefused;
         }
         if send(&mut channel, &mut stream, &Outgoing::accepted(0)).is_err() {
@@ -207,7 +223,8 @@ impl Host {
                                 Err(refusal) => Outgoing::refused(id, refusal),
                             },
                         },
-                        Err(_) => return Ended::Dropped,
+                        // A hello belongs to a pairing only.
+                        Ok(Incoming::Hello { .. }) | Err(_) => return Ended::Dropped,
                     };
                     if send(&mut channel, &mut stream, &answer).is_err() {
                         return Ended::Dropped;
@@ -219,6 +236,9 @@ impl Host {
                     }
                 }
                 Err(_) => return Ended::Dropped,
+            }
+            if self.closed.load(Ordering::Acquire) {
+                return Ended::Dropped;
             }
             // Revoked while connected: out, at the next look.
             if locked(&self.trust).admit(&key) != Admission::Allowed(role) {
@@ -281,7 +301,7 @@ mod tests {
     struct Answer(bool);
 
     impl Approver for Answer {
-        fn approve(&self, _key: &PublicKey) -> bool {
+        fn approve(&self, _key: &PublicKey, _name: &str) -> bool {
             self.0
         }
     }
@@ -319,7 +339,7 @@ mod tests {
 
     fn pair(rig: &Rig, identity: &Identity) -> Client {
         let secret = rig.host.open_pairing().unwrap();
-        Client::pair(rig.addr, identity, &secret, WAIT).unwrap().0
+        Client::pair(rig.addr, identity, &secret, "Test phone", WAIT).unwrap().0
     }
 
     fn wait_for(rig: &Rig, wanted: impl Fn(&Ended) -> bool) -> bool {
@@ -338,6 +358,7 @@ mod tests {
         let me = Identity::generate().unwrap();
         drop(pair(&rig, &me));
         assert!(wait_for(&rig, |e| *e == Ended::Paired(me.public)));
+        assert!(rig.host.trust_json().contains("Test phone VibeDeck"));
 
         let (mut client, host_key) = Client::reconnect(rig.addr, &me, WAIT).unwrap();
         assert_eq!(host_key, rig.host.public_key());
@@ -387,9 +408,9 @@ mod tests {
     fn pairing_needs_an_open_window_and_the_right_secret() {
         let rig = rig(true, quick());
         let me = Identity::generate().unwrap();
-        assert!(Client::pair(rig.addr, &me, &[1u8; 32], WAIT).is_err(), "no window open");
+        assert!(Client::pair(rig.addr, &me, &[1u8; 32], "Test phone", WAIT).is_err(), "no window open");
         let _secret = rig.host.open_pairing().unwrap();
-        assert!(Client::pair(rig.addr, &me, &[1u8; 32], WAIT).is_err(), "wrong secret");
+        assert!(Client::pair(rig.addr, &me, &[1u8; 32], "Test phone", WAIT).is_err(), "wrong secret");
         assert_eq!(rig.host.trust_json().matches("\"key\"").count(), 0);
     }
 
@@ -397,8 +418,8 @@ mod tests {
     fn a_secret_pairs_once() {
         let rig = rig(true, quick());
         let secret = rig.host.open_pairing().unwrap();
-        assert!(Client::pair(rig.addr, &Identity::generate().unwrap(), &secret, WAIT).is_ok());
-        assert!(Client::pair(rig.addr, &Identity::generate().unwrap(), &secret, WAIT).is_err());
+        assert!(Client::pair(rig.addr, &Identity::generate().unwrap(), &secret, "Test phone", WAIT).is_ok());
+        assert!(Client::pair(rig.addr, &Identity::generate().unwrap(), &secret, "Test phone", WAIT).is_err());
     }
 
     #[test]
@@ -406,9 +427,9 @@ mod tests {
         let rig = rig(true, quick());
         let secret = rig.host.open_pairing().unwrap();
         for _ in 0..3 {
-            assert!(Client::pair(rig.addr, &Identity::generate().unwrap(), &[9u8; 32], WAIT).is_err());
+            assert!(Client::pair(rig.addr, &Identity::generate().unwrap(), &[9u8; 32], "Test phone", WAIT).is_err());
         }
-        assert!(Client::pair(rig.addr, &Identity::generate().unwrap(), &secret, WAIT).is_err(), "the right secret is too late");
+        assert!(Client::pair(rig.addr, &Identity::generate().unwrap(), &secret, "Test phone", WAIT).is_err(), "the right secret is too late");
     }
 
     #[test]
@@ -416,7 +437,7 @@ mod tests {
         let rig = rig(false, quick());
         let me = Identity::generate().unwrap();
         let secret = rig.host.open_pairing().unwrap();
-        assert!(Client::pair(rig.addr, &me, &secret, WAIT).is_err());
+        assert!(Client::pair(rig.addr, &me, &secret, "Test phone", WAIT).is_err());
         assert!(wait_for(&rig, |e| *e == Ended::PairingRefused));
         let (mut client, _) = Client::reconnect(rig.addr, &me, WAIT).unwrap();
         assert!(client.request(&Command::Play).is_err());
@@ -499,6 +520,21 @@ mod tests {
         let me = Identity::generate().unwrap();
         drop(pair(&rig, &me));
         assert!(Client::reconnect(rig.addr, &me, WAIT).is_ok());
+    }
+
+    #[test]
+    fn closing_the_host_ends_its_connections_and_refuses_new_ones() {
+        let rig = rig(true, Timing { silence: Duration::from_secs(30), ..quick() });
+        let me = Identity::generate().unwrap();
+        drop(pair(&rig, &me));
+        let (mut client, _) = Client::reconnect(rig.addr, &me, WAIT).unwrap();
+        client.ping().unwrap();
+        rig.host.close_all();
+        thread::sleep(Duration::from_millis(150));
+        assert!(client.ping().is_err());
+        let again = Client::reconnect(rig.addr, &me, WAIT);
+        assert!(again.is_err() || again.unwrap().0.ping().is_err());
+        assert!(rig.host.open_pairing().is_ok(), "a window can be opened, but nobody is served");
     }
 
     #[test]

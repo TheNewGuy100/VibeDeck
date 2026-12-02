@@ -1,7 +1,7 @@
 //! The controller side of a connection. Blocking, one connection, no thread of its own: the caller decides when
 //! to read. Used by the tests now and by the command line controller of the lab next.
 
-use super::protocol::{decode_outgoing, encode_ping, encode_request, Command, Outgoing};
+use super::protocol::{decode_outgoing, encode_hello, encode_ping, encode_request, Command, Outgoing};
 use super::session::{Channel, Handshake, Identity, LinkError, PublicKey, Secret, MAX_FRAME_BYTES};
 use super::wire::{read_frame, write_frame, WireError, MODE_PAIR, MODE_RECONNECT};
 use std::io::Write;
@@ -17,9 +17,11 @@ pub struct Client {
 
 impl Client {
     /// Pairs with a host that has a window open. Returns once the host's owner has said yes.
-    pub fn pair(addr: SocketAddr, identity: &Identity, secret: &Secret, timeout: Duration) -> Result<(Client, PublicKey), LinkError> {
+    /// `device_name` is what this device calls itself; the host lists it as "<name> VibeDeck".
+    pub fn pair(addr: SocketAddr, identity: &Identity, secret: &Secret, device_name: &str, timeout: Duration) -> Result<(Client, PublicKey), LinkError> {
         let handshake = Handshake::pairing(identity, secret, true)?;
         let (mut client, host_key) = Self::connect(addr, MODE_PAIR, handshake, timeout)?;
+        client.send(&encode_hello(device_name))?;
         // The host answers with an acceptance once its owner confirmed; a refusal is a closed connection.
         match client.next_message()? {
             Outgoing::Response { accepted: true, .. } => Ok((client, host_key)),

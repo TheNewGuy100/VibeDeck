@@ -51,6 +51,11 @@ impl TrustStore {
         if cleaned.is_empty() { "?".to_string() } else { cleaned }
     }
 
+    /// How a paired device is listed: its own name and the app, as in "Moto G35 VibeDeck".
+    pub fn device_label(device_name: &str) -> String {
+        format!("{} VibeDeck", Self::clean_name(device_name))
+    }
+
     pub fn add(&mut self, key: &PublicKey, name: &str, role: Role) -> Result<(), TrustError> {
         let key = STANDARD.encode(key);
         if self.devices.iter().any(|d| d.key == key && !d.revoked) {
@@ -81,6 +86,15 @@ impl TrustStore {
             Some(device) => Admission::Allowed(device.role),
             None => Admission::Refused,
         }
+    }
+
+    /// The key of a listed device, as the text a caller can give back to revoke it.
+    pub fn key_text(device: &TrustedDevice) -> &str {
+        &device.key
+    }
+
+    pub fn decode_key(text: &str) -> Option<PublicKey> {
+        STANDARD.decode(text).ok()?.try_into().ok()
     }
 
     pub fn active(&self) -> impl Iterator<Item = &TrustedDevice> {
@@ -141,6 +155,7 @@ mod tests {
         assert_eq!(TrustStore::clean_name("  Pedro's phone \u{7}\n"), "Pedro's phone");
         assert_eq!(TrustStore::clean_name(&"n".repeat(500)).chars().count(), MAX_NAME_CHARS);
         assert_eq!(TrustStore::clean_name("\n\t"), "?");
+        assert_eq!(TrustStore::device_label(" Moto G35\n"), "Moto G35 VibeDeck");
     }
 
     #[test]

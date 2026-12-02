@@ -4541,6 +4541,12 @@ fn set_app_language(language: String) {
 fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
     tauri::generate_handler![
         set_app_language,
+        device_link::service::device_link_start,
+        device_link::service::device_link_stop,
+        device_link::service::device_link_open_pairing,
+        device_link::service::device_link_answer,
+        device_link::service::device_link_devices,
+        device_link::service::device_link_revoke,
         sabr::bootstrap_probe::debug_youtube_bootstrap_once,
         sabr::bootstrap_structure_probe::debug_youtube_bootstrap_structure_once,
         sabr::bootstrap_structure_probe::debug_youtube_bootstrap_structure_counted,

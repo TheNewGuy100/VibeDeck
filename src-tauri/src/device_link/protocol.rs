@@ -137,6 +137,8 @@ impl Outgoing {
 pub enum Incoming {
     Request { id: u64, command: Result<Command, Refusal> },
     Ping { seq: u64 },
+    /// The first message of a pairing: what the device calls itself.
+    Hello { name: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +155,7 @@ struct Raw {
     id: Option<u64>,
     seq: Option<u64>,
     command: Option<Value>,
+    name: Option<String>,
 }
 
 pub fn decode(bytes: &[u8]) -> Result<Incoming, DecodeError> {
@@ -162,6 +165,13 @@ pub fn decode(bytes: &[u8]) -> Result<Incoming, DecodeError> {
     let raw: Raw = serde_json::from_slice(bytes).map_err(|_| DecodeError::Malformed)?;
     match raw.kind.as_str() {
         "ping" => Ok(Incoming::Ping { seq: raw.seq.ok_or(DecodeError::Malformed)? }),
+        "hello" => {
+            let name = raw.name.ok_or(DecodeError::Malformed)?;
+            if name.chars().count() > MAX_TEXT_CHARS {
+                return Err(DecodeError::Malformed);
+            }
+            Ok(Incoming::Hello { name })
+        }
         "request" => {
             let id = raw.id.ok_or(DecodeError::Malformed)?;
             let value = raw.command.ok_or(DecodeError::Malformed)?;
@@ -199,6 +209,10 @@ pub fn encode_request(id: u64, command: &Command) -> Vec<u8> {
     serde_json::to_vec(&serde_json::json!({ "type": "request", "id": id, "command": command })).unwrap_or_default()
 }
 
+pub fn encode_hello(name: &str) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({ "type": "hello", "name": name })).unwrap_or_default()
+}
+
 pub fn encode_ping(seq: u64) -> Vec<u8> {
     serde_json::to_vec(&serde_json::json!({ "type": "ping", "seq": seq })).unwrap_or_default()
 }
@@ -223,6 +237,10 @@ mod tests {
             assert_eq!(decode(&encode_request(7, &command)), Ok(Incoming::Request { id: 7, command: Ok(command) }));
         }
         assert_eq!(decode(&encode_ping(3)), Ok(Incoming::Ping { seq: 3 }));
+        assert_eq!(decode(&encode_hello("Moto")), Ok(Incoming::Hello { name: "Moto".into() }));
+        assert_eq!(request(r#"{"type":"hello"}"#), Err(DecodeError::Malformed));
+        let long = format!(r#"{{"type":"hello","name":"{}"}}"#, "n".repeat(201));
+        assert_eq!(request(&long), Err(DecodeError::Malformed));
     }
 
     #[test]

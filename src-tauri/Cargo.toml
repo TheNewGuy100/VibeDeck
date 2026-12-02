@@ -43,6 +43,8 @@ getrandom = "0.3"
 # 2.4.x on purpose: from 2.5.0 on it needs a newer Tauri (2.13), which brings wry and webview2-com 0.39 along,
 # and `youtube_cookie_bridge.rs` is written against webview2-com 0.38. Move them together or not at all.
 tauri-plugin-single-instance = "~2.4.5"
+# The host of the device link announces itself on the local network (Android will use NsdManager).
+mdns-sd = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61.3", features = ["Win32_System_Com"] }
