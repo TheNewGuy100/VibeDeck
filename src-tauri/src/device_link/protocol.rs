@@ -1,0 +1,305 @@
+//! The messages of the link. JSON, one message per encrypted frame.
+//!
+//! Rules (docs/device-link.md): a closed list of commands, each with the values it carries; a command that is
+//! not known, or is not allowed to the role, is refused with a code, never executed; every request has an id;
+//! nothing is toggled ("play", "pause", "volume 40", not "switch"); "next" names the item it was meant for, so
+//! a late or repeated request cannot skip a second track.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// The version of the protocol. It is also part of the handshake's prologue: two versions never get to talk.
+pub const VERSION: u16 = 1;
+/// The biggest message accepted or sent, before encryption.
+pub const MAX_MESSAGE_BYTES: usize = 16 * 1024;
+const MAX_TRACK_ID_CHARS: usize = 64;
+const MAX_TEXT_CHARS: usize = 200;
+
+/// What a paired device may do. The host decides it, from its own records, never from what the device says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// The owner's own device: the playback commands.
+    Controller,
+    /// May look, may not command (the guest profile of a later phase starts here).
+    Guest,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "name", rename_all = "snake_case")]
+pub enum Command {
+    Play,
+    Pause,
+    /// `track_id` is the item the sender saw playing.
+    Next { track_id: String },
+    Previous { track_id: String },
+    /// `level` is 0 to 100.
+    SetVolume { level: u8, muted: bool },
+}
+
+const KNOWN_COMMANDS: [&str; 5] = ["play", "pause", "next", "previous", "set_volume"];
+
+impl Command {
+    /// The values must be sane before anything looks at the player.
+    fn check(&self) -> Result<(), Refusal> {
+        match self {
+            Command::Next { track_id } | Command::Previous { track_id } => {
+                if track_id.is_empty() || track_id.chars().count() > MAX_TRACK_ID_CHARS {
+                    return Err(Refusal::Invalid);
+                }
+            }
+            Command::SetVolume { level, .. } if *level > 100 => return Err(Refusal::Invalid),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// Whether a role may send a command. The one place that decides it.
+pub fn allows(role: Role, command: &Command) -> bool {
+    match role {
+        Role::Controller => matches!(
+            command,
+            Command::Play | Command::Pause | Command::Next { .. } | Command::Previous { .. } | Command::SetVolume { .. }
+        ),
+        Role::Guest => false,
+    }
+}
+
+/// Why a request was not carried out. A code each side translates, never a sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Refusal {
+    UnknownCommand,
+    Invalid,
+    NotAllowed,
+    /// "next" or "previous" for an item that is no longer the current one.
+    StaleTrack,
+    NothingPlaying,
+    Busy,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TrackInfo {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub duration_seconds: f64,
+}
+
+/// What a controller is shown. Small on purpose: no account, no addresses, nothing more than the player.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlayerState {
+    pub revision: u64,
+    pub track: Option<TrackInfo>,
+    pub is_playing: bool,
+    pub position_seconds: f64,
+    pub volume_level: u8,
+    pub muted: bool,
+    pub queue_index: i64,
+    pub queue_len: u32,
+}
+
+impl PlayerState {
+    /// Cuts what is too long, so that a state always fits in a message.
+    pub fn trimmed(mut self) -> Self {
+        if let Some(track) = &mut self.track {
+            track.id = track.id.chars().take(MAX_TRACK_ID_CHARS).collect();
+            track.title = track.title.chars().take(MAX_TEXT_CHARS).collect();
+            track.artist = track.artist.chars().take(MAX_TEXT_CHARS).collect();
+        }
+        self
+    }
+}
+
+/// What the host sends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Outgoing {
+    Response { id: u64, accepted: bool, refusal: Option<Refusal> },
+    State { state: PlayerState },
+    Pong { seq: u64 },
+}
+
+impl Outgoing {
+    pub fn accepted(id: u64) -> Self {
+        Outgoing::Response { id, accepted: true, refusal: None }
+    }
+
+    pub fn refused(id: u64, refusal: Refusal) -> Self {
+        Outgoing::Response { id, accepted: false, refusal: Some(refusal) }
+    }
+}
+
+/// What the host receives, already looked at. A request keeps its id even when the command is no good, so the
+/// answer can name it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Incoming {
+    Request { id: u64, command: Result<Command, Refusal> },
+    Ping { seq: u64 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecodeError {
+    TooLarge,
+    /// Not JSON, or not a message of this protocol: the connection is closed, there is nothing to answer.
+    Malformed,
+}
+
+#[derive(Deserialize)]
+struct Raw {
+    #[serde(rename = "type")]
+    kind: String,
+    id: Option<u64>,
+    seq: Option<u64>,
+    command: Option<Value>,
+}
+
+pub fn decode(bytes: &[u8]) -> Result<Incoming, DecodeError> {
+    if bytes.len() > MAX_MESSAGE_BYTES {
+        return Err(DecodeError::TooLarge);
+    }
+    let raw: Raw = serde_json::from_slice(bytes).map_err(|_| DecodeError::Malformed)?;
+    match raw.kind.as_str() {
+        "ping" => Ok(Incoming::Ping { seq: raw.seq.ok_or(DecodeError::Malformed)? }),
+        "request" => {
+            let id = raw.id.ok_or(DecodeError::Malformed)?;
+            let value = raw.command.ok_or(DecodeError::Malformed)?;
+            Ok(Incoming::Request { id, command: parse_command(value) })
+        }
+        _ => Err(DecodeError::Malformed),
+    }
+}
+
+fn parse_command(value: Value) -> Result<Command, Refusal> {
+    let known = value.get("name").and_then(Value::as_str).is_some_and(|name| KNOWN_COMMANDS.contains(&name));
+    if !known {
+        return Err(Refusal::UnknownCommand);
+    }
+    let command: Command = serde_json::from_value(value).map_err(|_| Refusal::Invalid)?;
+    command.check()?;
+    Ok(command)
+}
+
+pub fn encode(message: &Outgoing) -> Result<Vec<u8>, DecodeError> {
+    let bytes = serde_json::to_vec(message).map_err(|_| DecodeError::Malformed)?;
+    if bytes.len() > MAX_MESSAGE_BYTES { Err(DecodeError::TooLarge) } else { Ok(bytes) }
+}
+
+/// What a controller sends; the host only decodes it, but the controller side and the tests build it here.
+pub fn encode_request(id: u64, command: &Command) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({ "type": "request", "id": id, "command": command })).unwrap_or_default()
+}
+
+pub fn encode_ping(seq: u64) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({ "type": "ping", "seq": seq })).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(text: &str) -> Result<Incoming, DecodeError> {
+        decode(text.as_bytes())
+    }
+
+    #[test]
+    fn a_request_for_each_known_command_is_understood() {
+        for command in [
+            Command::Play,
+            Command::Pause,
+            Command::Next { track_id: "abc".into() },
+            Command::Previous { track_id: "abc".into() },
+            Command::SetVolume { level: 40, muted: false },
+        ] {
+            assert_eq!(decode(&encode_request(7, &command)), Ok(Incoming::Request { id: 7, command: Ok(command) }));
+        }
+        assert_eq!(decode(&encode_ping(3)), Ok(Incoming::Ping { seq: 3 }));
+    }
+
+    #[test]
+    fn an_unknown_command_is_refused_and_keeps_its_id() {
+        assert_eq!(
+            request(r#"{"type":"request","id":9,"command":{"name":"delete_everything"}}"#),
+            Ok(Incoming::Request { id: 9, command: Err(Refusal::UnknownCommand) })
+        );
+        // A command with no name, or with a name that is not text, is as unknown.
+        assert_eq!(
+            request(r#"{"type":"request","id":9,"command":{"x":1}}"#),
+            Ok(Incoming::Request { id: 9, command: Err(Refusal::UnknownCommand) })
+        );
+        assert_eq!(
+            request(r#"{"type":"request","id":9,"command":{"name":5}}"#),
+            Ok(Incoming::Request { id: 9, command: Err(Refusal::UnknownCommand) })
+        );
+    }
+
+    #[test]
+    fn values_out_of_range_or_missing_are_invalid() {
+        for text in [
+            r#"{"type":"request","id":1,"command":{"name":"set_volume","level":101,"muted":false}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"set_volume","level":-1,"muted":false}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"set_volume","level":10}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"next"}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"next","track_id":""}}"#,
+        ] {
+            assert_eq!(request(text), Ok(Incoming::Request { id: 1, command: Err(Refusal::Invalid) }), "{text}");
+        }
+        let long = "x".repeat(65);
+        let text = format!(r#"{{"type":"request","id":1,"command":{{"name":"next","track_id":"{long}"}}}}"#);
+        assert_eq!(request(&text), Ok(Incoming::Request { id: 1, command: Err(Refusal::Invalid) }));
+    }
+
+    #[test]
+    fn what_is_not_a_message_closes_the_connection() {
+        for text in ["", "not json", "[]", "{}", r#"{"type":"fly"}"#, r#"{"type":"request"}"#, r#"{"type":"request","id":1}"#, r#"{"type":"ping"}"#, r#"{"type":"request","id":"1","command":{"name":"play"}}"#] {
+            assert_eq!(request(text), Err(DecodeError::Malformed), "{text:?}");
+        }
+        assert_eq!(decode(&[0xff, 0xfe, 0x00]), Err(DecodeError::Malformed));
+        // Deep nesting is refused by the parser, not followed.
+        let deep = format!("{}{}", "[".repeat(4_000), "]".repeat(4_000));
+        assert_eq!(decode(deep.as_bytes()), Err(DecodeError::Malformed));
+    }
+
+    #[test]
+    fn a_message_over_the_limit_is_refused_before_it_is_read() {
+        let big = vec![b' '; MAX_MESSAGE_BYTES + 1];
+        assert_eq!(decode(&big), Err(DecodeError::TooLarge));
+        let base = r#"{"type":"ping","seq":1}"#;
+        let at_the_limit = format!("{base}{}", " ".repeat(MAX_MESSAGE_BYTES - base.len()));
+        assert_eq!(at_the_limit.len(), MAX_MESSAGE_BYTES);
+        assert_eq!(decode(at_the_limit.as_bytes()), Ok(Incoming::Ping { seq: 1 }));
+    }
+
+    #[test]
+    fn only_a_controller_may_command() {
+        for command in [Command::Play, Command::Pause, Command::Next { track_id: "a".into() }, Command::Previous { track_id: "a".into() }, Command::SetVolume { level: 1, muted: false }] {
+            assert!(allows(Role::Controller, &command));
+            assert!(!allows(Role::Guest, &command));
+        }
+    }
+
+    #[test]
+    fn a_state_always_fits_in_a_message() {
+        let state = PlayerState {
+            revision: 1,
+            track: Some(TrackInfo { id: "i".repeat(5_000), title: "t".repeat(50_000), artist: "a".repeat(50_000), duration_seconds: 1.0 }),
+            is_playing: true,
+            position_seconds: 0.0,
+            volume_level: 10,
+            muted: false,
+            queue_index: 0,
+            queue_len: 1,
+        }
+        .trimmed();
+        assert!(encode(&Outgoing::State { state }).is_ok());
+    }
+
+    #[test]
+    fn answers_name_the_request_they_belong_to() {
+        assert_eq!(Outgoing::accepted(4), Outgoing::Response { id: 4, accepted: true, refusal: None });
+        let refused = Outgoing::refused(5, Refusal::StaleTrack);
+        let text = String::from_utf8(encode(&refused).unwrap()).unwrap();
+        assert!(text.contains(r#""id":5"#) && text.contains(r#""refusal":"stale_track""#), "{text}");
+    }
+}

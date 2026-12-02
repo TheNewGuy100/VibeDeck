@@ -183,6 +183,16 @@ Cada proteção deve virar um teste: chave desconhecida, aparelho revogado, mens
 
 Parear, ver o que está tocando, tocar, pausar, pular, ajustar o volume e revogar. Um único perfil, **Controle**, para os aparelhos do próprio dono.
 
+## Alpha: marcos
+
+O alpha é o host no desktop e um controle sem tela (CLI) para provar o fluxo de ponta a ponta antes da interface.
+
+1. **Núcleo** (`src-tauri/src/device_link/`, sem rede e sem interface): `protocol` (mensagens, limites, permissões por papel), `pairing` (segredo de uso único, janela de 120 s, 3 tentativas, conteúdo do QR), `session` (handshakes Noise `XXpsk3` para parear e `XX` para reconectar, canal que fecha no primeiro quadro inválido) e `trust` (aparelhos pareados, papéis, revogação). Testes de ataque: segredo errado, reutilizado ou expirado, tentativas esgotadas, quadro repetido, fora de ordem ou alterado, chave desconhecida ou revogada, pacote inválido ou grande demais. **Feito.**
+2. **Host**: servidor TCP + mDNS só na interface da LAN, heartbeat, despacho dos comandos para `queue_controller::media_command` e `AudioEngine::set_volume`, estado publicado a cada `player-state`.
+3. **Controle e descoberta**: cliente no lab (CLI) e descoberta com NsdManager no Android.
+4. **Interface**: QR (mostrar e ler), lista de aparelhos, confirmação no host, tela de controle, textos nos dois idiomas, navegação na TV.
+5. **Endurecimento**: interoperabilidade entre plataformas, firewall do Windows, host Android em serviço em primeiro plano por horas.
+
 ## A validar
 
 - Pareamento: ver "Pareamento e canal seguro" (Noise com segredo de QR; PAKE só para código curto, depois).

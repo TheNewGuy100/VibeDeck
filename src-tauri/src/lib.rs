@@ -26,6 +26,7 @@ use windows_core::Interface;
 
 mod app_log_file;
 mod audio;
+mod device_link;
 #[cfg(not(windows))]
 mod android_stubs;
 #[cfg(target_os = "android")]
