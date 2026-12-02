@@ -734,7 +734,7 @@ Observações REA de bundle/candidatos estáticos e janelas sem tráfego eram at
 
 ## 9. Ferramentas e validação histórica
 
-- `npm run tauri:debug`: Vite 1420 + WebView2 CDP loopback 9222 (`VIBEDECK_CDP_PORT`). Exe debug direto depende de Vite; build novo exige fechar processo que trava binário. Não matar/reiniciar por rotina sem necessidade/escopo.
+- `npm run tauri:debug` abre o app de teste "VibeDeck Dev" com dados próprios (`com.vibedeck.desktop.dev`, ver [release](release.md)); precisa entrar de novo na conta. Vite 1420 + WebView2 CDP loopback 9222 (`VIBEDECK_CDP_PORT`). Exe debug direto depende de Vite; build novo exige fechar processo que trava binário. Não matar/reiniciar por rotina sem necessidade/escopo.
 - CDP browser socket exige Target.attachToTarget com flatten e sessionId para Runtime.evaluate; aguardar internals após navegação. Não imprimir targets watch/URLs, cookies ou expressões com IDs.
 - `npm run youtube:healthcheck`: app já rodando, não inicia playback; full run faz busca fixa e leitura de biblioteca (exige autorização; pode afetar histórico). Projeções de checks/player/audio/umpCapture, exit 2 em falha. Captura WebView isolada não é necessariamente input do engine.
 - `debug_youtube_playlist_probe_status`: Windows debug-only, leitura fixa existente, `{readSucceeded,playlistCount,result}`; sem JS arbitrário/mutação/retry. Launcher opt-in detecta conflito da porta.

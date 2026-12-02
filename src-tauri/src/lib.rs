@@ -4912,7 +4912,19 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    let builder = tauri::Builder::default();
+    // One copy per identifier on the desktop. Two copies would share the data folder, the track cache and the
+    // audio, each with its own queue. Opening the app again only brings the running one forward. The test build
+    // ("VibeDeck Dev") has another identifier, so it opens beside the installed app. This plugin goes first.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _arguments, _folder| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }));
+    let builder = builder.plugin(tauri_plugin_dialog::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_login::plugin()).plugin(android_media::plugin()).plugin(android_download::plugin()).plugin(android_update::plugin());
     builder

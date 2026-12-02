@@ -26,7 +26,7 @@
     "active": true,
     "targets": "all",
     "category": "Music",
-    "android": { "versionCode": 10003 },
+    "android": { "versionCode": 10003, "debugApplicationIdSuffix": ".dev" },
     "shortDescription": "VibeDeck desktop music client",
     "longDescription": "VibeDeck is a lightweight desktop music client for local and YouTube Music libraries.",
     "icon": [

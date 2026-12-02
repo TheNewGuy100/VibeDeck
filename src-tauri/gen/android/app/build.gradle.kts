@@ -39,6 +39,9 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            applicationIdSuffix = ".dev"
+            // The development build is another app to Android ("VibeDeck Dev", src/debug/res): it installs
+            // beside the published one, with its own sign-in and data. The code's namespace stays the same.
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true

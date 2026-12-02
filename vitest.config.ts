@@ -5,6 +5,6 @@ export default defineConfig({
   plugins: [vue()],
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.ts', 'scripts/release-version.test.mjs', 'scripts/update-channels.test.mjs'],
+    include: ['src/**/*.test.ts', 'scripts/release-version.test.mjs', 'scripts/update-channels.test.mjs', 'scripts/dev-config.test.mjs'],
   },
 });
