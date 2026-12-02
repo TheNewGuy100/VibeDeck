@@ -30,6 +30,9 @@
 .settings { font-size: 12px; }
 
 .topbar { background: var(--page); border-bottom: 1px solid var(--line); }
+/* The header is a layer of its own, under the visualizer: the account panel cannot rise above it from inside.
+   With the panel open the whole header goes up with it. */
+.topbar:has(.sync-panel) { z-index: var(--z-popover); }
 .header-settings { width: auto; margin-left: auto; padding: 9px 12px; border-radius: 9px; color: var(--item-text); background: var(--button-bg); }
 /* In the top bar, Settings is its icon (named by its tooltip) and the account stands at the end. */
 .topbar .header-settings { display: grid; flex: none; place-items: center; width: 36px; height: 36px; margin-left: auto; padding: 0; border-radius: 50%; background: none; }

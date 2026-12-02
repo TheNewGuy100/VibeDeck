@@ -2573,12 +2573,21 @@ function handleTvArrows(event: KeyboardEvent) {
     focusTvZone(tvZoneOf(active));
     return;
   }
-  // A scrollable log (the logs stream) scrolls with Up and Down until it reaches an end, then the focus moves on.
-  if (active.matches('[role="log"]') && (direction === 'up' || direction === 'down')) {
+  // A text to be read (the logs stream, an update's notes) scrolls with Up and Down until it reaches an end, then
+  // the focus moves on. Less than a screenful at a time, so no line is jumped over.
+  if (active.matches('[role="log"], [data-tv-scroll]') && (direction === 'up' || direction === 'down')) {
     const canScroll = direction === 'up' ? active.scrollTop > 0 : active.scrollTop + active.clientHeight < active.scrollHeight - 1;
     if (canScroll) {
       event.preventDefault();
-      active.scrollBy({ top: direction === 'up' ? -160 : 160 });
+      const step = Math.min(160, Math.round(active.clientHeight * 0.6)) || 160;
+      active.scrollBy({ top: direction === 'up' ? -step : step });
+      return;
+    }
+    // Past its end, a dialog may say where the focus goes: the nearest button could be the one that acts.
+    const after = direction === 'down' ? active.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-tv-after-scroll]:not([disabled])') : null;
+    if (after) {
+      event.preventDefault();
+      focusTv(after);
       return;
     }
   }

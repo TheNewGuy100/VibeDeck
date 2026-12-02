@@ -172,6 +172,8 @@ const en: Record<MessageKey, string> = {
   'updates.readyHint': 'The app closes to install it, and the music stops.',
   'updates.install': 'Update now',
   'updates.installing': 'Installing...',
+  'updates.notes': 'What is new in this version',
+  'updates.scrollHint': 'Use ↑ and ↓ to read it all. The buttons come after.',
   'updates.later': 'Later',
   'updates.auto.label': 'Download updates automatically',
   'updates.auto.hint': 'Installing always asks you first. On metered networks the app does not download by itself.',

@@ -170,6 +170,8 @@ const ptBR = {
   'updates.readyHint': 'O app fecha para instalar, e a música para.',
   'updates.install': 'Atualizar agora',
   'updates.installing': 'Instalando...',
+  'updates.notes': 'Novidades desta versão',
+  'updates.scrollHint': 'Use ↑ e ↓ para ler tudo. Os botões vêm depois.',
   'updates.later': 'Depois',
   'updates.auto.label': 'Baixar atualizações automaticamente',
   'updates.auto.hint': 'A instalação sempre pede a sua confirmação. Em redes com limite de dados, o app não baixa sozinho.',
