@@ -9,6 +9,7 @@
 | [Arquitetura](architecture.md) | Mapa do código, componentes e contratos de catálogo/fila |
 | [Playback](playback.md) | Integração YouTube Music, UMP/SABR e limites atuais |
 | [UI](ui.md) | Contratos visuais, acessibilidade e visualizadores |
+| [Controle entre aparelhos](device-link.md) | Rascunho das regras de comunicação, segurança e ideias que dependem delas |
 | [Decisões](decisions.md) | Escolhas duráveis, motivos e condições de revisão |
 | [Investigação](investigation.md) | Bloqueio atual, uso e limites do REA, próximo passo autorizado |
 | [Validação](validation.md) | Procedimentos e resultados datados com limites de evidência |

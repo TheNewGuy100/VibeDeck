@@ -1,0 +1,14 @@
+[package]
+name = "vibedeck-device-link-lab"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license-file = "../../LICENSE"
+description = "Lab for the device link (docs/device-link.md): finds out what discovery on the local network really does. Not part of the app."
+
+[dependencies]
+# 0.22.x on purpose: the one the notes in docs/device-link.md were written against.
+mdns-sd = "0.22"
+if-addrs = "0.15"
+# Noise: the secure channel candidate (docs/device-link.md). 0.10: the advisory about nonces is fixed from 0.9.5.
+snow = "0.10"
