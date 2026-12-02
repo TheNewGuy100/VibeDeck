@@ -1,0 +1,41 @@
+/* The Mix Room on the desktop: a button beside the queue's, and its panel. Hidden on the phone and the TV for now. */
+.mix-room-widget { display: none; }
+:where(html:not(.layout-mobile):not(.tv-layout):not(.phone-gestures)) .mix-room-widget {
+  display: block; position: fixed; right: max(72px, calc(env(safe-area-inset-right) + 72px)); bottom: calc(108px + env(safe-area-inset-bottom)); z-index: var(--z-panel);
+}
+@media (min-width: 1101px) and (prefers-reduced-motion: no-preference) {
+  :where(html:not(.layout-mobile):not(.tv-layout):not(.phone-gestures)) .mix-room-widget { transition: right .28s cubic-bezier(.22, .8, .3, 1); }
+}
+html.lyrics-docked:not(.layout-mobile):not(.tv-layout):not(.phone-gestures) .mix-room-widget { right: 472px; }
+@media (max-width: 1100px) {
+  :where(html:not(.layout-mobile):not(.tv-layout):not(.phone-gestures)) .mix-room-widget { right: 64px; bottom: calc(104px + env(safe-area-inset-bottom)); }
+}
+.mix-room-backdrop { position: fixed; inset: 0; z-index: -1; border: 0; background: var(--backdrop); }
+.mix-room-trigger { width: 34px; height: 34px; position: relative; border: 1px solid var(--panel-border); border-radius: 50%; display: grid; place-items: center; color: var(--card-text); background: var(--float-bg-blur); box-shadow: 0 8px 28px var(--drop-shadow); transition: transform .18s ease, box-shadow .18s ease; }
+.mix-room-trigger.on { border-color: var(--accent-line); color: var(--on-accent); background: var(--accent); }
+.mix-room-trigger:hover { transform: translateY(-2px); }
+.mix-room-widget button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 3px; }
+.mix-room-count { min-width: 19px; height: 19px; padding: 0 4px; position: absolute; top: -7px; left: -12px; border: 2px solid var(--player-bg); border-radius: 999px; display: grid; place-items: center; color: var(--badge-text); background: var(--badge-bg); font-size: 9px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mix-room-panel { width: min(340px, calc(100vw - 32px)); max-height: min(590px, calc(100dvh - 140px)); position: absolute; right: -48px; bottom: 43px; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; border: 1px solid var(--panel-border); border-radius: 16px; color: var(--card-text); background: var(--float-bg-blur); box-shadow: 0 20px 65px var(--drop-shadow); backdrop-filter: blur(20px); }
+.mix-room-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mix-room-header h2 { margin: 2px 0 0; font-size: 18px; }
+.mix-room-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .12em; opacity: .7; }
+.mix-room-close { width: 28px; height: 28px; border: 0; border-radius: 50%; color: inherit; background: transparent; font-size: 20px; line-height: 1; }
+.mix-room-hint, .mix-room-code p { margin: 0; font-size: 13px; line-height: 1.45; opacity: .8; }
+.mix-room-problem { margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--danger, #d9534f) 22%, transparent); }
+.mix-room-code { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.mix-room-code small { font-variant-numeric: tabular-nums; opacity: .7; }
+.mix-room-qr { width: 208px; height: 208px; border-radius: 12px; overflow: hidden; background: #fff; }
+.mix-room-qr svg { display: block; width: 100%; height: 100%; }
+.mix-room-request { padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--accent-line); border-radius: 12px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.mix-room-request span { font-size: 13px; opacity: .85; }
+.mix-room-actions { display: flex; gap: 8px; }
+.mix-room-primary, .mix-room-quiet { min-height: 34px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.mix-room-primary { border: 1px solid var(--accent-line); color: var(--on-accent); background: var(--accent); }
+.mix-room-quiet { border: 1px solid var(--panel-border); color: inherit; background: transparent; }
+.mix-room-primary:disabled, .mix-room-quiet:disabled { opacity: .5; }
+.mix-room-panel .wide { width: 100%; }
+.mix-room-subtitle { margin: 4px 0 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
+.mix-room-devices { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; list-style: none; }
+.mix-room-devices li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.mix-room-devices li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
