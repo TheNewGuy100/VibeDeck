@@ -4547,6 +4547,12 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         device_link::service::device_link_answer,
         device_link::service::device_link_devices,
         device_link::service::device_link_revoke,
+        device_link::remote_service::mix_pair,
+        device_link::remote_service::mix_hosts,
+        device_link::remote_service::mix_forget,
+        device_link::remote_service::mix_connect,
+        device_link::remote_service::mix_disconnect,
+        device_link::remote_service::mix_send,
         sabr::bootstrap_probe::debug_youtube_bootstrap_once,
         sabr::bootstrap_structure_probe::debug_youtube_bootstrap_structure_once,
         sabr::bootstrap_structure_probe::debug_youtube_bootstrap_structure_counted,
@@ -4800,6 +4806,18 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
     use android_stubs as media;
     tauri::generate_handler![
         set_app_language,
+        #[cfg(debug_assertions)]
+        device_link::remote_service::mix_pair,
+        #[cfg(debug_assertions)]
+        device_link::remote_service::mix_hosts,
+        #[cfg(debug_assertions)]
+        device_link::remote_service::mix_forget,
+        #[cfg(debug_assertions)]
+        device_link::remote_service::mix_connect,
+        #[cfg(debug_assertions)]
+        device_link::remote_service::mix_disconnect,
+        #[cfg(debug_assertions)]
+        device_link::remote_service::mix_send,
         get_visualizer_controls_preference,
         set_visualizer_controls_preference,
         get_serpents_preference,

@@ -50,7 +50,7 @@ pub const MAX_QUEUE_POSITION: u32 = 10_000;
 
 impl Command {
     /// The values must be sane before anything looks at the player.
-    fn check(&self) -> Result<(), Refusal> {
+    pub fn check(&self) -> Result<(), Refusal> {
         match self {
             Command::Next { track_id } | Command::Previous { track_id } => {
                 if track_id.is_empty() || track_id.chars().count() > MAX_TRACK_ID_CHARS {

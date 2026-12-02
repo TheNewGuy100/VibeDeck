@@ -545,6 +545,64 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_session_follows_the_state_carries_commands_and_ends_when_asked() {
+        use super::super::remote::{run_session, Event, Exit};
+        use std::sync::atomic::AtomicBool;
+        use std::sync::mpsc;
+        let rig = rig(true, quick());
+        let me = Identity::generate().unwrap();
+        drop(pair(&rig, &me));
+        let (mut client, _) = Client::reconnect(rig.addr, &me, WAIT).unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let (stop_in, events_in) = (stop.clone(), events.clone());
+        let session = thread::spawn(move || run_session(&mut client, &receiver, &stop_in, Duration::from_millis(100), &mut |e| locked(&events_in).push(e)));
+        sender.send((41, Command::Pause)).unwrap();
+        sender.send((42, Command::Next { track_id: "t1".into() })).unwrap();
+        for _ in 0..100 {
+            thread::sleep(Duration::from_millis(30));
+            if locked(&events).iter().any(|e| matches!(e, Event::State(_))) {
+                break;
+            }
+        }
+        *locked(&rig.backend.revision) = 2;
+        for _ in 0..100 {
+            thread::sleep(Duration::from_millis(30));
+            if locked(&events).len() >= 4 {
+                break;
+            }
+        }
+        // The heartbeat went on for longer than the host would wait in silence.
+        thread::sleep(Duration::from_millis(600));
+        assert!(!session.is_finished());
+        stop.store(true, Ordering::Release);
+        assert_eq!(session.join().unwrap(), Exit::Stopped);
+        let seen = locked(&events).clone();
+        assert!(seen.contains(&Event::Response { id: 41, accepted: true, refusal: None }));
+        assert!(seen.contains(&Event::Response { id: 42, accepted: true, refusal: None }));
+        let revisions: Vec<u64> = seen.iter().filter_map(|e| if let Event::State(s) = e { Some(s.revision) } else { None }).collect();
+        assert_eq!(revisions, vec![1, 2]);
+        assert_eq!(*locked(&rig.backend.commands), vec![Command::Pause, Command::Next { track_id: "t1".into() }]);
+    }
+
+    #[test]
+    fn a_remote_session_says_when_the_host_is_gone() {
+        use super::super::remote::{run_session, Exit};
+        use std::sync::atomic::AtomicBool;
+        use std::sync::mpsc;
+        let rig = rig(true, quick());
+        let me = Identity::generate().unwrap();
+        drop(pair(&rig, &me));
+        let (mut client, _) = Client::reconnect(rig.addr, &me, WAIT).unwrap();
+        let (_keep, receiver) = mpsc::channel();
+        let stop = AtomicBool::new(false);
+        rig.host.close_all();
+        let exit = run_session(&mut client, &receiver, &stop, Duration::from_millis(100), &mut |_| {});
+        assert!(matches!(exit, Exit::Lost(_)), "{exit:?}");
+    }
+
+    #[test]
     fn only_a_few_connections_at_once() {
         let rig = rig(true, Timing { silence: Duration::from_secs(30), ..quick() });
         let me = Identity::generate().unwrap();

@@ -22,6 +22,7 @@ use tauri::Emitter;
 const SERVICE_TYPE: &str = "_vibedeck-link._tcp.local.";
 const IDENTITY_FILE: &str = "identity.bin";
 const TRUST_FILE: &str = "trusted.json";
+const PORT_FILE: &str = "port.txt";
 /// How long the owner has to answer "pair with this device?".
 const ANSWER_WAIT: Duration = Duration::from_secs(60);
 
@@ -123,8 +124,18 @@ impl LinkService {
         let asker = Arc::new(AskOwner { app: app.clone(), waiting: Mutex::new(None) });
         let host = Arc::new(Host::new(identity, trust, Arc::new(AppBackend::new(app)), asker.clone(), Timing::default()));
 
-        let listener = TcpListener::bind((ip, 0)).map_err(|e| e.to_string())?;
+        // The same port as last time when it is free: a controller that paired keeps the address it was given, and
+        // finds the host again after the app restarts.
+        let kept = std::fs::read_to_string(dir.join(PORT_FILE)).ok().and_then(|t| t.trim().parse::<u16>().ok()).filter(|p| *p != 0);
+        let listener = kept
+            .and_then(|port| TcpListener::bind((ip, port)).ok())
+            .map_or_else(|| TcpListener::bind((ip, 0)), Ok)
+            .map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        if kept != Some(port) {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(dir.join(PORT_FILE), port.to_string());
+        }
         let stop = Arc::new(AtomicBool::new(false));
         {
             let (host, stop, dir) = (host.clone(), stop.clone(), dir.clone());
