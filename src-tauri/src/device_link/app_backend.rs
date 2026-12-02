@@ -67,6 +67,12 @@ impl AppBackend {
             match change(&mut activation.queue, &mut at) {
                 Ok(changed) => {
                     activation.queue_index = at as i64;
+                    // A new generation, like any edit of the queue the page makes. Without it the page takes the
+                    // snapshot of a shorter queue for a late partial one (same generation, fewer items) and drops
+                    // it, and every snapshot after it, so it stops following the player.
+                    if changed {
+                        activation.queue_generation += 1;
+                    }
                     outcome = Ok(());
                     changed
                 }

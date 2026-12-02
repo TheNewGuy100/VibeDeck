@@ -33,6 +33,16 @@ describe('native player rehydration contract', () => {
     expect(state.connection).toBe('connected');
   });
 
+  // The device link removes items inside the player: a shorter queue only reaches the page if it is a new generation.
+  it('drops a shorter queue of the same generation but follows one of a newer generation', () => {
+    const other = { ...track, id: 'track-b' };
+    const before = applyPlayerSnapshot({ snapshot: null, revision: -1, connection: 'connecting' }, snapshot(5, { queue: [track, other] }));
+    expect(applyPlayerSnapshot(before, snapshot(6, { queue: [track] }))).toBe(before);
+    const after = applyPlayerSnapshot(before, snapshot(6, { queue: [track], queueGeneration: 5 }));
+    expect(after.snapshot?.queue).toHaveLength(1);
+    expect(after.revision).toBe(6);
+  });
+
   it('rehydrates the same snapshot after a reload without starting playback', () => {
     const first = applyPlayerSnapshot({ snapshot: null, revision: -1, connection: 'connecting' }, snapshot(5));
     const duplicate = applyPlayerSnapshot(first, snapshot(5));
