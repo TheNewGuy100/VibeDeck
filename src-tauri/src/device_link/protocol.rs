@@ -35,9 +35,18 @@ pub enum Command {
     Previous { track_id: String },
     /// `level` is 0 to 100.
     SetVolume { level: u8, muted: bool },
+    /// Plays an item of the queue. `position` and `track_id` must name the same item, as the sender saw it: a
+    /// queue that moved in the meantime makes the request stale instead of acting on another item.
+    PlayItem { position: u32, track_id: String },
+    /// Takes an item out of the queue (never the one that is playing).
+    RemoveItem { position: u32, track_id: String },
+    /// Moves an item to `to` (never the one that is playing); the one that is playing keeps playing.
+    MoveItem { position: u32, track_id: String, to: u32 },
 }
 
-const KNOWN_COMMANDS: [&str; 5] = ["play", "pause", "next", "previous", "set_volume"];
+const KNOWN_COMMANDS: [&str; 8] = ["play", "pause", "next", "previous", "set_volume", "play_item", "remove_item", "move_item"];
+/// A position beyond this is not a position of any queue the app makes.
+pub const MAX_QUEUE_POSITION: u32 = 10_000;
 
 impl Command {
     /// The values must be sane before anything looks at the player.
@@ -49,6 +58,16 @@ impl Command {
                 }
             }
             Command::SetVolume { level, .. } if *level > 100 => return Err(Refusal::Invalid),
+            Command::PlayItem { position, track_id } | Command::RemoveItem { position, track_id } => {
+                if *position > MAX_QUEUE_POSITION || track_id.is_empty() || track_id.chars().count() > MAX_TRACK_ID_CHARS {
+                    return Err(Refusal::Invalid);
+                }
+            }
+            Command::MoveItem { position, track_id, to } => {
+                if *position > MAX_QUEUE_POSITION || *to > MAX_QUEUE_POSITION || track_id.is_empty() || track_id.chars().count() > MAX_TRACK_ID_CHARS {
+                    return Err(Refusal::Invalid);
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -60,7 +79,14 @@ pub fn allows(role: Role, command: &Command) -> bool {
     match role {
         Role::Controller => matches!(
             command,
-            Command::Play | Command::Pause | Command::Next { .. } | Command::Previous { .. } | Command::SetVolume { .. }
+            Command::Play
+                | Command::Pause
+                | Command::Next { .. }
+                | Command::Previous { .. }
+                | Command::SetVolume { .. }
+                | Command::PlayItem { .. }
+                | Command::RemoveItem { .. }
+                | Command::MoveItem { .. }
         ),
         Role::Guest => false,
     }
@@ -75,6 +101,8 @@ pub enum Refusal {
     NotAllowed,
     /// "next" or "previous" for an item that is no longer the current one.
     StaleTrack,
+    /// The item is the one that is playing: it is neither removed nor moved.
+    IsCurrent,
     NothingPlaying,
     Busy,
 }
@@ -271,6 +299,9 @@ mod tests {
             Command::Next { track_id: "abc".into() },
             Command::Previous { track_id: "abc".into() },
             Command::SetVolume { level: 40, muted: false },
+            Command::PlayItem { position: 3, track_id: "abc".into() },
+            Command::RemoveItem { position: 3, track_id: "abc".into() },
+            Command::MoveItem { position: 3, track_id: "abc".into(), to: 0 },
         ] {
             assert_eq!(decode(&encode_request(7, &command)), Ok(Incoming::Request { id: 7, command: Ok(command) }));
         }
@@ -306,6 +337,13 @@ mod tests {
             r#"{"type":"request","id":1,"command":{"name":"set_volume","level":10}}"#,
             r#"{"type":"request","id":1,"command":{"name":"next"}}"#,
             r#"{"type":"request","id":1,"command":{"name":"next","track_id":""}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"play_item","position":-1,"track_id":"a"}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"play_item","position":10001,"track_id":"a"}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"remove_item","position":99999999999,"track_id":"a"}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"remove_item","position":1}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"move_item","position":1,"track_id":"a"}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"move_item","position":1,"track_id":"a","to":10001}}"#,
+            r#"{"type":"request","id":1,"command":{"name":"move_item","position":1,"track_id":"","to":2}}"#,
         ] {
             assert_eq!(request(text), Ok(Incoming::Request { id: 1, command: Err(Refusal::Invalid) }), "{text}");
         }
@@ -337,7 +375,16 @@ mod tests {
 
     #[test]
     fn only_a_controller_may_command() {
-        for command in [Command::Play, Command::Pause, Command::Next { track_id: "a".into() }, Command::Previous { track_id: "a".into() }, Command::SetVolume { level: 1, muted: false }] {
+        for command in [
+            Command::Play,
+            Command::Pause,
+            Command::Next { track_id: "a".into() },
+            Command::Previous { track_id: "a".into() },
+            Command::SetVolume { level: 1, muted: false },
+            Command::PlayItem { position: 0, track_id: "a".into() },
+            Command::RemoveItem { position: 0, track_id: "a".into() },
+            Command::MoveItem { position: 0, track_id: "a".into(), to: 1 },
+        ] {
             assert!(allows(Role::Controller, &command));
             assert!(!allows(Role::Guest, &command));
         }

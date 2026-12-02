@@ -15,6 +15,7 @@ pub mod client;
 pub mod host;
 pub mod pairing;
 pub mod protocol;
+pub mod queue_ops;
 pub mod session;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod service;

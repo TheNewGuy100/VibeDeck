@@ -275,6 +275,33 @@ async fn restart_current(app: &tauri::AppHandle) {
     }
 }
 
+/// Plays the item of the queue at `position`, if it is still `track_id` (the queue may have moved since whoever
+/// asked looked at it). Used by the device link; the page picks an item by its own path.
+pub async fn play_index(app: &tauri::AppHandle, position: usize, track_id: &str) {
+    if BUSY.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let outcome = async {
+        let Some(current) = AudioEngine::activation() else { return Ok(()) };
+        if current.queue.get(position).map(|track| track.id.as_str()) != Some(track_id) {
+            return Ok(());
+        }
+        crate::track_cache::service::player_busy(app);
+        let activation = activation_for(&current, position);
+        start_track(app, activation.clone()).await?;
+        AudioEngine::set_paused(false);
+        crate::emit_player_event(app, "stateChanged");
+        publish_media(app);
+        prepare_following(app, &activation);
+        Ok::<(), String>(())
+    }
+    .await;
+    BUSY.store(false, Ordering::Release);
+    if let Err(reason) = outcome {
+        let _ = app.emit("queue-notice", serde_json::json!({ "kind": "advance-failed", "reason": reason }));
+    }
+}
+
 /// An error code safe to log (letters, digits, underscores), or `unknown`.
 fn reason_code(reason: &str) -> &str {
     if !reason.is_empty() && reason.len() <= 80 && reason.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {

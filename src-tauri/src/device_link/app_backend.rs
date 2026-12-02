@@ -4,6 +4,7 @@
 
 use super::host::Backend;
 use super::protocol::{Command, PlayerState, QueueItem, Refusal, TrackInfo};
+use super::queue_ops;
 use crate::audio::{AudioEngine, PlayerSnapshot, VolumeRequest};
 
 pub struct AppBackend {
@@ -49,9 +50,59 @@ pub fn is_current(snapshot: &PlayerSnapshot, track_id: &str) -> Result<(), Refus
     }
 }
 
+impl AppBackend {
+    /// Edits the queue inside the player, where the queue lives: the page adopts it from the snapshot, as it does
+    /// for a radio that grows. Not while a track is being started, which holds a copy of the queue to put back.
+    fn edit_queue(
+        &self,
+        change: impl FnOnce(&mut Vec<crate::audio::NativeTrackSnapshot>, &mut usize) -> Result<bool, Refusal>,
+    ) -> Result<(), Refusal> {
+        if crate::queue_controller::busy() {
+            return Err(Refusal::Busy);
+        }
+        let current = AudioEngine::activation().ok_or(Refusal::NothingPlaying)?;
+        let mut outcome = Err(Refusal::NothingPlaying);
+        let changed = AudioEngine::edit_queue(&current.playlist_id, |activation| {
+            let Ok(mut at) = usize::try_from(activation.queue_index) else { return false };
+            match change(&mut activation.queue, &mut at) {
+                Ok(changed) => {
+                    activation.queue_index = at as i64;
+                    outcome = Ok(());
+                    changed
+                }
+                Err(refusal) => {
+                    outcome = Err(refusal);
+                    false
+                }
+            }
+        });
+        if changed {
+            crate::emit_player_event(&self.app, "stateChanged");
+            if let Some(after) = AudioEngine::activation() {
+                crate::queue_controller::prepare_following(&self.app, &after);
+            }
+        }
+        outcome
+    }
+}
+
 impl Backend for AppBackend {
     fn execute(&self, command: &Command) -> Result<(), Refusal> {
         let handled = match command {
+            Command::PlayItem { position, track_id } => {
+                let position = *position as usize;
+                let current = AudioEngine::activation().ok_or(Refusal::NothingPlaying)?;
+                queue_ops::check_item(&current.queue, position, track_id)?;
+                let (app, track_id) = (self.app.clone(), track_id.clone());
+                tauri::async_runtime::spawn(async move { crate::queue_controller::play_index(&app, position, &track_id).await });
+                true
+            }
+            Command::RemoveItem { position, track_id } => {
+                return self.edit_queue(|queue, at| queue_ops::remove(queue, at, *position as usize, track_id));
+            }
+            Command::MoveItem { position, track_id, to } => {
+                return self.edit_queue(|queue, at| queue_ops::move_item(queue, at, *position as usize, track_id, *to as usize));
+            }
             Command::Play => crate::queue_controller::media_command(&self.app, "play", 0),
             Command::Pause => crate::queue_controller::media_command(&self.app, "pause", 0),
             Command::Next { track_id } | Command::Previous { track_id } => {
