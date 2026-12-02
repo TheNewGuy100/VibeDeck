@@ -30,6 +30,8 @@ pub enum LinkError {
     Handshake,
     /// A frame that does not open, or does not fit.
     Frame,
+    /// The connection itself failed or timed out.
+    Io,
     /// The channel was closed by an earlier error.
     Closed,
 }

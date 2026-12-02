@@ -186,6 +186,14 @@ pub fn encode(message: &Outgoing) -> Result<Vec<u8>, DecodeError> {
     if bytes.len() > MAX_MESSAGE_BYTES { Err(DecodeError::TooLarge) } else { Ok(bytes) }
 }
 
+/// What the controller reads from the host.
+pub fn decode_outgoing(bytes: &[u8]) -> Option<Outgoing> {
+    if bytes.len() > MAX_MESSAGE_BYTES {
+        return None;
+    }
+    serde_json::from_slice(bytes).ok()
+}
+
 /// What a controller sends; the host only decodes it, but the controller side and the tests build it here.
 pub fn encode_request(id: u64, command: &Command) -> Vec<u8> {
     serde_json::to_vec(&serde_json::json!({ "type": "request", "id": id, "command": command })).unwrap_or_default()
