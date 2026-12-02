@@ -1,0 +1,50 @@
+/* The Mix Room on the phone: a button at the right end of the player's transport row, and a sheet over the screen. */
+.mix-slot { display: none; }
+/* Mirrors the repeat button at the left end: the transport row keeps Play in the middle. */
+html.phone-gestures .player-bar .control-buttons .mix-slot,
+html.player-expanded.phone-gestures .tv-player-screen .control-buttons .mix-slot { position: absolute; top: 50%; right: 0; display: flex; transform: translateY(-50%); }
+.mix-remote-trigger { width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: var(--panel-soft); background: var(--chip-bg); }
+html.player-expanded .mix-remote-trigger { width: 44px; height: 44px; background: var(--control-fill); }
+.mix-remote-trigger.on { color: var(--on-accent); background: var(--accent); }
+.mix-remote-trigger:focus-visible, .mix-remote-sheet button:focus-visible, .mix-remote-sheet input:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+
+.mix-remote-sheet { position: fixed; inset: 0; z-index: calc(var(--z-panel) + 20); padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; overflow-y: auto; overscroll-behavior: contain; color: var(--card-text); background: var(--stage); }
+.mix-remote-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mix-remote-header h2 { margin: 2px 0 0; font-size: 22px; }
+.mix-remote-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .12em; opacity: .7; }
+.mix-remote-close { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; color: inherit; background: var(--chip-bg); }
+.mix-remote-problem { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; background: color-mix(in srgb, var(--danger, #d9534f) 22%, transparent); }
+.mix-remote-hint { margin: 0; font-size: 14px; line-height: 1.45; opacity: .8; }
+.mix-remote-subtitle { margin: 6px 0 0; display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
+.mix-remote-subtitle small { font-variant-numeric: tabular-nums; }
+
+.mix-remote-now { display: flex; flex-direction: column; gap: 2px; }
+.mix-remote-now strong { font-size: 20px; }
+.mix-remote-now span { opacity: .75; }
+.mix-remote-transport { display: flex; align-items: center; justify-content: center; gap: 24px; }
+.mix-remote-transport button { width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: inherit; background: var(--chip-bg); }
+.mix-remote-transport .mix-remote-play { width: 72px; height: 72px; color: var(--on-accent); background: var(--accent); }
+.mix-remote-transport button:disabled { opacity: .4; }
+.mix-remote-volume { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.mix-remote-volume input { width: 100%; accent-color: var(--accent); }
+
+.mix-remote-queue, .mix-remote-hosts ul { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; list-style: none; }
+.mix-remote-queue li { display: flex; align-items: center; gap: 4px; border-radius: 12px; }
+.mix-remote-queue li.playing { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.mix-remote-row { min-width: 0; padding: 8px; flex: 1; display: flex; align-items: center; gap: 10px; border: 0; color: inherit; background: transparent; text-align: left; }
+.mix-remote-index { width: 28px; flex: none; font-size: 12px; text-align: right; opacity: .6; font-variant-numeric: tabular-nums; }
+.mix-remote-row-text { min-width: 0; display: flex; flex-direction: column; }
+.mix-remote-row-text strong, .mix-remote-row-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mix-remote-row-text small { opacity: .7; }
+.mix-remote-row-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.mix-remote-queue .mix-remote-row-actions button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: inherit; background: transparent; opacity: .8; }
+
+.mix-remote-hosts li { padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mix-remote-join { display: flex; flex-direction: column; gap: 10px; }
+.mix-remote-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.mix-remote-field input { min-height: 44px; padding: 0 12px; border: 1px solid var(--panel-border); border-radius: 12px; color: inherit; background: var(--chip-bg); font-size: 16px; }
+.mix-remote-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.mix-remote-primary, .mix-remote-quiet { min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 15px; font-weight: 600; }
+.mix-remote-primary { border: 1px solid var(--accent-line); color: var(--on-accent); background: var(--accent); }
+.mix-remote-quiet { border: 1px solid var(--panel-border); color: inherit; background: transparent; }
+.mix-remote-primary:disabled, .mix-remote-quiet:disabled { opacity: .5; }
