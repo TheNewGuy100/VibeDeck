@@ -22,7 +22,7 @@ export interface RemoteState {
   room_devices: number;
 }
 export type RemoteLink = 'off' | 'connecting' | 'connected' | 'reconnecting';
-export type RemoteRefusal = 'unknown_command' | 'invalid' | 'not_allowed' | 'stale_track' | 'is_current' | 'nothing_playing' | 'busy';
+export type RemoteRefusal = 'unknown_command' | 'invalid' | 'not_allowed' | 'stale_track' | 'is_current' | 'nothing_playing' | 'busy' | 'already_queued' | 'already_playing';
 
 /** A command as the host reads it (src-tauri/src/device_link/protocol.rs). */
 export type RemoteCommand =
@@ -33,23 +33,31 @@ export type RemoteCommand =
   | { name: 'set_volume'; level: number; muted: boolean }
   | { name: 'play_item'; position: number; track_id: string }
   | { name: 'remove_item'; position: number; track_id: string }
-  | { name: 'move_item'; position: number; track_id: string; to: number };
+  | { name: 'move_item'; position: number; track_id: string; to: number }
+  | { name: 'add_item'; video_id: string; title: string; artist: string; place: 'next' | 'end' }
+  | { name: 'start_queue'; items: RemoteNewItem[] }
+  | { name: 'add_items'; items: RemoteNewItem[]; place: 'next' | 'end' };
+export interface RemoteNewItem { video_id: string; title: string; artist: string }
 
 export const remoteHosts = ref<RemoteHost[]>([]);
 export const remoteLink = ref<RemoteLink>('off');
 export const remoteState = ref<RemoteState | null>(null);
 /** The host's last refusal, for the screen to say once. */
 export const remoteRefusal = ref<RemoteRefusal | null>(null);
+/** True after the host kept refusing this device, until the next try to connect. */
+export const remoteNotAdmitted = ref(false);
 
 type Payload =
-  | { kind: 'link'; status: 'connecting' | 'connected' | 'reconnecting' | 'stopped' }
+  | { kind: 'link'; status: 'connecting' | 'connected' | 'reconnecting' | 'stopped' | 'refused' }
   | { kind: 'state'; state: RemoteState }
   | { kind: 'response'; id: number; accepted: boolean; refusal: RemoteRefusal | null };
 
 /** What an event of the host does to what the screen shows. Pure, so it can be tested. */
 export function applyRemoteEvent(payload: Payload) {
   if (payload.kind === 'link') {
-    remoteLink.value = payload.status === 'stopped' ? 'off' : payload.status;
+    remoteLink.value = payload.status === 'stopped' || payload.status === 'refused' ? 'off' : payload.status;
+    // The host closes on a device it does not admit (removed there): the screen says so, once, instead of looping.
+    if (payload.status === 'refused') remoteNotAdmitted.value = true;
     // A link that is not up shows nothing from before: the state would be a picture of the past.
     if (payload.status !== 'connected') remoteState.value = null;
   } else if (payload.kind === 'state') {
@@ -76,6 +84,7 @@ export async function pairWithCode(code: string, deviceName: string): Promise<Re
 
 export async function connectTo(key: string): Promise<void> {
   remoteRefusal.value = null;
+  remoteNotAdmitted.value = false;
   remoteLink.value = 'connecting';
   await invoke('mix_connect', { key });
 }
@@ -97,7 +106,36 @@ export async function sendCommand(command: RemoteCommand): Promise<void> {
 }
 
 /** The commands the screen sends, built from what it was last shown. Each names the item it was meant for. */
+/** What fits in one message: a chunk of a list, with texts cut to what the queue shows. */
+const CHUNK = 25;
+/** A list for the room is cut here, so that a huge playlist is not sent for minutes. */
+export const MAX_ROOM_TRACKS = 500;
+type Listed = { youtubeId?: string; title: string; artist: string };
+const itemsOf = (tracks: Listed[]): RemoteNewItem[] => {
+  const seen = new Set<string>();
+  return tracks
+    .filter((track) => track.youtubeId && /^[A-Za-z0-9_-]{11}$/.test(track.youtubeId) && !seen.has(track.youtubeId) && seen.add(track.youtubeId))
+    .slice(0, MAX_ROOM_TRACKS)
+    .map((track) => ({ video_id: track.youtubeId as string, title: track.title.slice(0, 100), artist: track.artist.slice(0, 60) }));
+};
+const chunksOf = (items: RemoteNewItem[]) => Array.from({ length: Math.ceil(items.length / CHUNK) }, (_, n) => items.slice(n * CHUNK, (n + 1) * CHUNK));
 export const commands = {
+  /** Starts the queue of the room with the first chunk of a list; `rest` is what goes in after it has started. */
+  startQueue: (tracks: Listed[]): { start: RemoteCommand; rest: RemoteNewItem[] } | null => {
+    const items = itemsOf(tracks);
+    return items.length ? { start: { name: 'start_queue', items: items.slice(0, CHUNK) }, rest: items.slice(CHUNK) } : null;
+  },
+  /** The messages that put a list in the queue of the room, to be sent one after another: in this order the list
+   * ends up as it was listed, after the current item ("next") or at the end. */
+  addTracks: (tracks: Listed[], place: 'next' | 'end'): RemoteCommand[] => {
+    const chunks = chunksOf(itemsOf(tracks)).map((items): RemoteCommand => ({ name: 'add_items', items, place }));
+    return place === 'next' ? chunks.reverse() : chunks;
+  },
+  /** The rest of a list that started the queue. */
+  addRest: (items: RemoteNewItem[]): RemoteCommand[] => chunksOf(items).map((chunk): RemoteCommand => ({ name: 'add_items', items: chunk, place: 'end' })),
+  /** A YouTube track for the queue of the host; a track of this device's own files cannot go there. */
+  addTrack: (track: { youtubeId?: string; title: string; artist: string }, place: 'next' | 'end'): RemoteCommand | null =>
+    track.youtubeId && /^[A-Za-z0-9_-]{11}$/.test(track.youtubeId) ? { name: 'add_item', video_id: track.youtubeId, title: track.title, artist: track.artist, place } : null,
   playPause: (state: RemoteState): RemoteCommand => ({ name: state.is_playing ? 'pause' : 'play' }),
   next: (state: RemoteState): RemoteCommand | null => (state.track ? { name: 'next', track_id: state.track.id } : null),
   previous: (state: RemoteState): RemoteCommand | null => (state.track ? { name: 'previous', track_id: state.track.id } : null),

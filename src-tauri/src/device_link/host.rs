@@ -177,7 +177,7 @@ impl Host {
             window.succeeded();
         }
         self.close_pairing();
-        if !approved || locked(&self.trust).add(&key, &name, Role::Controller).is_err() {
+        if !approved || locked(&self.trust).pair(&key, &name, Role::Controller).is_err() {
             return Ended::PairingRefused;
         }
         if send(&mut channel, &mut stream, &Outgoing::accepted(0)).is_err() {

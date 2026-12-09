@@ -34,6 +34,8 @@ pub enum LinkError {
     Io,
     /// The channel was closed by an earlier error.
     Closed,
+    /// The secret was right and the host closed the connection after: its owner said no, or did not answer in time.
+    Declined,
 }
 
 /// The static key of this device. The private half never leaves the device; keeping it is for the caller

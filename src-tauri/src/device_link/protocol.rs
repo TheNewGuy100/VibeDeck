@@ -42,9 +42,42 @@ pub enum Command {
     RemoveItem { position: u32, track_id: String },
     /// Moves an item to `to` (never the one that is playing); the one that is playing keeps playing.
     MoveItem { position: u32, track_id: String, to: u32 },
+    /// Adds a YouTube track to the queue, right after the one that is playing or at the end. The host builds the
+    /// item itself from the video id; the title and the artist are only what the queue shows.
+    AddItem { video_id: String, title: String, artist: String, place: Place },
+    /// Starts a queue of YouTube tracks, only when nothing is playing (a queue that is playing is not replaced by
+    /// someone else's).
+    StartQueue { items: Vec<NewItem> },
+    /// Adds several YouTube tracks at once (a list), in the order given, right after the one that is playing or at
+    /// the end. What is in the queue already is skipped.
+    AddItems { items: Vec<NewItem>, place: Place },
 }
 
-const KNOWN_COMMANDS: [&str; 8] = ["play", "pause", "next", "previous", "set_volume", "play_item", "remove_item", "move_item"];
+/// A track to put in a queue: what a controller may say about it. The host builds everything else.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NewItem {
+    pub video_id: String,
+    pub title: String,
+    pub artist: String,
+}
+
+/// How many tracks start a queue at once: the message has a limit.
+pub const MAX_START_ITEMS: usize = 25;
+
+/// Where an added item goes in the queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    Next,
+    End,
+}
+
+/// A video id of YouTube: 11 characters of the URL-safe alphabet. Nothing else is ever put in a request to the network.
+pub fn is_video_id(text: &str) -> bool {
+    text.len() == 11 && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+const KNOWN_COMMANDS: [&str; 11] = ["play", "pause", "next", "previous", "set_volume", "play_item", "remove_item", "move_item", "add_item", "start_queue", "add_items"];
 /// A position beyond this is not a position of any queue the app makes.
 pub const MAX_QUEUE_POSITION: u32 = 10_000;
 
@@ -68,9 +101,27 @@ impl Command {
                     return Err(Refusal::Invalid);
                 }
             }
+            Command::AddItem { video_id, title, artist, .. } => check_new_item(video_id, title, artist)?,
+            Command::StartQueue { items } | Command::AddItems { items, .. } => {
+                if items.is_empty() || items.len() > MAX_START_ITEMS {
+                    return Err(Refusal::Invalid);
+                }
+                for item in items {
+                    check_new_item(&item.video_id, &item.title, &item.artist)?;
+                }
+            }
             _ => {}
         }
         Ok(())
+    }
+}
+
+fn check_new_item(video_id: &str, title: &str, artist: &str) -> Result<(), Refusal> {
+    let sane = |text: &str, most: usize| text.chars().count() <= most && !text.chars().any(char::is_control);
+    if is_video_id(video_id) && !title.trim().is_empty() && sane(title, MAX_TEXT_CHARS) && sane(artist, MAX_TEXT_CHARS) {
+        Ok(())
+    } else {
+        Err(Refusal::Invalid)
     }
 }
 
@@ -87,6 +138,9 @@ pub fn allows(role: Role, command: &Command) -> bool {
                 | Command::PlayItem { .. }
                 | Command::RemoveItem { .. }
                 | Command::MoveItem { .. }
+                | Command::AddItem { .. }
+                | Command::StartQueue { .. }
+                | Command::AddItems { .. }
         ),
         Role::Guest => false,
     }
@@ -105,6 +159,10 @@ pub enum Refusal {
     IsCurrent,
     NothingPlaying,
     Busy,
+    /// The track is already in the queue.
+    AlreadyQueued,
+    /// A queue is playing: it is not replaced.
+    AlreadyPlaying,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -302,6 +360,9 @@ mod tests {
             Command::PlayItem { position: 3, track_id: "abc".into() },
             Command::RemoveItem { position: 3, track_id: "abc".into() },
             Command::MoveItem { position: 3, track_id: "abc".into(), to: 0 },
+            Command::AddItem { video_id: "dQw4w9WgXcQ".into(), title: "Song".into(), artist: "Band".into(), place: Place::Next },
+            Command::StartQueue { items: vec![NewItem { video_id: "dQw4w9WgXcQ".into(), title: "Song".into(), artist: "Band".into() }] },
+            Command::AddItems { items: vec![NewItem { video_id: "dQw4w9WgXcQ".into(), title: "Song".into(), artist: "Band".into() }], place: Place::End },
         ] {
             assert_eq!(decode(&encode_request(7, &command)), Ok(Incoming::Request { id: 7, command: Ok(command) }));
         }
@@ -374,6 +435,25 @@ mod tests {
     }
 
     #[test]
+    fn an_added_item_names_a_real_video_and_a_sane_text() {
+        let add = |id: &str, title: &str| Command::AddItem { video_id: id.into(), title: title.into(), artist: "Band".into(), place: Place::End };
+        assert_eq!(add("dQw4w9WgXcQ", "Song").check(), Ok(()));
+        for bad in [add("short", "Song"), add("dQw4w9WgXcQ/../x", "Song"), add("dQw4w9WgXcQ", " "), add("dQw4w9WgXcQ", "a
+b"), add("dQw4w9WgXcQ", &"x".repeat(201))] {
+            assert_eq!(bad.check(), Err(Refusal::Invalid), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_queue_to_start_is_not_empty_not_long_and_made_of_real_videos() {
+        let item = |id: &str| NewItem { video_id: id.into(), title: "Song".into(), artist: "Band".into() };
+        assert_eq!(Command::StartQueue { items: vec![item("dQw4w9WgXcQ")] }.check(), Ok(()));
+        assert_eq!(Command::StartQueue { items: vec![] }.check(), Err(Refusal::Invalid));
+        assert_eq!(Command::StartQueue { items: vec![item("dQw4w9WgXcQ"); MAX_START_ITEMS + 1] }.check(), Err(Refusal::Invalid));
+        assert_eq!(Command::StartQueue { items: vec![item("dQw4w9WgXcQ"), item("bad")] }.check(), Err(Refusal::Invalid));
+    }
+
+    #[test]
     fn only_a_controller_may_command() {
         for command in [
             Command::Play,
@@ -384,6 +464,9 @@ mod tests {
             Command::PlayItem { position: 0, track_id: "a".into() },
             Command::RemoveItem { position: 0, track_id: "a".into() },
             Command::MoveItem { position: 0, track_id: "a".into(), to: 1 },
+            Command::AddItem { video_id: "dQw4w9WgXcQ".into(), title: "Song".into(), artist: "Band".into(), place: Place::Next },
+            Command::StartQueue { items: vec![NewItem { video_id: "dQw4w9WgXcQ".into(), title: "Song".into(), artist: "Band".into() }] },
+            Command::AddItems { items: vec![NewItem { video_id: "dQw4w9WgXcQ".into(), title: "Song".into(), artist: "Band".into() }], place: Place::End },
         ] {
             assert!(allows(Role::Controller, &command));
             assert!(!allows(Role::Guest, &command));

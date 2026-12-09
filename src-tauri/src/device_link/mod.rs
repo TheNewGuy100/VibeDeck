@@ -12,6 +12,7 @@
 
 pub mod app_backend;
 pub mod client;
+pub mod discovery;
 pub mod host;
 pub mod pairing;
 pub mod protocol;

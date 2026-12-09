@@ -19,7 +19,7 @@ use std::thread;
 use std::time::Duration;
 use tauri::Emitter;
 
-const SERVICE_TYPE: &str = "_vibedeck-link._tcp.local.";
+use super::discovery::SERVICE_TYPE;
 const IDENTITY_FILE: &str = "identity.bin";
 const TRUST_FILE: &str = "trusted.json";
 const PORT_FILE: &str = "port.txt";

@@ -10,7 +10,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n/current';
 import {
   commands, connectTo, defaultDeviceName, forgetHost, isPlayingRow, leave, listenRemote, pairWithCode, refreshHosts,
-  remoteHosts, remoteLink, remoteRefusal, remoteState, sendCommand, type RemoteCommand,
+  remoteHosts, remoteLink, remoteNotAdmitted, remoteRefusal, remoteState, sendCommand, type RemoteCommand,
 } from '../services/mix-remote';
 import '../styles/mix-remote.css';
 
@@ -46,7 +46,9 @@ async function guarded(work: () => Promise<void>, failure: string) {
   try {
     await work();
   } catch (error) {
-    problem.value = typeof error === 'string' && /bad code/.test(error) ? t('mixRemote.badCode') : failure;
+    problem.value = typeof error === 'string' && /bad code/.test(error) ? t('mixRemote.badCode')
+      : typeof error === 'string' && /declined/.test(error) ? t('mixRemote.declined')
+      : failure;
   } finally {
     busy.value = false;
     waitingForOwner.value = false;
@@ -103,9 +105,14 @@ watch(open, (isOpen) => {
 
 let unlisten: (() => void) | null = null;
 onMounted(async () => {
+  // Listening comes first and on its own: a failure to list the hosts must not leave the screen deaf to the link.
+  try {
+    unlisten = await listenRemote();
+  } catch (error) {
+    console.error('Mix Room: could not listen to the link', error);
+  }
   try {
     await refreshHosts();
-    unlisten = await listenRemote();
   } catch {
     // Outside the app there is no controller to hear.
   }
@@ -142,6 +149,7 @@ onBeforeUnmount(() => {
       </header>
 
       <p v-if="problem" class="mix-remote-problem" role="alert">{{ problem }}</p>
+      <p v-else-if="remoteNotAdmitted" class="mix-remote-problem" role="alert">{{ t('mixRemote.notAdmitted') }}</p>
       <p v-else-if="refusalText" class="mix-remote-problem" role="status">{{ refusalText }}</p>
 
       <template v-if="connected && state">

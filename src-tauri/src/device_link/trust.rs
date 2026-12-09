@@ -69,6 +69,20 @@ impl TrustStore {
         Ok(())
     }
 
+    /// Pairing as the owner approved it: a key that is already paired (its device lost the room and asks again) keeps
+    /// its one record, with the name and the role of this pairing; any other key is added.
+    pub fn pair(&mut self, key: &PublicKey, name: &str, role: Role) -> Result<(), TrustError> {
+        let encoded = STANDARD.encode(key);
+        match self.devices.iter_mut().find(|d| d.key == encoded && !d.revoked) {
+            Some(device) => {
+                device.name = Self::clean_name(name);
+                device.role = role;
+                Ok(())
+            }
+            None => self.add(key, name, role),
+        }
+    }
+
     pub fn revoke(&mut self, key: &PublicKey) -> bool {
         let key = STANDARD.encode(key);
         let mut found = false;
@@ -148,6 +162,16 @@ mod tests {
             store.add(&[10 + n; 32], "x", Role::Guest).unwrap();
         }
         assert_eq!(store.add(&B, "one more", Role::Guest), Err(TrustError::Full));
+    }
+
+    #[test]
+    fn pairing_again_with_a_known_key_renews_its_record() {
+        let mut store = TrustStore::new();
+        store.pair(&A, "Phone", Role::Guest).unwrap();
+        store.pair(&A, "New name", Role::Controller).unwrap();
+        assert_eq!(store.active().count(), 1);
+        assert_eq!(store.admit(&A), Admission::Allowed(Role::Controller));
+        assert_eq!(store.active().next().unwrap().name, "New name");
     }
 
     #[test]

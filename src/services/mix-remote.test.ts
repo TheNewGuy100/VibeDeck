@@ -83,6 +83,31 @@ describe('the commands the screen sends', () => {
     expect(commands.volume(33.6)).toEqual({ name: 'set_volume', level: 34, muted: false });
   });
 
+  it('add a YouTube track to the queue of the room, and nothing that is only on this device', () => {
+    expect(commands.addTrack({ youtubeId: 'dQw4w9WgXcQ', title: 'Song', artist: 'Band' }, 'next')).toEqual({ name: 'add_item', video_id: 'dQw4w9WgXcQ', title: 'Song', artist: 'Band', place: 'next' });
+    expect(commands.addTrack({ title: 'Local', artist: 'Band' }, 'end')).toBeNull();
+    expect(commands.addTrack({ youtubeId: 'not a video id', title: 'x', artist: 'y' }, 'end')).toBeNull();
+  });
+
+  it('start the queue of the room with the first chunk of a list and keep the rest for later', () => {
+    const many = Array.from({ length: 60 }, (_, n) => ({ youtubeId: `abcdefghi${String(n).padStart(2, '0')}`, title: `T${n}`, artist: 'B' }));
+    const started = commands.startQueue([{ title: 'Local', artist: 'x' }, ...many]);
+    expect(started?.start.name).toBe('start_queue');
+    expect(started && started.start.name === 'start_queue' && started.start.items.map((item) => item.title).slice(0, 2)).toEqual(['T0', 'T1']);
+    expect(started && started.start.name === 'start_queue' && started.start.items).toHaveLength(25);
+    expect(started?.rest).toHaveLength(35);
+    expect(commands.addRest(started!.rest).map((command) => command.name === 'add_items' && command.items.length)).toEqual([25, 10]);
+    expect(commands.startQueue([{ title: 'Local', artist: 'x' }])).toBeNull();
+  });
+
+  it('send a list in chunks, the last chunk first for "next" so that the list keeps its order', () => {
+    const many = Array.from({ length: 30 }, (_, n) => ({ youtubeId: `abcdefghi${String(n).padStart(2, '0')}`, title: `T${n}`, artist: 'B' }));
+    const titles = (place: 'next' | 'end') => commands.addTracks(many, place).map((command) => (command.name === 'add_items' ? command.items[0]!.title : ''));
+    expect(titles('end')).toEqual(['T0', 'T25']);
+    expect(titles('next')).toEqual(['T25', 'T0']);
+    expect(commands.addTracks([many[0]!, many[0]!], 'end')).toHaveLength(1);
+  });
+
   it('know which row is the one that is playing', () => {
     expect(isPlayingRow(state(), 1)).toBe(true);
     expect(isPlayingRow(state(), 0)).toBe(false);

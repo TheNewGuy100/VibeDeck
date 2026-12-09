@@ -849,6 +849,8 @@ const ptBR = {
   'mixRemote.badCode': 'Esse código não é válido.',
   'mixRemote.pairFailed': 'Não foi possível parear. O código vale por 2 minutos e os aparelhos precisam estar na mesma rede.',
   'mixRemote.connectFailed': 'Não foi possível concluir. Tente de novo.',
+  'mixRemote.declined': 'O dono da sala não aceitou o pareamento (ou não respondeu a tempo). Gere um código novo e tente de novo.',
+  'mixRemote.notAdmitted': 'Essa sala não reconhece mais este aparelho. Remova-a da lista e pareie de novo com um código novo.',
   'mixRemote.notConnected': 'Sem conexão com a sala.',
   'mixRemote.leave': 'Sair da sala',
   'mixRemote.moveUp': 'Subir na fila',
@@ -861,6 +863,13 @@ const ptBR = {
   'mixRemote.refusal.is_current': 'Esta é a faixa que está tocando.',
   'mixRemote.refusal.nothing_playing': 'Não há nada tocando.',
   'mixRemote.refusal.busy': 'O player está ocupado. Tente de novo.',
+  'mixRemote.refusal.already_queued': 'Esta faixa já está na fila.',
+  'mixRemote.sent': 'Enviado para a Mix Room: {name}',
+  'mixRemote.localOnly': 'Esta faixa é só deste aparelho e não pode ir para a sala.',
+  'mixRemote.menu.next': 'Mix Room: tocar a seguir',
+  'mixRemote.menu.end': 'Mix Room: adicionar à fila',
+  'mixRemote.menu.start': 'Mix Room: tocar',
+  'mixRemote.refusal.already_playing': 'Já há uma fila tocando na sala.',
 };
 
 export default ptBR;

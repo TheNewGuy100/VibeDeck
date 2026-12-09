@@ -151,6 +151,25 @@ pub fn start(app: &tauri::AppHandle) {
     });
 }
 
+/// Held while the controller starts a track: it keeps a second start out and tells the page the backend is busy.
+struct Working(crate::LoadingGuard);
+
+impl Working {
+    fn take(app: &tauri::AppHandle) -> Option<Self> {
+        if BUSY.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        Some(Self(crate::LoadingGuard::new(app)))
+    }
+}
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        // Free first, then the guard (a field, dropped after this) tells the page it is over.
+        BUSY.store(false, Ordering::Release);
+    }
+}
+
 /// A track is being started: the queue about to be put back is a copy taken before it.
 pub fn busy() -> bool {
     BUSY.load(Ordering::Acquire)
@@ -187,11 +206,9 @@ fn watch_once(app: &tauri::AppHandle) {
 
 /// Moves the queue: `None` after a track ended by itself, a direction for the next/previous buttons.
 pub async fn advance(app: &tauri::AppHandle, step: Option<Step>) {
-    if BUSY.swap(true, Ordering::AcqRel) {
-        return;
-    }
+    let Some(working) = Working::take(app) else { return };
     let outcome = advance_inner(app, step).await;
-    BUSY.store(false, Ordering::Release);
+    drop(working);
     if let Err(reason) = outcome {
         let _ = app.emit("queue-notice", serde_json::json!({ "kind": "advance-failed", "reason": reason }));
     }
@@ -223,7 +240,16 @@ async fn advance_inner(app: &tauri::AppHandle, step: Option<Step>) -> Result<(),
                         return Ok(());
                     }
                     Err(error) => {
-                        eprintln!("VibeDeck queue controller: a track could not start, trying the next (reason={})", reason_code(&error));
+                        // To the app log (the file and the logs drawer), not only the terminal: a run of skipped tracks
+                        // is otherwise invisible once the terminal is gone.
+                        let message = format!(
+                            "queue controller: a track could not start, trying the next: reason={}, track={}, index={next}, skipped={}",
+                            reason_code(&error),
+                            activation.track.id,
+                            failed.len() + 1
+                        );
+                        crate::write_source_log(app, "audio-engine", "warn", "queue", &message);
+                        eprintln!("VibeDeck {message}");
                         last_error = error;
                         failed.push(next);
                     }
@@ -250,9 +276,7 @@ async fn advance_inner(app: &tauri::AppHandle, step: Option<Step>) -> Result<(),
 /// Starts the current track of the queue again, from its beginning (a play button with nothing loaded).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 async fn restart_current(app: &tauri::AppHandle) {
-    if BUSY.swap(true, Ordering::AcqRel) {
-        return;
-    }
+    let Some(working) = Working::take(app) else { return };
     let outcome = async {
         let Some(current) = AudioEngine::activation() else { return Ok(()) };
         let Ok(index) = usize::try_from(current.queue_index) else { return Ok(()) };
@@ -269,7 +293,7 @@ async fn restart_current(app: &tauri::AppHandle) {
         Ok::<(), String>(())
     }
     .await;
-    BUSY.store(false, Ordering::Release);
+    drop(working);
     if let Err(reason) = outcome {
         let _ = app.emit("queue-notice", serde_json::json!({ "kind": "advance-failed", "reason": reason }));
     }
@@ -278,9 +302,7 @@ async fn restart_current(app: &tauri::AppHandle) {
 /// Plays the item of the queue at `position`, if it is still `track_id` (the queue may have moved since whoever
 /// asked looked at it). Used by the device link; the page picks an item by its own path.
 pub async fn play_index(app: &tauri::AppHandle, position: usize, track_id: &str) {
-    if BUSY.swap(true, Ordering::AcqRel) {
-        return;
-    }
+    let Some(working) = Working::take(app) else { return };
     let outcome = async {
         let Some(current) = AudioEngine::activation() else { return Ok(()) };
         if current.queue.get(position).map(|track| track.id.as_str()) != Some(track_id) {
@@ -296,7 +318,43 @@ pub async fn play_index(app: &tauri::AppHandle, position: usize, track_id: &str)
         Ok::<(), String>(())
     }
     .await;
-    BUSY.store(false, Ordering::Release);
+    drop(working);
+    if let Err(reason) = outcome {
+        let _ = app.emit("queue-notice", serde_json::json!({ "kind": "advance-failed", "reason": reason }));
+    }
+}
+
+/// Starts a queue that nobody has started: the first track plays and the rest follow it. Used by the device link,
+/// only when nothing is playing.
+pub async fn start_queue(app: &tauri::AppHandle, tracks: Vec<crate::audio::NativeTrackSnapshot>, name: &str) {
+    if tracks.is_empty() {
+        return;
+    }
+    let Some(working) = Working::take(app) else { return };
+    let outcome = async {
+        let snapshot = AudioEngine::snapshot();
+        let activation = PlayerActivation {
+            track: tracks[0].clone(),
+            queue: tracks,
+            playlist_id: "mix-room-queue".to_string(),
+            queue_source: name.to_string(),
+            queue_generation: snapshot.queue_generation + 1,
+            queue_index: 0,
+            shuffled: false,
+            repeat_mode: snapshot.repeat_mode.clone(),
+            terminal_behavior: snapshot.terminal_behavior.clone(),
+            activation_sequence: snapshot.activation_sequence + 1,
+        };
+        crate::track_cache::service::player_busy(app);
+        start_track(app, activation.clone()).await?;
+        AudioEngine::set_paused(false);
+        crate::emit_player_event(app, "stateChanged");
+        publish_media(app);
+        prepare_following(app, &activation);
+        Ok::<(), String>(())
+    }
+    .await;
+    drop(working);
     if let Err(reason) = outcome {
         let _ = app.emit("queue-notice", serde_json::json!({ "kind": "advance-failed", "reason": reason }));
     }

@@ -10,7 +10,7 @@ use super::client::Client;
 use super::pairing::Offer;
 use super::protocol::Command;
 use super::remote::{run_session, Event, Exit, HEARTBEAT};
-use super::session::{short, Identity, PublicKey};
+use super::session::{short, Identity, LinkError, PublicKey};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
@@ -29,6 +29,8 @@ const REACH: Duration = Duration::from_secs(3);
 /// The host's owner has a minute to say yes (the host waits as long).
 const OWNER_ANSWER: Duration = Duration::from_secs(70);
 const BACKOFF: [u64; 5] = [1, 2, 4, 8, 15];
+/// Connections in a row that the host closed without a word before the controller takes it as refused.
+const GIVE_UP_AFTER: usize = 3;
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -142,6 +144,8 @@ fn pair_blocking(app: &tauri::AppHandle, code: &str, device_name: &str) -> Resul
                 save(&dir, &saved)?;
                 return Ok(row);
             }
+            // The host was reached and the code was right: no other address will change its owner's answer.
+            Err(LinkError::Declined) => return Err("declined".into()),
             Err(error) => last = format!("{addr}: {error:?}"),
         }
     }
@@ -207,35 +211,84 @@ fn connect_to(host: &SavedHost, identity: &Identity) -> Option<Client> {
     None
 }
 
-fn keep_up(app: tauri::AppHandle, host: SavedHost, identity: Identity, receiver: mpsc::Receiver<(u64, Command)>, stop: Arc<AtomicBool>, connected: Arc<AtomicBool>) {
+/// How long to listen for the announcement of the host.
+const LISTEN: Duration = Duration::from_secs(3);
+
+/// Looks for the host on the local network and keeps its new address. True when there is a different one to try.
+fn rediscover(app: &tauri::AppHandle, host: &mut SavedHost) -> bool {
+    let Some((addresses, port)) = super::discovery::find(&host.key, LISTEN) else { return false };
+    if addresses == host.addresses && port == host.port {
+        return false;
+    }
+    host.addresses = addresses;
+    host.port = port;
+    if let Ok(dir) = folder(app) {
+        let mut saved = load(&dir);
+        if let Some(known) = saved.hosts.iter_mut().find(|known| known.key == host.key) {
+            known.addresses = host.addresses.clone();
+            known.port = host.port;
+            let _ = save(&dir, &saved);
+        }
+    }
+    true
+}
+
+fn keep_up(app: tauri::AppHandle, mut host: SavedHost, identity: Identity, receiver: mpsc::Receiver<(u64, Command)>, stop: Arc<AtomicBool>, connected: Arc<AtomicBool>) {
     let mut failures = 0usize;
+    let mut unheard = 0usize;
     link(&app, "connecting");
     while !stop.load(Ordering::Acquire) {
         match connect_to(&host, &identity) {
             Some(mut client) => {
-                failures = 0;
                 // What was asked while there was no connection is not carried out later.
                 while receiver.try_recv().is_ok() {}
                 connected.store(true, Ordering::Release);
                 link(&app, "connected");
-                let exit = run_session(&mut client, &receiver, &stop, HEARTBEAT, &mut |event| match event {
-                    Event::State(state) => emit(&app, serde_json::json!({ "kind": "state", "state": state })),
-                    Event::Response { id, accepted, refusal } => emit(&app, serde_json::json!({ "kind": "response", "id": id, "accepted": accepted, "refusal": refusal })),
+                let mut heard = false;
+                let exit = run_session(&mut client, &receiver, &stop, HEARTBEAT, &mut |event| {
+                    heard = true;
+                    match event {
+                        Event::State(state) => emit(&app, serde_json::json!({ "kind": "state", "state": state })),
+                        Event::Response { id, accepted, refusal } => emit(&app, serde_json::json!({ "kind": "response", "id": id, "accepted": accepted, "refusal": refusal })),
+                    }
                 });
                 connected.store(false, Ordering::Release);
                 if exit == Exit::Stopped {
                     break;
                 }
+                if !heard {
+                    // The host closed right after the handshake without saying a word: it does not admit this device
+                    // (it was removed there). Trying forever would only loop, so it backs off and then gives up.
+                    failures += 1;
+                    unheard += 1;
+                    if unheard >= GIVE_UP_AFTER {
+                        link(&app, "refused");
+                        locked(&ACTIVE).take_if(|active| Arc::ptr_eq(&active.stop, &stop));
+                        return;
+                    }
+                    link(&app, "reconnecting");
+                    wait(&stop, BACKOFF[failures.min(BACKOFF.len() - 1)]);
+                    continue;
+                }
+                unheard = 0;
+                failures = 0;
                 link(&app, "reconnecting");
             }
             None => {
                 link(&app, "reconnecting");
+                // The address that was saved may be an old one: the host announces itself on the network.
+                if !stop.load(Ordering::Acquire) && rediscover(&app, &mut host) {
+                    continue;
+                }
                 wait(&stop, BACKOFF[failures.min(BACKOFF.len() - 1)]);
                 failures += 1;
             }
         }
     }
-    link(&app, "stopped");
+    // A session that was replaced by a newer one must not announce a stop over the new link.
+    if locked(&ACTIVE).as_ref().is_none_or(|active| Arc::ptr_eq(&active.stop, &stop)) {
+        link(&app, "stopped");
+    }
 }
 
 #[tauri::command]

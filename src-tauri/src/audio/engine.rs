@@ -1076,6 +1076,9 @@ static VOLUME_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static POSITION_MICROS: AtomicU64 = AtomicU64::new(0);
 static DURATION_MICROS: AtomicU64 = AtomicU64::new(0);
 static REVISION: AtomicU64 = AtomicU64::new(0);
+/// How many things the backend is busy starting right now (a track being loaded, the queue moving).
+/// The page shows it on the transport buttons; it never decides it.
+static LOADING: AtomicU32 = AtomicU32::new(0);
 static LEVELS: OnceLock<[AtomicU32; LEVEL_BANDS]> = OnceLock::new();
 static ANALYZER_BUFFER: OnceLock<Mutex<Vec<f32>>> = OnceLock::new();
 static FFT_PLAN: OnceLock<Arc<dyn rustfft::Fft<f32>>> = OnceLock::new();
@@ -1281,6 +1284,9 @@ pub struct PlayerSnapshot {
     pub revision: u64,
     #[serde(default)]
     pub activation_sequence: u64,
+    /// The backend is starting a track or moving the queue: the buttons wait instead of pretending.
+    #[serde(default)]
+    pub loading: bool,
     pub error: Option<String>,
 }
 
@@ -2382,8 +2388,21 @@ impl AudioEngine {
             native_mode: has_activation,
             revision: REVISION.load(Ordering::Acquire),
             activation_sequence,
+            loading: LOADING.load(Ordering::Acquire) > 0,
             error: None,
         }
+    }
+
+    /// Marks the start of something the backend is busy with. Changes the revision, so a page that
+    /// follows the revisions takes the new state; pair it with [`AudioEngine::end_loading`].
+    pub fn begin_loading() {
+        LOADING.fetch_add(1, Ordering::AcqRel);
+        REVISION.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub fn end_loading() {
+        let _ = LOADING.fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| Some(count.saturating_sub(1)));
+        REVISION.fetch_add(1, Ordering::AcqRel);
     }
 }
 
@@ -3542,15 +3561,40 @@ mod queue_contract_tests {
             native_mode: true,
             revision: 32,
             activation_sequence: 4,
+            loading: true,
             error: None,
         };
         let value = serde_json::to_value(&snapshot).expect("snapshot serializes");
+        assert_eq!(value["loading"], true);
         assert_eq!(value["terminalBehavior"], "wrapToStart");
         assert_eq!(value["queueGeneration"], 12);
         assert_eq!(value["queueIndex"], 2);
         let restored: PlayerSnapshot = serde_json::from_value(value).expect("snapshot roundtrips");
         assert_eq!(restored.terminal_behavior, "wrapToStart");
         assert_eq!(restored.queue_index, 2);
+        assert!(restored.loading);
+    }
+
+    #[test]
+    fn loading_follows_what_the_backend_is_busy_with_and_changes_the_revision() {
+        let before = AudioEngine::snapshot();
+        AudioEngine::begin_loading();
+        AudioEngine::begin_loading();
+        let busy = AudioEngine::snapshot();
+        assert!(busy.loading && busy.revision > before.revision);
+        AudioEngine::end_loading();
+        assert!(AudioEngine::snapshot().loading, "one is still going");
+        AudioEngine::end_loading();
+        AudioEngine::end_loading(); // an extra end never goes below zero
+        assert!(!AudioEngine::snapshot().loading);
+        // A page that predates the field reads it as not loading.
+        let old: PlayerSnapshot = serde_json::from_value(serde_json::json!({
+            "track": null, "queue": [], "playlistId": null, "queueSource": null, "queueGeneration": 0, "queueIndex": -1,
+            "shuffled": false, "repeatMode": "off", "terminalBehavior": "stop", "isPlaying": false, "position": 0.0,
+            "duration": 0.0, "volume": 1.0, "muted": false, "volumeSequence": 0, "source": null, "nativeMode": false,
+            "revision": 1, "error": null
+        })).expect("an old snapshot");
+        assert!(!old.loading);
     }
 }
 

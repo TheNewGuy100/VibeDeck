@@ -44,6 +44,7 @@ import { loadArtist, namesAnArtist, trackArtists, type ArtistPage, type ArtistRe
 import SearchView, { type SearchState } from './components/SearchView.vue';
 import { cardOf, searchLibrary, searchRows, searchYoutube, searchYoutubeMore, type SearchRow, type YoutubeSearchResults } from './services/search';
 import { editQueue, type QueueEditPlace } from './services/queue-edit';
+import { commands as mixCommands, remoteLink, remoteRefusal, remoteState, sendCommand as sendMixCommand, type RemoteCommand } from './services/mix-remote';
 import { cachedHomeFeed, feedRows, greetingKey, HOME_LIST_PREFIX, isHomeListId, loadHomeFeed, orderByRecent, rememberRecent, rowTracks, type HomeCard, type HomeFeed, type HomeRow } from './services/home-feed';
 import PlaylistLoadingOverlay from './components/PlaylistLoadingOverlay.vue';
 import AccountHub from './components/AccountHub.vue';
@@ -90,6 +91,8 @@ type UserSettings = { language: Locale; layoutMode: LayoutMode; darkMode: boolea
 useTrackCache();
 // Notices from the cache (not enough disk) reach the user as a toast.
 watch(cacheNotice, (notice) => { if (notice) showToast(notice.text, 'warning'); });
+// What the room refused to add is said where the menu was used, even with the Mix Room sheet closed.
+watch(remoteRefusal, (refusal) => { if (refusal) showToast(t(`mixRemote.refusal.${refusal}` as Parameters<typeof t>[0]), 'warning'); });
 
 // Without a connection only the downloaded YouTube tracks play (D-020): the rest stay listed but blocked,
 // and the queue steps over them. This comes and goes with the network, so it is never stored on a track.
@@ -164,7 +167,8 @@ const queueIndex = ref(-1);
 const queueShuffled = ref(false);
 const queueActivationPending = ref(false);
 const queuePanelOpen = ref(false);
-const isDevelopmentBuild = import.meta.env.DEV;
+// A debug APK bundles the production frontend, so the Mix Room alpha can also be switched on with VITE_MIX_ROOM=1 at build time.
+const isDevelopmentBuild = import.meta.env.DEV || import.meta.env.VITE_MIX_ROOM === '1';
 /** TV only: the player screen (player, visualizer and queue) slides in from the right, over the whole window. */
 const tvPlayerOpen = ref(false);
 /** TV: how far the track is, for the ring around the cover on the edge tab (0 to 1). */
@@ -428,6 +432,8 @@ let playerHydrationPromise: Promise<void> | undefined;
 let nativeRepeatSync: Promise<void> = Promise.resolve();
 const nativePlayerRevision = ref(-1);
 const nativePlayerSnapshot = ref<PlayerSnapshot | null>(null);
+// The backend says when it is busy starting a track or moving the queue; the transport buttons only show it.
+const playerLoading = computed(() => Boolean(nativePlayerSnapshot.value?.loading));
 const nativePlayerConnection = ref<PlayerConnection>('connecting');
 const nativeSeekPending = ref<NativeSeekIntent | null>(null);
 const transientObjectUrls = new Set<string>();
@@ -1495,6 +1501,11 @@ function menuItemsFor(target: MenuTarget): ContextMenuItem[] {
     if (localLibraryIds.value.has(playlist.id)) items.push({ id: 'rename', label: t('menu.rename'), icon: Pencil }, { id: 'delete', label: t('menu.delete'), icon: Trash2, danger: true });
   }
   if (canOpenExternal && youtubeUrlOf(target)) items.push({ id: 'youtube', label: t('menu.openYoutube'), icon: ExternalLink, separated: true });
+  // Connected to a Mix Room, its queue has its own actions, together and at the end, apart from this device's.
+  if (isDevelopmentBuild && remoteLink.value === 'connected' && mayHoldYoutubeTracks(target)) {
+    if (remoteState.value?.track) items.push({ id: 'roomNext', label: t('mixRemote.menu.next'), icon: ListStart, separated: true }, { id: 'roomEnd', label: t('mixRemote.menu.end'), icon: ListEnd });
+    else items.push({ id: 'roomStart', label: t('mixRemote.menu.start'), icon: Play, separated: true });
+  }
   return items;
 }
 /** The user's own playlist a track row can be removed from (a YouTube track in a playlist they own). */
@@ -1706,6 +1717,31 @@ function addToQueue(tracks: LibraryItem[], place: QueueEditPlace, name: string) 
   logUi(`player queue edited: place=${place}, added=${result.added}, queue=${queue.value.length}, index=${queueIndex.value}, generation=${queueGeneration.value}`);
   showToast(t(place === 'next' ? 'menu.done.next' : 'menu.done.end').replace('{name}', name), 'success');
 }
+/** Connected to a Mix Room, "play next" and "add to queue" are for the queue of the room, not for this device's. */
+async function addToMixRoom(tracks: LibraryItem[], place: QueueEditPlace | 'start', name: string) {
+  const sendAll = async (commands: RemoteCommand[]) => { for (const command of commands) await sendMixCommand(command); };
+  try {
+    if (place === 'start') {
+      const started = mixCommands.startQueue(playableNow(tracks));
+      if (!started) { showToast(t('mixRemote.localOnly'), 'warning'); return; }
+      await sendMixCommand(started.start);
+      showToast(t('mixRemote.sent').replace('{name}', name), 'success');
+      // The rest of the list goes in once the room is playing the first of it.
+      if (started.rest.length) {
+        for (let waited = 0; waited < 40 && !remoteState.value?.track; waited += 1) await new Promise((resolve) => window.setTimeout(resolve, 250));
+        if (remoteState.value?.track) await sendAll(mixCommands.addRest(started.rest));
+      }
+      return;
+    }
+    // One chunk after another, in the order that leaves the list as it was listed.
+    const commands = mixCommands.addTracks(tracks, place);
+    if (!commands.length) { showToast(t('mixRemote.localOnly'), 'warning'); return; }
+    await sendAll(commands);
+    showToast(t('mixRemote.sent').replace('{name}', name), 'success');
+  } catch {
+    showToast(t('mixRemote.notConnected'), 'warning');
+  }
+}
 async function playTarget(target: MenuTarget, shuffle: boolean) {
   if (target.kind === 'track') {
     if (target.queueIndex !== undefined) {
@@ -1733,6 +1769,7 @@ async function runMenuAction(id: string) {
   try {
     if (id === 'play' || id === 'shuffle') await playTarget(target, id === 'shuffle');
     else if (id === 'next' || id === 'end') addToQueue(await tracksOfTarget(target), id, name);
+    else if (id === 'roomNext' || id === 'roomEnd' || id === 'roomStart') await addToMixRoom(await tracksOfTarget(target), id === 'roomNext' ? 'next' : id === 'roomEnd' ? 'end' : 'start', name);
     else if (id === 'addTo') openAddToPlaylistMenu(menu);
     else if (id === 'goArtist') await goToArtist(menu);
     else if (id === 'radio') { const song = songOfTarget(target); if (song?.youtubeId) await startRadio(songRadioSeed(song.youtubeId), song.title); }
@@ -3353,7 +3390,7 @@ onBeforeUnmount(() => {
        <Teleport defer to=".tv-player-screen .repeat-slot" :disabled="!tvLayout && !phoneGestures"><button v-if="currentTrack" class="repeat-control" :class="repeatMode" :title="repeatMode === 'off' ? t('repeat.off') : repeatMode === 'playlist' ? t('repeat.playlist') : t('repeat.track')" @click="cycleRepeatMode"><Repeat :size="16" :stroke-width="1.8" /><span v-if="repeatMode === 'track'" class="repeat-badge">1</span></button></Teleport></main>
 
      <div :class="['tv-player-screen', { open: tvPlayerOpen }]" :inert="tvLayout && !tvPlayerOpen ? true : undefined">
-    <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><p v-if="visualizerOnly" :class="['visualizer-note', { bright: visualizerNoteBright }]" role="status">{{ t('player.visualizerOnlyExit') }}</p><button v-if="playerExpanded" class="player-grabber" type="button" :aria-label="t('player.collapse')" @click="collapsePlayer"><i></i></button><div class="now-playing"><button v-if="phoneGestures && playerExpanded && !queuePanelOpen && !lyricsOpen && currentTrack" class="lyrics-hint" type="button" :aria-label="t('lyrics.open')" @click.stop="openLyrics"><b aria-hidden="true">›</b><span aria-hidden="true">{{ t('lyrics.hint') }}</span></button><button v-if="playerExpanded && !queuePanelOpen && queuePanelTracks.length" class="queue-hint" type="button" :aria-label="t('flow.openQueue')" @click.stop="queuePanelOpen = true"><b aria-hidden="true">‹</b><span aria-hidden="true">{{ t('flow.queue') }}</span></button><span class="cover-stage"><button v-for="side in coverSides" :key="side.name" type="button" :class="['cover-side', side.name]" :style="{ background: side.cover ? undefined : side.track?.accent }" :aria-label="side.label" @click.stop="stepCover(side.slot)"><img v-if="side.cover" :src="side.cover" alt="" referrerpolicy="no-referrer" draggable="false" /><template v-else>{{ side.track?.title.slice(0, 1) }}</template></button><span class="mini-cover" :style="{ background: currentTrack?.coverUrl ? '#b9f36b' : currentTrack?.accent || '#2a2f3a' }"><img v-if="currentTrack?.coverUrl" :src="tvLayout || playerExpanded ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><template v-else-if="currentTrack">{{ currentTrack.title.slice(0, 1) }}</template><Music v-else :size="20" :stroke-width="1.8" aria-hidden="true" /></span></span><div><strong><MarqueeText v-if="tvLayout || playerExpanded" :text="currentTrack?.title || t('player.noTrack')" /><template v-else>{{ currentTrack?.title || t('player.noTrack') }}</template></strong><small>{{ shownArtist(currentTrack?.artist) || t('player.openPlaylist') }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? t('favorite.remove') : t('favorite.add')" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><span class="repeat-slot"></span><button :disabled="!currentTrack" :aria-label="t('player.previous')" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button class="play-button" :disabled="!currentTrack" :aria-label="isPlaying ? t('player.pauseAction') : t('player.playAction')" @click="togglePlayback"><Pause v-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :disabled="!currentTrack" :aria-label="t('player.next')" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button><span v-if="tvLayout" class="lyrics-slot"><button :class="['lyrics-toggle', { active: tvLyricsOn }]" type="button" :aria-pressed="tvLyricsOn" :disabled="!currentTrack" @click="toggleTvLyrics"><MicVocal :size="22" :stroke-width="2" aria-hidden="true" />{{ t('lyrics.title') }}</button></span><span class="mix-slot"></span></div><PlayerProgress :position="positionFeed" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? t('player.seekUnavailable') : undefined" @input="seek" /></div><div class="player-tools"><button v-if="!tvLayout && !phoneGestures" :class="['lyrics-toggle', { active: lyricsOpen }]" type="button" :aria-pressed="lyricsOpen" :aria-label="t('lyrics.title')" :title="t('lyrics.title')" :disabled="!currentTrack" @click="toggleLyrics"><MicVocal :size="18" :stroke-width="1.8" aria-hidden="true" /></button><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : t('source.local') }}</span><template v-if="!fixedVolume"><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? t('player.unmute') : t('player.mute')" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" :aria-label="t('player.volume')" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></template></div></footer>
+    <footer class="player-bar" :inert="narrow && navOpen ? true : undefined"><p v-if="visualizerOnly" :class="['visualizer-note', { bright: visualizerNoteBright }]" role="status">{{ t('player.visualizerOnlyExit') }}</p><button v-if="playerExpanded" class="player-grabber" type="button" :aria-label="t('player.collapse')" @click="collapsePlayer"><i></i></button><div class="now-playing"><button v-if="phoneGestures && playerExpanded && !queuePanelOpen && !lyricsOpen && currentTrack" class="lyrics-hint" type="button" :aria-label="t('lyrics.open')" @click.stop="openLyrics"><b aria-hidden="true">›</b><span aria-hidden="true">{{ t('lyrics.hint') }}</span></button><button v-if="playerExpanded && !queuePanelOpen && queuePanelTracks.length" class="queue-hint" type="button" :aria-label="t('flow.openQueue')" @click.stop="queuePanelOpen = true"><b aria-hidden="true">‹</b><span aria-hidden="true">{{ t('flow.queue') }}</span></button><span class="cover-stage"><button v-for="side in coverSides" :key="side.name" type="button" :class="['cover-side', side.name]" :style="{ background: side.cover ? undefined : side.track?.accent }" :aria-label="side.label" @click.stop="stepCover(side.slot)"><img v-if="side.cover" :src="side.cover" alt="" referrerpolicy="no-referrer" draggable="false" /><template v-else>{{ side.track?.title.slice(0, 1) }}</template></button><span class="mini-cover" :style="{ background: currentTrack?.coverUrl ? '#b9f36b' : currentTrack?.accent || '#2a2f3a' }"><img v-if="currentTrack?.coverUrl" :src="tvLayout || playerExpanded ? tvSharpCover : currentTrack.coverUrl" alt="" referrerpolicy="no-referrer" /><template v-else-if="currentTrack">{{ currentTrack.title.slice(0, 1) }}</template><Music v-else :size="20" :stroke-width="1.8" aria-hidden="true" /></span></span><div><strong><MarqueeText v-if="tvLayout || playerExpanded" :text="currentTrack?.title || t('player.noTrack')" /><template v-else>{{ currentTrack?.title || t('player.noTrack') }}</template></strong><small>{{ shownArtist(currentTrack?.artist) || t('player.openPlaylist') }}</small></div><button :disabled="!currentTrack" :aria-label="currentTrack && isFavorite(currentTrack) ? t('favorite.remove') : t('favorite.add')" @click="currentTrack && toggleFavorite(currentTrack)"><Heart :size="17" :stroke-width="1.8" :fill="currentTrack && isFavorite(currentTrack) ? 'currentColor' : 'none'" /></button></div><div class="player-controls"><div class="control-buttons"><span class="repeat-slot"></span><button :class="{ loading: playerLoading }" :disabled="!currentTrack" :aria-busy="playerLoading || undefined" :aria-label="t('player.previous')" @click="moveInQueue(-1)"><SkipBack :size="19" :stroke-width="1.8" /></button><button :class="['play-button', { loading: playerLoading }]" :disabled="!currentTrack" :aria-busy="playerLoading || undefined" :aria-label="isPlaying ? t('player.pauseAction') : t('player.playAction')" @click="togglePlayback"><LoaderCircle v-if="playerLoading" class="control-spinner" :size="18" :stroke-width="2.2" aria-hidden="true" /><Pause v-else-if="isPlaying" :size="18" :stroke-width="2.2" /><Play v-else :size="18" :stroke-width="0" fill="currentColor" /></button><button :class="{ loading: playerLoading }" :disabled="!currentTrack" :aria-busy="playerLoading || undefined" :aria-label="t('player.next')" @click="moveInQueue(1)"><SkipForward :size="19" :stroke-width="1.8" /></button><span v-if="tvLayout" class="lyrics-slot"><button :class="['lyrics-toggle', { active: tvLyricsOn }]" type="button" :aria-pressed="tvLyricsOn" :disabled="!currentTrack" @click="toggleTvLyrics"><MicVocal :size="22" :stroke-width="2" aria-hidden="true" />{{ t('lyrics.title') }}</button></span><span class="mix-slot"></span></div><PlayerProgress :position="positionFeed" :disabled="!currentTrack || usingNativeAudio" :title="usingNativeAudio ? t('player.seekUnavailable') : undefined" @input="seek" /></div><div class="player-tools"><button v-if="!tvLayout && !phoneGestures" :class="['lyrics-toggle', { active: lyricsOpen }]" type="button" :aria-pressed="lyricsOpen" :aria-label="t('lyrics.title')" :title="t('lyrics.title')" :disabled="!currentTrack" @click="toggleLyrics"><MicVocal :size="18" :stroke-width="1.8" aria-hidden="true" /></button><span class="player-origin"><i :class="currentTrack?.source || 'local'"></i>{{ currentTrack ? sourceLabel(currentTrack.source) : t('source.local') }}</span><template v-if="!fixedVolume"><button class="mute-button" :disabled="!currentTrack" :aria-label="isMuted ? t('player.unmute') : t('player.mute')" @click="toggleMute"><VolumeX v-if="isMuted" :size="18" :stroke-width="1.8" /><Volume2 v-else :size="18" :stroke-width="1.8" /></button><input v-model.number="volume" :aria-label="t('player.volume')" class="volume-control" type="range" min="0" max="1" step="0.01" @input="updateVolume" /></template></div></footer>
       <QueuePanel v-model:open="queuePanelOpen" :slide="playerExpanded" :auto-focus="!tvLayout && !phoneGestures" :tracks="queuePanelTracks" :current-track-id="queueMarkTrackId" :current-track-index="queueMarkIndex" :is-playing="isPlaying" @select-track="playQueueTrack" @track-menu="openQueueMenu" />
       <!-- Development builds only for now: the host's commands are registered there only (docs/device-link.md). -->
       <MixRoom v-if="isDevelopmentBuild && isTauriRuntime()" :queue-open="queuePanelOpen" @opened="queuePanelOpen = false" />

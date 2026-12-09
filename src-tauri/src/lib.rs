@@ -39,6 +39,8 @@ mod android_media;
 mod android_download;
 #[cfg(target_os = "android")]
 mod android_update;
+#[cfg(target_os = "android")]
+mod android_mix_discovery;
 mod updates;
 mod connectivity;
 mod queue_controller;
@@ -3805,6 +3807,8 @@ async fn play_youtube_audio_native_range(
     video_id: String,
     activation: audio::PlayerActivation,
 ) -> Result<serde_json::Value, String> {
+    // A track chosen on the page loads here too: the buttons wait for it as they do for the queue's own moves.
+    let _loading = LoadingGuard::new(&app);
     youtube_plan::require(&app).await?;
     if activation.track.source != "youtube"
         || activation.track.youtube_id.as_deref() != Some(video_id.as_str())
@@ -3963,6 +3967,25 @@ fn emit_player_event(app: &tauri::AppHandle, kind: &str) {
         "player-state",
         serde_json::json!({ "kind": kind, "snapshot": audio::AudioEngine::snapshot() }),
     );
+}
+
+/// The backend is busy starting a track or moving the queue for as long as this lives. The snapshot says so
+/// (`loading`) and the page only shows it on the transport buttons; the end is told even when the work fails.
+pub(crate) struct LoadingGuard(tauri::AppHandle);
+
+impl LoadingGuard {
+    pub(crate) fn new(app: &tauri::AppHandle) -> Self {
+        audio::AudioEngine::begin_loading();
+        emit_player_event(app, "stateChanged");
+        Self(app.clone())
+    }
+}
+
+impl Drop for LoadingGuard {
+    fn drop(&mut self) {
+        audio::AudioEngine::end_loading();
+        emit_player_event(&self.0, "stateChanged");
+    }
 }
 
 #[tauri::command]
@@ -4951,7 +4974,7 @@ pub fn run() {
     }));
     let builder = builder.plugin(tauri_plugin_dialog::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(android_login::plugin()).plugin(android_media::plugin()).plugin(android_download::plugin()).plugin(android_update::plugin());
+    let builder = builder.plugin(android_login::plugin()).plugin(android_media::plugin()).plugin(android_download::plugin()).plugin(android_update::plugin()).plugin(android_mix_discovery::plugin());
     builder
         .setup(|app| {
             // Off Windows the player caches and the solver live in the app's own data directory.

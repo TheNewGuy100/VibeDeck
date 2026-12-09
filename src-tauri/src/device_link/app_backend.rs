@@ -41,6 +41,26 @@ pub fn state_of(snapshot: &PlayerSnapshot) -> PlayerState {
     .trimmed()
 }
 
+/// A YouTube track as the queue holds it, made from a video id: the same shape the radio puts in the queue.
+pub fn youtube_track(video_id: &str, title: &str, artist: &str) -> crate::audio::NativeTrackSnapshot {
+    crate::audio::NativeTrackSnapshot {
+        id: format!("youtube-{video_id}"),
+        title: title.trim().to_string(),
+        artist: artist.trim().to_string(),
+        album: "YouTube Music".into(),
+        duration: "--:--".into(),
+        source: "youtube".into(),
+        accent: "#ff5f55".into(),
+        cover_url: Some(format!("https://i.ytimg.com/vi/{video_id}/hqdefault.jpg")),
+        file_name: None,
+        duration_seconds: None,
+        youtube_id: Some(video_id.to_string()),
+        entry_id: None,
+        managed_path: None,
+        available: None,
+    }
+}
+
 /// Whether "next" or "previous" is for the item that is playing now.
 pub fn is_current(snapshot: &PlayerSnapshot, track_id: &str) -> Result<(), Refusal> {
     match &snapshot.track {
@@ -109,6 +129,24 @@ impl Backend for AppBackend {
             Command::MoveItem { position, track_id, to } => {
                 return self.edit_queue(|queue, at| queue_ops::move_item(queue, at, *position as usize, track_id, *to as usize));
             }
+            Command::AddItem { video_id, title, artist, place } => {
+                let track = youtube_track(video_id, title, artist);
+                return self.edit_queue(|queue, at| queue_ops::insert(queue, at, track, *place));
+            }
+            Command::AddItems { items, place } => {
+                let tracks: Vec<_> = items.iter().map(|item| youtube_track(&item.video_id, &item.title, &item.artist)).collect();
+                return self.edit_queue(|queue, at| queue_ops::insert_many(queue, at, tracks, *place));
+            }
+            Command::StartQueue { items } => {
+                if AudioEngine::activation().is_some() {
+                    return Err(Refusal::AlreadyPlaying);
+                }
+                let mut seen = std::collections::HashSet::new();
+                let tracks: Vec<_> = items.iter().filter(|item| seen.insert(item.video_id.as_str())).map(|item| youtube_track(&item.video_id, &item.title, &item.artist)).collect();
+                let app = self.app.clone();
+                tauri::async_runtime::spawn(async move { crate::queue_controller::start_queue(&app, tracks, "Mix Room").await });
+                true
+            }
             Command::Play => crate::queue_controller::media_command(&self.app, "play", 0),
             Command::Pause => crate::queue_controller::media_command(&self.app, "pause", 0),
             Command::Next { track_id } | Command::Previous { track_id } => {
@@ -155,6 +193,12 @@ mod tests {
         let track = state.track.unwrap();
         assert_eq!((track.id.as_str(), track.title.as_str(), track.duration_seconds), ("abc", "Song", 200.0));
         assert!(state_of(&snapshot_with(None)).track.is_none());
+    }
+
+    #[test]
+    fn a_track_added_from_a_video_id_looks_like_one_of_the_radio() {
+        let track = youtube_track("dQw4w9WgXcQ", " Song ", "Band");
+        assert_eq!((track.id.as_str(), track.youtube_id.as_deref(), track.source.as_str(), track.title.as_str()), ("youtube-dQw4w9WgXcQ", Some("dQw4w9WgXcQ"), "youtube", "Song"));
     }
 
     #[test]

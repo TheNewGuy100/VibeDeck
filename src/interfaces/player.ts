@@ -84,6 +84,8 @@ export interface PlayerSnapshot extends Omit<QueueContext, 'playlistId' | 'queue
   nativeMode: boolean;
   revision: number;
   activationSequence: number;
+  /** The backend is starting a track or moving the queue. Only the backend decides it; the page shows it. */
+  loading?: boolean;
   error: string | null;
   repeatMode: RepeatMode;
   terminalBehavior: QueueTerminalBehavior;

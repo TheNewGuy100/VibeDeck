@@ -851,6 +851,8 @@ const en: Record<MessageKey, string> = {
   'mixRemote.badCode': 'That code is not valid.',
   'mixRemote.pairFailed': 'Could not pair. The code is good for 2 minutes and both devices must be on the same network.',
   'mixRemote.connectFailed': 'Could not finish. Try again.',
+  'mixRemote.declined': 'The owner of the room did not accept the pairing (or did not answer in time). Make a new code and try again.',
+  'mixRemote.notAdmitted': 'This room no longer recognizes this device. Remove it from the list and pair again with a new code.',
   'mixRemote.notConnected': 'Not connected to the room.',
   'mixRemote.leave': 'Leave the room',
   'mixRemote.moveUp': 'Move up in the queue',
@@ -863,6 +865,13 @@ const en: Record<MessageKey, string> = {
   'mixRemote.refusal.is_current': 'That is the track that is playing.',
   'mixRemote.refusal.nothing_playing': 'Nothing is playing.',
   'mixRemote.refusal.busy': 'The player is busy. Try again.',
+  'mixRemote.refusal.already_queued': 'This track is already in the queue.',
+  'mixRemote.sent': 'Sent to the Mix Room: {name}',
+  'mixRemote.localOnly': 'This track only exists on this device and cannot go to the room.',
+  'mixRemote.menu.next': 'Mix Room: play next',
+  'mixRemote.menu.end': 'Mix Room: add to queue',
+  'mixRemote.menu.start': 'Mix Room: play',
+  'mixRemote.refusal.already_playing': 'A queue is already playing in the room.',
 };
 
 export default en;

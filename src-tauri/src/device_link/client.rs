@@ -30,9 +30,9 @@ impl Client {
         client.stream.set_read_timeout(Some(answer)).map_err(|_| LinkError::Io)?;
         client.send(&encode_hello(device_name))?;
         // The host answers with an acceptance once its owner confirmed; a refusal is a closed connection.
-        match client.next_message()? {
-            Outgoing::Response { accepted: true, .. } => Ok((client, host_key)),
-            _ => Err(LinkError::Handshake),
+        match client.next_message() {
+            Ok(Outgoing::Response { accepted: true, .. }) => Ok((client, host_key)),
+            _ => Err(LinkError::Declined),
         }
     }
 

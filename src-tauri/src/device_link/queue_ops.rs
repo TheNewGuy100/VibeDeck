@@ -4,7 +4,7 @@
 //! position and its id together; if the queue moved since the sender looked, they no longer agree and the request
 //! is refused as stale instead of touching another item. The item that is playing is never removed or moved.
 
-use super::protocol::Refusal;
+use super::protocol::{Place, Refusal};
 
 pub trait Identified {
     fn item_id(&self) -> &str;
@@ -60,6 +60,54 @@ pub fn move_item<T: Identified>(queue: &mut Vec<T>, current: &mut usize, positio
     queue.insert(to, item);
     if to <= *current {
         *current += 1;
+    }
+    Ok(true)
+}
+
+/// Puts `item` right after the one that is playing, or at the end. An item that is in the queue already is not added
+/// twice: "next" brings that one up to the place after the current item, and "end" refuses it.
+pub fn insert<T: Identified>(queue: &mut Vec<T>, current: &mut usize, item: T, place: Place) -> Result<bool, Refusal> {
+    if *current >= queue.len() {
+        return Err(Refusal::NothingPlaying);
+    }
+    if let Some(at) = queue.iter().position(|queued| queued.item_id() == item.item_id()) {
+        if place == Place::End || at == *current {
+            return Err(Refusal::AlreadyQueued);
+        }
+        if at == *current + 1 {
+            return Ok(false);
+        }
+        let moved = queue.remove(at);
+        if at < *current {
+            *current -= 1;
+        }
+        queue.insert(*current + 1, moved);
+        return Ok(true);
+    }
+    match place {
+        Place::Next => queue.insert(*current + 1, item),
+        Place::End => queue.push(item),
+    }
+    Ok(true)
+}
+
+/// Adds a list, in the order given: after the current item or at the end. What is in the queue already (or twice in
+/// the list) is skipped; if nothing is left to add, the list is refused as already queued.
+pub fn insert_many<T: Identified>(queue: &mut Vec<T>, current: &mut usize, items: Vec<T>, place: Place) -> Result<bool, Refusal> {
+    if *current >= queue.len() {
+        return Err(Refusal::NothingPlaying);
+    }
+    let mut seen: std::collections::HashSet<String> = queue.iter().map(|queued| queued.item_id().to_string()).collect();
+    let fresh: Vec<T> = items.into_iter().filter(|item| seen.insert(item.item_id().to_string())).collect();
+    if fresh.is_empty() {
+        return Err(Refusal::AlreadyQueued);
+    }
+    match place {
+        Place::Next => {
+            let at = *current + 1;
+            queue.splice(at..at, fresh);
+        }
+        Place::End => queue.extend(fresh),
     }
     Ok(true)
 }
@@ -194,5 +242,45 @@ mod tests {
             }
             assert_eq!(q[at].0, playing, "the item that plays stays the one that plays");
         }
+    }
+
+    #[test]
+    fn an_added_item_goes_after_the_current_one_or_to_the_end_and_never_twice() {
+        let mut q = queue();
+        let mut current = 1;
+        let before = q.len();
+        assert_eq!(insert(&mut q, &mut current, Item("new1"), Place::Next), Ok(true));
+        assert_eq!((q[2].0, current, q.len()), ("new1", 1, before + 1));
+        assert_eq!(insert(&mut q, &mut current, Item("new2"), Place::End), Ok(true));
+        assert_eq!(q.last().unwrap().0, "new2");
+        assert_eq!(insert(&mut q, &mut current, Item("new1"), Place::End), Err(Refusal::AlreadyQueued));
+        // "next" for what is in the queue brings it up, whether it was behind or before the current item.
+        let last = q.last().unwrap().0;
+        assert_eq!(insert(&mut q, &mut current, Item(last), Place::Next), Ok(true));
+        assert_eq!((q[current + 1].0, q[current].0 == "new1"), (last, false));
+        assert_eq!(insert(&mut q, &mut current, Item(last), Place::Next), Ok(false));
+        let before = q[0].0;
+        let playing = q[current].0;
+        assert_eq!(insert(&mut q, &mut current, Item(before), Place::Next), Ok(true));
+        assert_eq!((q[current].0, q[current + 1].0), (playing, before));
+        assert_eq!(insert(&mut q, &mut current, Item(playing), Place::Next), Err(Refusal::AlreadyQueued));
+        let mut empty: Vec<Item> = vec![];
+        let mut at = 0;
+        assert_eq!(insert(&mut empty, &mut at, Item("x"), Place::End), Err(Refusal::NothingPlaying));
+    }
+
+    #[test]
+    fn a_list_goes_in_order_and_skips_what_is_there() {
+        let mut q = queue();
+        let mut current = 0;
+        let existing = q[1].0;
+        assert_eq!(insert_many(&mut q, &mut current, vec![Item("n1"), Item(existing), Item("n2"), Item("n1")], Place::Next), Ok(true));
+        assert_eq!((q[1].0, q[2].0, q[current].0 == "n1"), ("n1", "n2", false));
+        assert_eq!(insert_many(&mut q, &mut current, vec![Item("e1"), Item("e2")], Place::End), Ok(true));
+        assert_eq!((q[q.len() - 2].0, q[q.len() - 1].0), ("e1", "e2"));
+        assert_eq!(insert_many(&mut q, &mut current, vec![Item("e1")], Place::End), Err(Refusal::AlreadyQueued));
+        let mut empty: Vec<Item> = vec![];
+        let mut at = 0;
+        assert_eq!(insert_many(&mut empty, &mut at, vec![Item("x")], Place::End), Err(Refusal::NothingPlaying));
     }
 }
