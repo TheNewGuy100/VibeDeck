@@ -26,19 +26,25 @@ impl MusicScriptDeclaration<'_> {
 pub fn select_music_script(html: &str) -> Result<MusicScriptDeclaration<'_>, &'static str> {
     let report = crate::bootstrap_html::inspect_bootstrap_html(html)
         .map_err(|_| "script_diagnostic_html_rejected")?;
-    if report.oversized_scripts != 0
-        || report.script_count_limited
-        || report.javascript_parse_failures != 0
-        || report.unsupported_scripts != 0
-        || report.unsupported_config_members != 0
-        || report.static_js_url_properties != 1
-        || report.literal_string_properties != 1
-        || report.computed_literal_keys != 0
-        || report.accessors_or_methods != 0
-        || report.music_watch_properties != 1
-        || report.canonical_string_paths != 1
-    {
-        return Err("script_diagnostic_declaration_rejected");
+    // One code per condition, so a rejected page says which part of the declaration was off. Only
+    // names: nothing from the page itself goes into a code.
+    let checks: [(bool, &'static str); 11] = [
+        // A big inline script is only a problem when it names `jsUrl`: the page carries big data blobs
+        // (a long playlist makes one) that cannot hold the declaration and must not make it unreadable.
+        (report.oversized_scripts_with_lexical_key != 0, "script_declaration_oversized_script"),
+        (report.script_count_limited, "script_declaration_too_many_scripts"),
+        (report.javascript_parse_failures != 0, "script_declaration_parse_failure"),
+        (report.unsupported_scripts != 0, "script_declaration_unsupported_script"),
+        (report.unsupported_config_members != 0, "script_declaration_unsupported_config_member"),
+        (report.static_js_url_properties != 1, "script_declaration_js_url_count"),
+        (report.literal_string_properties != 1, "script_declaration_literal_string_count"),
+        (report.computed_literal_keys != 0, "script_declaration_computed_key"),
+        (report.accessors_or_methods != 0, "script_declaration_accessor_or_method"),
+        (report.music_watch_properties != 1, "script_declaration_music_watch_count"),
+        (report.canonical_string_paths != 1, "script_declaration_path_not_canonical"),
+    ];
+    if let Some((_, code)) = checks.iter().find(|(failed, _)| *failed) {
+        return Err(code);
     }
     let dom = parse_document(RcDom::default(), Default::default()).one(html);
     let mut stack = vec![dom.document.clone()];
@@ -67,6 +73,11 @@ pub fn select_music_script(html: &str) -> Result<MusicScriptDeclaration<'_>, &'s
                         }
                     })
                     .collect();
+                // The inspector above already refused every oversized script that names `jsUrl`; the rest
+                // cannot hold the declaration, and parsing megabytes of data would only cost time.
+                if source.len() > crate::bootstrap::DIAGNOSTIC_SOURCE_LIMIT {
+                    continue;
+                }
                 let allocator = Allocator::default();
                 let parsed = Parser::new(&allocator, &source, SourceType::cjs()).parse();
                 for statement in &parsed.program.body {
@@ -104,7 +115,7 @@ pub fn select_music_script(html: &str) -> Result<MusicScriptDeclaration<'_>, &'s
                         continue;
                     };
                     if selected.replace(value.value.to_string()).is_some() {
-                        return Err("script_diagnostic_declaration_rejected");
+                        return Err("script_declaration_declared_twice");
                     }
                 }
                 continue;
@@ -114,7 +125,7 @@ pub fn select_music_script(html: &str) -> Result<MusicScriptDeclaration<'_>, &'s
     }
     Ok(MusicScriptDeclaration {
         _bootstrap: html,
-        path: selected.ok_or("script_diagnostic_declaration_rejected")?,
+        path: selected.ok_or("script_declaration_not_found")?,
     })
 }
 
@@ -125,10 +136,10 @@ fn field<'a, 'b>(
     let mut found = None;
     for member in &object.properties {
         let ObjectPropertyKind::ObjectProperty(p) = member else {
-            return Err("script_diagnostic_declaration_rejected");
+            return Err("script_declaration_spread_member");
         };
         if p.computed || p.method || p.shorthand || p.kind != PropertyKind::Init {
-            return Err("script_diagnostic_declaration_rejected");
+            return Err("script_declaration_unusual_property");
         }
         let name = match &p.key {
             PropertyKey::StaticIdentifier(id) => id.name.as_str(),
@@ -136,7 +147,7 @@ fn field<'a, 'b>(
             _ => continue,
         };
         if name == key && found.replace(&p.value).is_some() {
-            return Err("script_diagnostic_declaration_rejected");
+            return Err("script_declaration_repeated_key");
         }
     }
     Ok(found)
@@ -211,6 +222,30 @@ mod tests {
             ),
         ] {
             assert!(select_music_script(&page(&bad)).is_err());
+        }
+    }
+    #[test]
+    fn a_big_unrelated_script_does_not_hide_the_declaration() {
+        let blob = format!("var data='{}';", "x".repeat(crate::bootstrap::DIAGNOSTIC_SOURCE_LIMIT + 10));
+        let html = format!("<!doctype html><html><head><script>{blob}</script><script>{CONFIG}</script></head><body></body></html>");
+        assert_eq!(select_music_script(&html).unwrap().path(), "/s/player/synthetic/x/base.js");
+        // A big script that does name `jsUrl` still fails closed: it could hold a second declaration.
+        let named = format!("var data='{}';var k='jsUrl';", "x".repeat(crate::bootstrap::DIAGNOSTIC_SOURCE_LIMIT + 10));
+        let html = format!("<!doctype html><html><head><script>{named}</script><script>{CONFIG}</script></head><body></body></html>");
+        assert_eq!(select_music_script(&html).err(), Some("script_declaration_oversized_script"));
+    }
+    #[test]
+    fn a_rejected_page_says_which_part_was_off() {
+        let code = |html: String| select_music_script(&html).err().unwrap();
+        // A page that is not the music page (a consent or error page) has no declaration at all.
+        assert_eq!(code(page("var a=1;")), "script_declaration_js_url_count");
+        assert_eq!(code(page(&format!("{CONFIG}{CONFIG}"))), "script_declaration_js_url_count");
+        assert_ne!(
+            code(page(&CONFIG.replace("jsUrl:", "...x,jsUrl:"))),
+            code(page("var a=1;")),
+        );
+        for name in ["script_declaration_js_url_count", "script_declaration_not_found"] {
+            assert!(name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && name.len() <= 80);
         }
     }
     #[test]
