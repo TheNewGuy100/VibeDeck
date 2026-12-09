@@ -7,6 +7,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 pub const FILE_NAME: &str = "vibedeck.log";
@@ -15,6 +16,17 @@ const KEEP_BYTES: u64 = 512 * 1024;
 
 /// One writer at a time: the log is written from several threads (player, downloads, the interface).
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+/// The first write that fails is told once on the terminal; the log still never breaks what it reports.
+/// Without this a log that cannot be written is silent, and a run with an empty file looks the same as
+/// a run with nothing to say.
+static FAILURE_TOLD: AtomicBool = AtomicBool::new(false);
+
+fn tell_failure(path: &Path, error: &std::io::Error) {
+    if !FAILURE_TOLD.swap(true, Ordering::Relaxed) {
+        eprintln!("VibeDeck log file: cannot write {}: {error}", path.display());
+    }
+}
 
 pub fn path_in(directory: &Path) -> PathBuf {
     directory.join(FILE_NAME)
@@ -26,15 +38,21 @@ pub fn append_line(directory: &Path, line: &str) {
     // A panic while another write held the lock must not silence the log for the rest of the run:
     // the lock only orders writes to the file, so a poisoned one is still safe to use.
     let _guard = WRITE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if fs::create_dir_all(directory).is_err() {
+    let path = path_in(directory);
+    if let Err(error) = fs::create_dir_all(directory) {
+        tell_failure(&path, &error);
         return;
     }
-    let path = path_in(directory);
     if fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0) >= MAX_BYTES {
         let _ = trim_to(&path, KEEP_BYTES);
     }
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = writeln!(file, "{line}");
+    match OpenOptions::new().create(true).append(true).open(&path) {
+        Ok(mut file) => {
+            if let Err(error) = writeln!(file, "{line}") {
+                tell_failure(&path, &error);
+            }
+        }
+        Err(error) => tell_failure(&path, &error),
     }
 }
 
