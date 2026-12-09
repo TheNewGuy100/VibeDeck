@@ -509,7 +509,13 @@ pub async fn play(
     let engine_started = Instant::now();
     let engine_activation = activation.clone();
     let cached = feeder.is_cached();
-    tauri::async_runtime::spawn_blocking(move || {
+    // How loud YouTube says this track is: the engine takes it when the track starts (a saved track has none here).
+    let loudness_db = match feeder.resolved.as_ref() {
+        Some(resolved) => resolved.format.get("loudnessDb").and_then(|value| value.as_f64()).map(|db| db as f32),
+        None => crate::track_cache::service::cached_loudness(app, video_id),
+    };
+    AudioEngine::set_pending_loudness(loudness_db);
+    let started_engine = tauri::async_runtime::spawn_blocking(move || {
         if cached {
             AudioEngine::play_media_receiver(rx, engine_activation)
         } else {
@@ -517,7 +523,25 @@ pub async fn play(
         }
     })
     .await
-    .map_err(|_| "native_range_engine_join_failed".to_string())??;
+    .map_err(|_| "native_range_engine_join_failed".to_string())
+    .and_then(|result| result);
+    if let Err(code) = started_engine {
+        // The track never started: its loudness must not be left for whichever track starts next.
+        AudioEngine::set_pending_loudness(None);
+        return Err(code);
+    }
+    crate::write_source_log(
+        app,
+        "audio-engine",
+        "info",
+        "loudness",
+        &format!(
+            "normalization: video={video_id}, loudness_db={}, gain_db={:.2}, enabled={}",
+            loudness_db.map(|db| format!("{db:.2}")).unwrap_or_else(|| "none".into()),
+            crate::audio::normalization_gain_db(loudness_db),
+            crate::audio::normalization_enabled(),
+        ),
+    );
     crate::write_native_log(
         app,
         &format!(

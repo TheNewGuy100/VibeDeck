@@ -1,5 +1,6 @@
 mod engine;
 mod equalizer;
+pub(crate) mod normalizer;
 pub mod onsets;
 
 pub use equalizer::EqualizerRequest;
@@ -13,3 +14,12 @@ pub use engine::{
     FileValidationError, NativeTrackSnapshot, PlayerActivation, PlayerSnapshot, RepeatModeRequest,
     SeekRequest, VolumeRequest,
 };
+
+/// The gain, in dB, a track of this loudness gets under the current setting (for the log).
+pub(crate) fn normalization_gain_db(loudness_db: Option<f32>) -> f32 {
+    normalizer::gain_db_for(loudness_db, normalizer::enabled())
+}
+
+pub(crate) fn normalization_enabled() -> bool {
+    normalizer::enabled()
+}

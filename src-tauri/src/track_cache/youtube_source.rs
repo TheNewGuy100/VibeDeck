@@ -281,6 +281,7 @@ impl Source for YouTubeSource {
             &format!("Track opened: resolve_ms={took_ms}, waited_ms={waited_ms}, prefetched={prefetched}, player_ms={}", report.player_ms.unwrap_or(0)),
         );
         let (itag, clen) = describe(&resolved)?;
+        let loudness_db = resolved.format.get("loudnessDb").and_then(|v| v.as_f64()).map(|db| db as f32);
         self.order.retain(|v| v != video_id);
         self.order.push(video_id.to_string());
         self.streams.insert(video_id.to_string(), Live { resolved, rn: 0 });
@@ -288,7 +289,7 @@ impl Source for YouTubeSource {
             let oldest = self.order.remove(0);
             self.streams.remove(&oldest);
         }
-        Ok(Stream { itag, clen, locator: video_id.to_string() })
+        Ok(Stream { itag, clen, loudness_db, locator: video_id.to_string() })
     }
 
     fn prefetch(&mut self, video_id: &str) {

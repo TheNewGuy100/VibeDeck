@@ -39,6 +39,10 @@ pub struct Entry {
     pub clen: Option<u64>,
     /// Audio bytes safely on disk (whole blocks while downloading, `clen` when complete).
     pub bytes: u64,
+    /// How loud YouTube says the track is, in hundredths of a dB (the player's `loudnessDb`), so the saved
+    /// copy gets the same gain as the streamed one. Whole numbers keep `Entry` comparable.
+    #[serde(default)]
+    pub loudness_cdb: Option<i32>,
     pub state: State,
     /// The playlists that keep this track saved.
     pub holders: BTreeSet<String>,
@@ -46,7 +50,7 @@ pub struct Entry {
 
 impl Entry {
     fn new(video_id: &str) -> Self {
-        Self { video_id: video_id.to_string(), itag: None, clen: None, bytes: 0, state: State::Queued, holders: BTreeSet::new() }
+        Self { video_id: video_id.to_string(), itag: None, clen: None, bytes: 0, loudness_cdb: None, state: State::Queued, holders: BTreeSet::new() }
     }
 }
 
@@ -174,6 +178,14 @@ impl Index {
         self.reconcile_playlist(playlist, &[]).released
     }
 
+    /// Keeps the loudness the resolve reported (none leaves what was known).
+    pub fn set_loudness(&mut self, video_id: &str, loudness_db: Option<f32>) {
+        let Some(db) = loudness_db.filter(|db| db.is_finite()) else { return };
+        if let Some(entry) = self.entries.get_mut(video_id) {
+            entry.loudness_cdb = Some((db * 100.0).round() as i32);
+        }
+    }
+
     /// Records what resolving the track found. A different size or format means the partial file
     /// belongs to another stream: progress starts over and `true` tells the caller to delete it.
     pub fn resolved(&mut self, video_id: &str, itag: u32, clen: u64) -> bool {
@@ -233,6 +245,20 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_loudness_is_kept_with_the_track_and_an_unknown_one_changes_nothing() {
+        let mut index = Index::default();
+        index.reconcile_playlist("p1", &ids(&["a"]));
+        index.set_loudness("a", Some(-16.22));
+        assert_eq!(index.get("a").unwrap().loudness_cdb, Some(-1622));
+        index.set_loudness("a", None);
+        index.set_loudness("a", Some(f32::NAN));
+        index.set_loudness("missing", Some(1.0));
+        assert_eq!(index.get("a").unwrap().loudness_cdb, Some(-1622), "no news keeps what was known");
+        let old: Entry = serde_json::from_str(r#"{"videoId":"a","itag":140,"clen":1,"bytes":1,"state":"complete","holders":[]}"#).unwrap();
+        assert_eq!(old.loudness_cdb, None, "an entry saved before this field still loads");
+    }
 
     fn ids(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

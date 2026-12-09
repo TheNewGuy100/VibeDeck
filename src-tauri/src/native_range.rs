@@ -299,6 +299,26 @@ pub async fn warm(app: &tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// What the player response says about how loud the track is, as one log line (numbers and flags only).
+/// Only read, never applied: it is for seeing what YouTube sends before deciding what to do with it.
+fn loudness_note(payload: &serde_json::Value, format: &serde_json::Value) -> String {
+    let number = |value: Option<&serde_json::Value>| match value.and_then(|v| v.as_f64()) {
+        Some(db) => format!("{db:.2}"),
+        None => "none".to_string(),
+    };
+    let per_format = payload
+        .pointer("/playerConfig/audioConfig/enablePerFormatLoudness")
+        .and_then(|v| v.as_bool());
+    format!(
+        "config_db={}, perceptual_db={}, format_db={}, per_format={}, itag={}",
+        number(payload.pointer("/playerConfig/audioConfig/loudnessDb")),
+        number(payload.pointer("/playerConfig/audioConfig/perceptualLoudnessDb")),
+        number(format.get("loudnessDb")),
+        per_format.map(|flag| flag.to_string()).unwrap_or_else(|| "none".into()),
+        format.get("itag").and_then(|v| v.as_u64()).map(|itag| itag.to_string()).unwrap_or_else(|| "none".into()),
+    )
+}
+
 pub async fn resolve_audio(
     app: &tauri::AppHandle,
     video: &str,
@@ -316,6 +336,7 @@ pub async fn resolve_audio(
     let fetch = crate::fetch_youtube_player_with_sts(app, video, sts).await?;
     report.player_ms = Some(player_started.elapsed().as_millis());
     let format = pick_audio(&fetch.payload)?.clone();
+    crate::write_source_log(app, "audio-engine", "info", "loudness", &format!("loudness: video={video}, {}", loudness_note(&fetch.payload, &format)));
     report.itag_is_140 = format.get("itag").and_then(|i| i.as_u64()) == Some(140);
     let parts = parse_format(&format)?;
     report.format_had_cipher = parts.s.is_some();
@@ -357,7 +378,21 @@ pub async fn resolve_audio(
 
 #[cfg(test)]
 mod tests {
-    use super::signature_timestamp;
+    use super::{loudness_note, signature_timestamp};
+
+    #[test]
+    fn the_loudness_note_reads_what_is_there_and_says_none_for_the_rest() {
+        let payload = serde_json::json!({ "playerConfig": { "audioConfig": { "loudnessDb": 3.5, "enablePerFormatLoudness": true } } });
+        let format = serde_json::json!({ "itag": 140, "loudnessDb": 3.46 });
+        assert_eq!(
+            loudness_note(&payload, &format),
+            "config_db=3.50, perceptual_db=none, format_db=3.46, per_format=true, itag=140"
+        );
+        assert_eq!(
+            loudness_note(&serde_json::json!({}), &serde_json::json!({})),
+            "config_db=none, perceptual_db=none, format_db=none, per_format=none, itag=none"
+        );
+    }
 
     #[test]
     fn timestamp_is_read_from_the_script_and_bounded() {

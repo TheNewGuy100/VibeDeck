@@ -4080,6 +4080,12 @@ fn set_audio_repeat_mode(
     Ok(audio::AudioEngine::snapshot())
 }
 
+/// Turns the loudness normalization on or off. It applies from the next track (the gain of the one playing stays).
+#[tauri::command]
+fn set_audio_normalization(enabled: bool) {
+    audio::AudioEngine::set_normalization(enabled);
+}
+
 #[tauri::command]
 fn set_audio_equalizer(request: audio::EqualizerRequest) {
     audio::AudioEngine::set_equalizer(&request);
@@ -4660,6 +4666,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         touch_emulation::set_touch_emulation,
         phone_window::set_phone_window,
         set_audio_equalizer,
+        set_audio_normalization,
         set_audio_volume,
         set_volume_policy,
         seek_audio,
@@ -4767,6 +4774,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         touch_emulation::set_touch_emulation,
         phone_window::set_phone_window,
         set_audio_equalizer,
+        set_audio_normalization,
         set_audio_volume,
         set_volume_policy,
         seek_audio,
@@ -4857,6 +4865,7 @@ fn app_invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         touch_emulation::set_touch_emulation,
         phone_window::set_phone_window,
         set_audio_equalizer,
+        set_audio_normalization,
         set_audio_volume,
         set_volume_policy,
         seek_audio,

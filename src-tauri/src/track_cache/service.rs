@@ -238,6 +238,12 @@ pub fn cached_reader(app: &tauri::AppHandle, video_id: &str) -> Option<super::ci
     app.try_state::<Service>()?.view.open(video_id)
 }
 
+/// The loudness (dB) the player reported when the track was saved; none for tracks saved before it was kept.
+pub fn cached_loudness(app: &tauri::AppHandle, video_id: &str) -> Option<f32> {
+    let entry = app.try_state::<Service>()?.view.entry(video_id)?;
+    entry.loudness_cdb.map(|cdb| cdb as f32 / 100.0)
+}
+
 /// Whether the track is fully saved on this device (so it plays with no connection at all).
 pub fn is_saved(app: &tauri::AppHandle, video_id: &str) -> bool {
     app.try_state::<Service>().is_some_and(|service| service.view.is_saved(video_id))

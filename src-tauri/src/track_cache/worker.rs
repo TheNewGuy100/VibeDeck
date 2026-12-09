@@ -45,6 +45,8 @@ const STALL_PAUSE: Duration = Duration::from_secs(3);
 pub struct Stream {
     pub itag: u32,
     pub clen: u64,
+    /// The player's `loudnessDb` for the track, when it reported one.
+    pub loudness_db: Option<f32>,
     pub locator: String,
 }
 
@@ -759,6 +761,7 @@ impl<S: Source> CacheCore<S> {
             return Err(SourceError::NoSpace(stream.clen));
         }
         let changed = lock(&self.index).resolved(video, stream.itag, stream.clen);
+        lock(&self.index).set_loudness(video, stream.loudness_db);
         let part = part_path(&self.dir, video);
         if changed {
             let _ = fs::remove_file(&part);
@@ -1097,7 +1100,7 @@ mod tests {
             let mut fake = self.0.lock().unwrap();
             fake.resolves += 1;
             let (itag, data) = fake.tracks.get(video).ok_or_else(|| SourceError::Failed("missing".into()))?;
-            Ok(Stream { itag: *itag, clen: data.len() as u64, locator: video.to_string() })
+            Ok(Stream { itag: *itag, clen: data.len() as u64, loudness_db: None, locator: video.to_string() })
         }
 
         fn fetch(&mut self, stream: &Stream, start: u64, end: u64) -> Result<Vec<u8>, SourceError> {
