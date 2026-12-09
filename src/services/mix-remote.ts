@@ -15,6 +15,8 @@ export interface RemoteState {
   position_seconds: number;
   volume_level: number;
   muted: boolean;
+  /** The host is busy starting a track; absent from a host that is not aware of it. */
+  loading?: boolean;
   queue_index: number;
   queue_len: number;
   queue: RemoteItem[];

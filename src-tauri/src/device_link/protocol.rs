@@ -182,6 +182,9 @@ pub struct PlayerState {
     pub position_seconds: f64,
     pub volume_level: u8,
     pub muted: bool,
+    /// The host is busy starting a track (loading it, moving in the queue). The controller only shows it.
+    #[serde(default)]
+    pub loading: bool,
     pub queue_index: i64,
     pub queue_len: u32,
     /// A window of the queue, not all of it: `QUEUE_WINDOW` items from `queue_start` on, around the current one.

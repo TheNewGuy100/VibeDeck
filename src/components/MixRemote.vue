@@ -5,7 +5,7 @@
  * the volume and the queue. The player of the host does everything; this only asks.
  * Development builds only for now (the commands behind it are registered there only).
  */
-import { ChevronDown, ChevronUp, Pause, Play, RadioTower, SkipBack, SkipForward, X } from '@lucide/vue';
+import { ChevronDown, ChevronUp, LoaderCircle, Pause, Play, RadioTower, SkipBack, SkipForward, X } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '../i18n/current';
 import {
@@ -159,8 +159,9 @@ onBeforeUnmount(() => {
         </div>
         <div class="mix-remote-transport">
           <button type="button" :disabled="!state.track" :aria-label="t('player.previous')" @click="send(commands.previous(state))"><SkipBack :size="22" :stroke-width="1.8" /></button>
-          <button type="button" class="mix-remote-play" :aria-label="state.is_playing ? t('player.pauseAction') : t('player.playAction')" @click="send(commands.playPause(state))">
-            <Pause v-if="state.is_playing" :size="24" :stroke-width="2.2" />
+          <button type="button" :class="['mix-remote-play', { loading: state.loading }]" :aria-busy="Boolean(state.loading)" :aria-label="state.is_playing ? t('player.pauseAction') : t('player.playAction')" @click="send(commands.playPause(state))">
+            <LoaderCircle v-if="state.loading" class="mix-remote-spinner" :size="24" :stroke-width="2.2" aria-hidden="true" />
+            <Pause v-else-if="state.is_playing" :size="24" :stroke-width="2.2" />
             <Play v-else :size="24" :stroke-width="0" fill="currentColor" />
           </button>
           <button type="button" :disabled="!state.track" :aria-label="t('player.next')" @click="send(commands.next(state))"><SkipForward :size="22" :stroke-width="1.8" /></button>

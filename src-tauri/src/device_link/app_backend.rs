@@ -32,6 +32,7 @@ pub fn state_of(snapshot: &PlayerSnapshot) -> PlayerState {
         position_seconds: snapshot.position,
         volume_level: (snapshot.volume.clamp(0.0, 1.0) * 100.0).round() as u8,
         muted: snapshot.muted,
+        loading: snapshot.loading,
         queue_index: snapshot.queue_index,
         queue_len: u32::try_from(snapshot.queue.len()).unwrap_or(u32::MAX),
         queue: window.clone().map(|at| QueueItem { id: snapshot.queue[at].id.clone(), title: snapshot.queue[at].title.clone(), artist: snapshot.queue[at].artist.clone() }).collect(),
@@ -184,6 +185,14 @@ mod tests {
             value["track"] = serde_json::json!({ "id": id, "title": "Song", "artist": "Band", "album": "", "duration": "3:20", "source": "", "accent": "" });
         }
         serde_json::from_value(value).expect("a snapshot")
+    }
+
+    #[test]
+    fn a_controller_is_told_when_the_host_is_busy_starting_a_track() {
+        let mut snapshot = snapshot_with(Some("abc"));
+        assert!(!state_of(&snapshot).loading);
+        snapshot.loading = true;
+        assert!(state_of(&snapshot).loading);
     }
 
     #[test]
