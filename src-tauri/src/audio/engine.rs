@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 
-use super::equalizer::{self, Equalizer, EqualizerRequest};
-use super::normalizer::{self, Normalizer};
+use super::chain::{self, OutputChain};
+use super::equalizer::EqualizerRequest;
 use super::onsets::{OnsetBand, OnsetDetector, OnsetFrame};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rustfft::{num_complex::Complex, FftPlanner};
@@ -2216,7 +2216,7 @@ impl AudioEngine {
     }
 
     pub fn set_equalizer(request: &EqualizerRequest) {
-        equalizer::SETTINGS.set(request);
+        chain::set_equalizer(request);
     }
 
     /// Whether the output ignores the chosen volume and stays full. The choice is kept for when it counts again.
@@ -2306,17 +2306,17 @@ impl AudioEngine {
         *metadata = Some(activation);
         REVISION.fetch_add(1, Ordering::AcqRel);
         // The track that starts takes the loudness reported for it (none: no gain). One number per track.
-        normalizer::start_track();
+        chain::start_track();
         Ok(())
     }
 
     /// The loudness the player reports for the track about to start (dB, relative to the reference; none if unknown).
     pub fn set_pending_loudness(loudness_db: Option<f32>) {
-        normalizer::set_pending(loudness_db);
+        chain::set_pending_loudness(loudness_db);
     }
 
     pub fn set_normalization(enabled: bool) {
-        normalizer::set_enabled(enabled);
+        chain::set_normalization(enabled);
     }
 
     /// The activation that is playing (track, queue, index, repeat), or `None` before anything played.
@@ -4563,24 +4563,23 @@ fn open_output_stream(
         lost.store(true, Ordering::Release);
     };
     // Each stream has its own: the filters keep a memory of what went through them. Only one arm below runs.
-    let mut equalizer = Equalizer::new(sample_rate as f32, channels as usize);
-    let mut normalizer = Normalizer::new(sample_rate as f32, channels as usize);
+    let mut chain = OutputChain::new(sample_rate as f32, channels as usize);
     let stream = match config.sample_format() {
         cpal::SampleFormat::F32 => device.build_output_stream(
             &config.config(),
-            move |data: &mut [f32], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut equalizer, &mut normalizer),
+            move |data: &mut [f32], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut chain),
             error_callback,
             None,
         ),
         cpal::SampleFormat::I16 => device.build_output_stream(
             &config.config(),
-            move |data: &mut [i16], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut equalizer, &mut normalizer),
+            move |data: &mut [i16], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut chain),
             error_callback,
             None,
         ),
         cpal::SampleFormat::U16 => device.build_output_stream(
             &config.config(),
-            move |data: &mut [u16], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut equalizer, &mut normalizer),
+            move |data: &mut [u16], _| fill_output(data, &queue, &stop, sample_rate, channels, &mut chain),
             error_callback,
             None,
         ),
@@ -4631,10 +4630,9 @@ fn fill_output<T: cpal::Sample + cpal::FromSample<f32>>(
     stop: &Arc<AtomicBool>,
     sample_rate: f64,
     channels: f64,
-    equalizer: &mut Equalizer,
-    normalizer: &mut Normalizer,
+    chain: &mut OutputChain,
 ) {
-    equalizer.sync(&equalizer::SETTINGS);
+    chain.sync();
     let mut samples = queue.samples.lock().expect("PCM queue poisoned");
     let paused = PAUSED.load(Ordering::Acquire);
     let volume = f32::from_bits(VOLUME_BITS.load(Ordering::Acquire));
@@ -4648,12 +4646,8 @@ fn fill_output<T: cpal::Sample + cpal::FromSample<f32>>(
         // The levels describe the music, not the output: they are read before the volume, so 20% and 100%
         // draw the same bars for the same track.
         let raw = if paused { 0.0 } else { samples.pop_front().unwrap_or(0.0) };
-        // Equalizer and gain come before the volume. A pause feeds silence, which lets the filters die down.
-        // The track's loudness gain comes first, the limiter closes the chain; neither moves while the track plays.
-        let channel = index % channel_count;
-        let gained = normalizer.apply(raw, channel);
-        let equalized = equalizer.process(gained, channel);
-        let value = normalizer.limit(equalized, channel) * volume;
+        // The chain (loudness gain, equalizer, limiter) comes before the volume.
+        let value = chain.process(raw, index % channel_count) * volume;
         if analyze {
             frame_sum += raw;
             if (index + 1) % channel_count == 0 {
