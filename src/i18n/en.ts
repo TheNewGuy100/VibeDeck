@@ -56,6 +56,8 @@ const en: Record<MessageKey, string> = {
   'menu.rename': 'Rename',
   'menu.delete': 'Delete',
   'menu.openYoutube': 'Open in YouTube Music',
+  'menu.copyLink': 'Copy link',
+  'menu.linkCopied': 'Link copied',
   'menu.nothingToPlay': 'Nothing available to play right now.',
   'menu.alreadyQueued': 'Already in the queue.',
   'menu.done.next': 'Playing next: {name}',

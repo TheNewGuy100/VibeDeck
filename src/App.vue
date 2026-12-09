@@ -9,7 +9,7 @@ import type { ImportLocalPathsRequest, LocalImportFileResult, LocalImportProgres
 import { isCurrentPlayerEndEvent, type NativeSeekIntent, type NativeSeekRequest, type PlayerConnection, type PlayerQueuePanelEvents, type PlayerQueueTrack, type PlayerSnapshot, type VolumeIntent } from './interfaces/player';
 import { googleSyncService } from './services/google-sync';
 import { exportAppLogs, getAppLogs, getAppWebviews, getYouTubePlaylistDebugState, listenAppLogs, setAppWebviewVisible, writeAppLog, type AppLogEntry, type AppWebviewInfo, type LogLevel } from './services/app-logs';
-import { CircleCheck, ExternalLink, FolderOpen, Heart, House, Library, ListEnd, ListStart, LoaderCircle, Menu, Music, Pause, Pencil, Play, Repeat, ScrollText, Search, Settings, Shuffle, SkipBack, SkipForward, Trash2, UserRound, Volume2, VolumeX, ListPlus, ListX, Plus, MicVocal, RefreshCw, Radio , Lock } from '@lucide/vue';
+import { CircleCheck, ExternalLink, Link2, FolderOpen, Heart, House, Library, ListEnd, ListStart, LoaderCircle, Menu, Music, Pause, Pencil, Play, Repeat, ScrollText, Search, Settings, Shuffle, SkipBack, SkipForward, Trash2, UserRound, Volume2, VolumeX, ListPlus, ListX, Plus, MicVocal, RefreshCw, Radio , Lock } from '@lucide/vue';
 import PlaylistDownloadButton from './components/PlaylistDownloadButton.vue';
 import { cacheNotice, refreshStalePlaylists, setWifiOnly, signalPlayerBusy, trackMark, useTrackCache, wifiOnly } from './services/track-cache';
 import { netState, recheckConnectivity } from './services/connectivity';
@@ -1494,7 +1494,7 @@ function menuItemsFor(target: MenuTarget): ContextMenuItem[] {
   const queued = target.kind === 'track' ? target.queueIndex : undefined;
   // An artist is a place to go to, not something to queue.
   if (target.kind === 'card' && target.card.kind === 'artist') {
-    return [{ id: 'open', label: t('menu.open'), icon: FolderOpen }, ...(canOpenExternal ? [{ id: 'youtube', label: t('menu.openYoutube'), icon: ExternalLink, separated: true }] : [])];
+    return [{ id: 'open', label: t('menu.open'), icon: FolderOpen }, { id: 'share', label: t('menu.copyLink'), icon: Link2, separated: true }, ...(canOpenExternal ? [{ id: 'youtube', label: t('menu.openYoutube'), icon: ExternalLink }] : [])];
   }
   const isSong = target.kind === 'track' || (target.kind === 'card' && target.card.kind === 'song');
   const items: ContextMenuItem[] = [{ id: 'play', label: t('menu.play'), icon: Play }];
@@ -1518,7 +1518,9 @@ function menuItemsFor(target: MenuTarget): ContextMenuItem[] {
     if (googleConnected.value && onlinePlaylists.value.some((item) => item.id === playlist.id)) items.push({ id: 'reload', label: t('menu.reload'), icon: RefreshCw });
     if (localLibraryIds.value.has(playlist.id)) items.push({ id: 'rename', label: t('menu.rename'), icon: Pencil }, { id: 'delete', label: t('menu.delete'), icon: Trash2, danger: true });
   }
-  if (canOpenExternal && youtubeUrlOf(target)) items.push({ id: 'youtube', label: t('menu.openYoutube'), icon: ExternalLink, separated: true });
+  // Sharing is a link anyone can open, so it needs no browser here: it only copies.
+  if (youtubeUrlOf(target)) items.push({ id: 'share', label: t('menu.copyLink'), icon: Link2, separated: true });
+  if (canOpenExternal && youtubeUrlOf(target)) items.push({ id: 'youtube', label: t('menu.openYoutube'), icon: ExternalLink });
   // Connected to a Mix Room, its queue has its own actions, together and at the end, apart from this device's.
   if (isDevelopmentBuild && remoteLink.value === 'connected' && mayHoldYoutubeTracks(target)) {
     if (remoteState.value?.track) items.push({ id: 'roomNext', label: t('mixRemote.menu.next'), icon: ListStart, separated: true }, { id: 'roomEnd', label: t('mixRemote.menu.end'), icon: ListEnd });
@@ -1807,7 +1809,10 @@ async function runMenuAction(id: string) {
     } else if (id === 'settings' && target.kind === 'playlist') openPlaylistSettings(target.playlist);
     else if (id === 'rename' && target.kind === 'playlist') libraryManager.value?.openRename(target.playlist.id);
     else if (id === 'delete' && target.kind === 'playlist') libraryManager.value?.openDelete(target.playlist.id);
-    else if (id === 'youtube') {
+    else if (id === 'share') {
+      const url = youtubeUrlOf(target);
+      if (url) { await navigator.clipboard.writeText(url); showToast(t('menu.linkCopied'), 'success'); }
+    } else if (id === 'youtube') {
       const url = youtubeUrlOf(target);
       if (url) void invoke('open_external_url', { url }).catch((error) => showToast(error instanceof Error ? error.message : String(error)));
     }

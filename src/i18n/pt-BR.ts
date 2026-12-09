@@ -54,6 +54,8 @@ const ptBR = {
   'menu.rename': 'Renomear',
   'menu.delete': 'Excluir',
   'menu.openYoutube': 'Abrir no YouTube Music',
+  'menu.copyLink': 'Copiar link',
+  'menu.linkCopied': 'Link copiado',
   'menu.nothingToPlay': 'Nada disponível para tocar agora.',
   'menu.alreadyQueued': 'Já está na fila.',
   'menu.done.next': 'Vai tocar a seguir: {name}',
