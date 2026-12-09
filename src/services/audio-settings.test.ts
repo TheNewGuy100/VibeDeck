@@ -9,7 +9,7 @@ beforeEach(() => {
 
 describe('audio settings', () => {
   it('starts off and flat, also when the stored value is broken', () => {
-    const flat = { enabled: false, gainsDb: Array(10).fill(0), gainDb: 0 };
+    const flat = { enabled: false, gainsDb: Array(10).fill(0), gainDb: 0, normalize: true };
     expect(loadAudioSettings()).toEqual(flat);
     localStorage.setItem('vibedeck:audio-settings', '{oops');
     expect(loadAudioSettings()).toEqual(flat);
@@ -23,9 +23,15 @@ describe('audio settings', () => {
   });
 
   it('keeps the choice on the device', async () => {
-    const chosen = { enabled: true, gainsDb: EQ_PRESETS[1]!.gainsDb, gainDb: -3 };
+    const chosen = { enabled: true, gainsDb: EQ_PRESETS[1]!.gainsDb, gainDb: -3, normalize: false };
     await applyAudioSettings(chosen, false);
     expect(loadAudioSettings()).toEqual(chosen);
+  });
+
+  it('normalizes unless it was turned off', () => {
+    expect(sanitizeAudioSettings({}).normalize).toBe(true);
+    expect(sanitizeAudioSettings({ normalize: 'no' }).normalize).toBe(true);
+    expect(sanitizeAudioSettings({ normalize: false }).normalize).toBe(false);
   });
 
   it('has presets of the right size and names the one in use', () => {

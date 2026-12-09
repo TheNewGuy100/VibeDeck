@@ -26,6 +26,11 @@ const reset = () => update({ enabled: false, gainDb: 0, gainsDb: EQ_FREQUENCIES.
 
 <template>
   <div class="audio-settings">
+    <label class="setting-row">
+      <span><strong>{{ t('eq.normalize.label') }}</strong><small>{{ t('eq.normalize.hint') }}</small></span>
+      <span class="switch-control"><input type="checkbox" :checked="modelValue.normalize" @change="update({ normalize: ($event.target as HTMLInputElement).checked })" /><i></i></span>
+    </label>
+
     <label class="audio-slider audio-gain">
       <span><strong>{{ t('eq.gain.label') }}</strong><small>{{ t('eq.gain.hint') }}</small></span>
       <input type="range" :min="-EQ_LIMIT_DB" :max="EQ_LIMIT_DB" :step="EQ_STEP_DB" :value="modelValue.gainDb" :aria-valuetext="formatDb(modelValue.gainDb)" @input="update({ gainDb: numberOf($event) })" />

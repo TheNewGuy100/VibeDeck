@@ -118,6 +118,8 @@ const ptBR = {
   'settings.nav.audioHint': 'Equalizador e ganho',
   'eq.eyebrow': 'ÁUDIO',
   'eq.heading': 'Equalizador e ganho',
+  'eq.normalize.label': 'Normalizar volume',
+  'eq.normalize.hint': 'Equilibra faixas altas e baixas. Vale a partir da próxima faixa',
   'eq.gain.label': 'Ganho',
   'eq.gain.hint': 'Aumenta ou reduz o som antes do volume',
   'eq.enabled.label': 'Equalizador',

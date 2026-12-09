@@ -120,6 +120,8 @@ const en: Record<MessageKey, string> = {
   'settings.nav.audioHint': 'Equalizer and gain',
   'eq.eyebrow': 'AUDIO',
   'eq.heading': 'Equalizer and gain',
+  'eq.normalize.label': 'Normalize volume',
+  'eq.normalize.hint': 'Evens out loud and quiet tracks. Applies from the next track',
   'eq.gain.label': 'Gain',
   'eq.gain.hint': 'Raises or lowers the sound before the volume',
   'eq.enabled.label': 'Equalizer',

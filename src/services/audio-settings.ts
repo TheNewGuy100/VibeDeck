@@ -16,6 +16,8 @@ export interface AudioSettings {
   gainsDb: number[];
   /** Applied with the equalizer off too, in dB. */
   gainDb: number;
+  /** Brings every track to the same loudness (on unless turned off). */
+  normalize: boolean;
 }
 
 export interface EqPreset { id: string; label: MessageKey; gainsDb: number[] }
@@ -36,7 +38,7 @@ const toDb = (value: unknown) => (typeof value === 'number' && Number.isFinite(v
 export function sanitizeAudioSettings(value: unknown): AudioSettings {
   const input = (value && typeof value === 'object' ? value : {}) as Partial<AudioSettings>;
   const gains = Array.isArray(input.gainsDb) ? input.gainsDb : [];
-  return { enabled: input.enabled === true, gainsDb: EQ_FREQUENCIES.map((_, band) => toDb(gains[band])), gainDb: toDb(input.gainDb) };
+  return { enabled: input.enabled === true, gainsDb: EQ_FREQUENCIES.map((_, band) => toDb(gains[band])), gainDb: toDb(input.gainDb), normalize: input.normalize !== false };
 }
 
 export function loadAudioSettings(): AudioSettings {
@@ -67,5 +69,8 @@ export async function applyAudioSettings(settings: AudioSettings, native: boolea
   } catch {
     // Without storage the choice lasts until the app closes.
   }
-  if (native) await invoke('set_audio_equalizer', { request: settings });
+  if (native) {
+    await invoke('set_audio_equalizer', { request: settings });
+    await invoke('set_audio_normalization', { enabled: settings.normalize });
+  }
 }
