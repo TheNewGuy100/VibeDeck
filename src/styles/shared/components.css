@@ -92,12 +92,30 @@ button { color: inherit; border: 0; cursor: pointer; }
 .control-buttons button { display: flex; align-items: center; justify-content: center; color: var(--panel-muted); background: transparent; font-size: 14px; }
 .control-buttons button:not(.play-button) { align-self: flex-end; }
 .control-buttons .play-button { width: 30px; height: 30px; border-radius: 50%; color: var(--on-accent); background: var(--accent); font-size: 12px; }
-/* A press answers at once (pure CSS), and the backend's `loading` keeps the answer going until it is done. */
+/* A press answers at once. Play/pause shrinks; next and previous push their icon one way and back while a green
+   wave crosses it (next: left to right, previous: right to left). The wave repeats while the backend is loading. */
 .control-buttons button { transition: transform .09s ease-out, opacity .15s ease; }
-.control-buttons button:not(:disabled):active { transform: scale(.86); }
-.control-buttons button.loading:not(.play-button) { opacity: .55; }
+.control-buttons .play-button:not(:disabled):active { transform: scale(.86); }
+.control-buttons button.loading:not(.play-button) { opacity: .75; }
 .control-buttons .control-spinner { animation: vibedeck-spin 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .control-buttons button { transition: none; } .control-buttons .control-spinner { animation-duration: 2.4s; } }
+.control-buttons .dir-icon { position: relative; display: inline-flex; }
+.control-buttons .dir-icon .wave { position: absolute; inset: 0; color: var(--accent); clip-path: inset(0 100% 0 0); pointer-events: none; }
+.control-buttons .dir-icon.go-next { animation: dir-push-next .42s cubic-bezier(.2, .7, .3, 1); }
+.control-buttons .dir-icon.go-prev { animation: dir-push-prev .42s cubic-bezier(.2, .7, .3, 1); }
+.control-buttons .dir-icon.go-next .wave { animation: dir-wave-next .42s ease-in-out; }
+.control-buttons .dir-icon.go-prev .wave { animation: dir-wave-prev .42s ease-in-out; }
+.control-buttons button.loading .dir-icon .wave { animation-iteration-count: infinite; }
+@keyframes dir-push-next { 0% { transform: translateX(0); } 35% { transform: translateX(18%); } 100% { transform: translateX(0); } }
+@keyframes dir-push-prev { 0% { transform: translateX(0); } 35% { transform: translateX(-18%); } 100% { transform: translateX(0); } }
+@keyframes dir-wave-next { 0% { clip-path: inset(0 100% 0 0); } 50% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 0 0 100%); } }
+@keyframes dir-wave-prev { 0% { clip-path: inset(0 0 0 100%); } 50% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } }
+@keyframes dir-flash { 0%, 100% { clip-path: inset(0); opacity: 0; } 40% { clip-path: inset(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .control-buttons button { transition: none; }
+  .control-buttons .dir-icon.go-next, .control-buttons .dir-icon.go-prev { animation: none; }
+  .control-buttons .dir-icon.go-next .wave, .control-buttons .dir-icon.go-prev .wave { animation: dir-flash .3s ease; }
+  .control-buttons .control-spinner { animation-duration: 2.4s; }
+}
 .progress { margin-top: 10px; }
 .progress input, .volume-control { width: 100%; height: 3px; accent-color: var(--accent-line); cursor: pointer; }
 .time-label { display: flex; justify-content: space-between; margin-top: 3px; color: var(--panel-muted); font-size: 8px; }
